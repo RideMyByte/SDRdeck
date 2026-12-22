@@ -64,6 +64,8 @@ pub struct Run {
 }
 #[derive(Default)]
 pub struct Compare(Mutex<Run>);
+/// Only one measurement at a time drives the receiver.
+pub static BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 impl Compare {
     pub fn get(&self) -> Run {
         self.0.lock().unwrap().clone()
@@ -101,7 +103,7 @@ fn burst(max: &[f32], center: f64, span: f64, w: &Wish, noise: f64) -> f64 {
     max[a..b].iter().copied().fold(f32::MIN, f32::max) as f64 - noise
 }
 /// The floor in 32 parts, each by its quiet fifth; their spread tells how wavy it is.
-fn wavy(db: &[f32]) -> f64 {
+pub fn wavy(db: &[f32]) -> f64 {
     let parts: Vec<f64> = db
         .chunks((db.len() / 32).max(1))
         .map(|c| {
@@ -115,7 +117,7 @@ fn wavy(db: &[f32]) -> f64 {
 }
 
 /// Values worth trying for the first stage: closer together at high gain, where overload begins.
-fn values(d: &DeviceState) -> Option<(String, Vec<f64>)> {
+pub fn values(d: &DeviceState) -> Option<(String, Vec<f64>)> {
     let g = d.info.gains.iter().find(|g| g.name == "RFGR").or_else(|| d.info.gains.iter().find(|g| ["LNA", "TUNER"].contains(&g.name.as_str()))).or(d.info.gains.first())?;
     let (from, to) = if g.name == "RFGR" { (g.min, g.max) } else { (g.max, g.min) };
     let step = if g.step > 0.0 { g.step } else { 1.0 };
@@ -125,12 +127,22 @@ fn values(d: &DeviceState) -> Option<(String, Vec<f64>)> {
 }
 
 struct Measured { snr: f64, others: f64, noise: f64, burst: f64, wavy: f64, peak: f64 }
-async fn measure(app: &App, w: &Wish, t: &Tuning) -> Result<Measured> {
+/// What the receiver saw with one setting: mean and highest level of every bin in dB.
+pub struct Capture {
+    pub db: Vec<f32>,
+    pub max: Vec<f32>,
+    pub center: f64,
+    pub span: f64,
+    /// Highest level at the converter, dBFS.
+    pub peak: f64,
+}
+/// Set `t`, wait until it is in force and look at the spectrum for `seconds`.
+pub async fn capture(app: &App, t: &Tuning, seconds: f64) -> Result<Capture> {
     let mut status = app.edge.status();
     app.edge.tune(t.clone());
     let applied = |d: &DeviceState| {
         let same = |g: &Vec<(String, f64)>| t.gains.iter().flatten().all(|(n, v)| g.iter().any(|(m, u)| m == n && (u - v).abs() < 0.6));
-        d.running && d.tuning.antenna == t.antenna && d.tuning.center.zip(t.center).is_none_or(|(a, b)| (a - b).abs() < 1e3) && d.tuning.gains.as_ref().is_some_and(same)
+        d.running && d.tuning.antenna == t.antenna && d.tuning.center.zip(t.center).is_none_or(|(a, b)| (a - b).abs() < 1e3) && (t.agc == Some(true) || d.tuning.gains.as_ref().is_some_and(same))
     };
     // Some drivers refuse a value; what is in force then counts.
     let _ = tokio::time::timeout(Duration::from_secs(3), async {
@@ -140,7 +152,8 @@ async fn measure(app: &App, w: &Wish, t: &Tuning) -> Result<Measured> {
             }
         }
     }).await;
-    tokio::time::sleep(Duration::from_millis(700)).await;
+    // Automatic gain needs a moment longer to find its level.
+    tokio::time::sleep(Duration::from_millis(if t.agc == Some(true) { 1200 } else { 700 })).await;
     ensure!(app.planner.busy.borrow().is_none(), "a recording has started");
     let d = status.borrow().device.clone();
     let (center, span) = (d.tuning.center.context("the receiver does not run")?, d.usable_bandwidth);
@@ -148,7 +161,7 @@ async fn measure(app: &App, w: &Wish, t: &Tuning) -> Result<Measured> {
     ensure!(t.center.is_none_or(|c| (c - center).abs() < 1e3) && d.tuning.antenna == t.antenna, "the receiver was changed meanwhile");
     let mut view = app.edge.view(center, span, BINS, 10.0);
     let (mut sum, mut max, mut n, mut peak) = (vec![0f64; BINS as usize], vec![f32::MIN; BINS as usize], 0, f64::MIN);
-    let end = tokio::time::Instant::now() + Duration::from_secs_f64(w.seconds.unwrap_or(1.5).clamp(1.0, 20.0));
+    let end = tokio::time::Instant::now() + Duration::from_secs_f64(seconds.clamp(1.0, 20.0));
     while let Ok(Some(f)) = tokio::time::timeout_at(end, view.rx.recv()).await {
         if f.bins.len() == sum.len() {
             for ((b, s), m) in f.bins.iter().zip(&mut sum).zip(&mut max) {
@@ -162,8 +175,12 @@ async fn measure(app: &App, w: &Wish, t: &Tuning) -> Result<Measured> {
     }
     ensure!(n > 3, "no data from the receiver");
     let db: Vec<f32> = sum.iter().map(|s| (10.0 * (s / n as f64).log10()) as f32).collect();
-    let (snr, others, noise) = rate(&db, center, span, w);
-    Ok(Measured { snr, others, noise, burst: burst(&max, center, span, w, noise), wavy: wavy(&db), peak })
+    Ok(Capture { db, max, center, span, peak })
+}
+async fn measure(app: &App, w: &Wish, t: &Tuning) -> Result<Measured> {
+    let c = capture(app, t, w.seconds.unwrap_or(1.5)).await?;
+    let (snr, others, noise) = rate(&c.db, c.center, c.span, w);
+    Ok(Measured { snr, others, noise, burst: burst(&c.max, c.center, c.span, w, noise), wavy: wavy(&c.db), peak: c.peak })
 }
 
 /// Higher is better; an overloaded receiver hears things that do not exist.
@@ -189,6 +206,7 @@ pub fn start(app: &Shared, w: Wish) -> Result<()> {
     {
         let mut r = app.compare.0.lock().unwrap();
         ensure!(!r.running, "a comparison is already running");
+        ensure!(!BUSY.swap(true, std::sync::atomic::Ordering::SeqCst), "another measurement is running");
         // Every value once, then the best of each antenna again.
         *r = Run { running: true, steps: antennas.len() * (values.len() + 1), freq: w.freq, time: now_ms(), bursty: w.bursty, low: w.low, high: w.high, ..Default::default() };
     }
@@ -203,6 +221,7 @@ pub fn start(app: &Shared, w: Wish) -> Result<()> {
         }
         let mut c = app.compare.0.lock().unwrap();
         c.running = false;
+        BUSY.store(false, std::sync::atomic::Ordering::SeqCst);
         if let Err(e) = r {
             c.error = Some(format!("{e:#}"));
         }

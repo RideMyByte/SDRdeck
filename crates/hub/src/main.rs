@@ -52,7 +52,7 @@ async fn main() -> Result<()> {
     // A recording that was cut off by a restart or power failure.
     db.conn().execute("UPDATE recordings SET status='interrupted' WHERE status='running'", [])?;
     let planner = planner::Planner::new(&a.data, &a.plugins, db.clone())?;
-    let app = Arc::new(App { planner, compare: Default::default(), db, edge, events, auth, decoders, signals: Default::default(), listeners: Default::default(), reference: Default::default(), mqtt_error: Default::default(), survey_left: Default::default() });
+    let app = Arc::new(App { planner, compare: Default::default(), probe: Default::default(), db, edge, events, auth, decoders, signals: Default::default(), listeners: Default::default(), reference: Default::default(), mqtt_error: Default::default(), survey_left: Default::default() });
     planner::start(app.clone());
     sdrdeck_hub::alert::start(app.clone());
     sdrdeck_hub::check::start(app.clone());

@@ -164,6 +164,11 @@ pub fn plan(s: &Settings, state: &sdrdeck_proto::DeviceState, freq: f64) -> Tuni
     rules.sort_by(|a, b| (b.to - b.from).total_cmp(&(a.to - a.from)));
     rules.iter().for_each(|r| t.merge(&r.tuning));
     let cur = &state.tuning;
+    // Where no rule says anything about the gain, the setting of the last band would stay; automatic
+    // gain suits an unknown band better.
+    if t.agc.is_none() && t.gains.is_none() {
+        t.agc = Some(true);
+    }
     // The notch filters of the last band would mute this one, so a rule without them means off.
     if s.rule(freq).is_some() {
         let o = t.options.get_or_insert_default();
@@ -172,6 +177,20 @@ pub fn plan(s: &Settings, state: &sdrdeck_proto::DeviceState, freq: f64) -> Tuni
                 o.push((k.clone(), "false".into()));
             }
         }
+    }
+    // A notch filter must never sit on the frequency itself. Ranges of the SDRplay filters, from the RSPdx datasheet.
+    let mut off = |key: &str| {
+        let o = t.options.get_or_insert_default();
+        match o.iter_mut().find(|x| x.0 == key) {
+            Some(x) => x.1 = "false".into(),
+            None => o.push((key.into(), "false".into())),
+        }
+    };
+    if (400e3..=1.65e6).contains(&freq) || (77e6..=115e6).contains(&freq) {
+        off("rfnotch_ctrl");
+    }
+    if (155e6..=235e6).contains(&freq) {
+        off("dabnotch_ctrl");
     }
     // After DAB the receiver returns to its ordinary rate.
     t.rate = t.rate.or(crate::dab::usual_rate(cur.rate));
@@ -217,7 +236,7 @@ mod tests {
         s.rules.push(BandRule { name: "Meteor".into(), from: 137.85e6, to: 137.95e6, tuning: Tuning { agc: Some(false), gains: gain(40.0), ..Default::default() } });
         let st = DeviceState::default();
         let p = |s: &Settings, f: f64| plan(s, &st, f);
-        assert_eq!((p(&s, 7e6).antenna.as_deref(), p(&s, 7e6).agc), (Some("Antenna C"), None));
+        assert_eq!((p(&s, 7e6).antenna.as_deref(), p(&s, 7e6).agc), (Some("Antenna C"), Some(true)), "without a rule the gain is automatic");
         assert_eq!((p(&s, 145e6).antenna.as_deref(), p(&s, 145e6).agc, p(&s, 145e6).gains), (Some("Antenna A"), Some(true), gain(20.0)));
         assert_eq!((p(&s, 137.5e6).antenna.as_deref(), p(&s, 137.5e6).agc), (Some("Antenna B"), Some(true)), "the narrower antenna range wins");
         assert_eq!((p(&s, 137.9e6).antenna.as_deref(), p(&s, 137.9e6).agc, p(&s, 137.9e6).gains), (Some("Antenna B"), Some(false), gain(40.0)), "the channel adds to its band");
@@ -235,6 +254,11 @@ mod tests {
         let st = DeviceState { tuning: Tuning { options: notch("true"), ..Default::default() }, ..Default::default() };
         assert_eq!(plan(&s, &st, 7.1e6).options, notch("false"));
         assert_eq!(plan(&s, &st, 145e6).options, None);
+        let dab = |v: &str| Some(vec![("dabnotch_ctrl".to_string(), v.to_string())]);
+        s.rules.push(BandRule { from: 108e6, to: 174e6, tuning: Tuning { options: dab("true"), ..Default::default() }, ..Default::default() });
+        assert_eq!(plan(&s, &st, 162e6).options.unwrap().iter().find(|o| o.0 == "dabnotch_ctrl").unwrap().1, "false", "the notch must not sit on AIS");
+        assert_eq!(plan(&s, &st, 145e6).options.unwrap().iter().find(|o| o.0 == "dabnotch_ctrl").unwrap().1, "true");
+        s.rules.pop();
         s.rules.push(BandRule { from: 7e6, to: 8e6, tuning: Tuning { antenna: Some("Antenna B".into()), ..Default::default() }, ..Default::default() });
         assert_eq!(s.rule(7.1e6).unwrap().tuning.antenna.as_deref(), Some("Antenna B"), "the narrow range wins");
         s.rules.pop();

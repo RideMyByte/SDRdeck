@@ -74,6 +74,8 @@ pub fn router(app: Shared, web: &std::path::Path) -> Router {
         .route("/decoders", get(decoders))
         .route("/check", get(check))
         .route("/compare", get(comparison).post(compare))
+        .route("/probe", get(probe_state).post(probe_start).delete(probe_stop))
+        .route("/coverage", get(coverage))
         .route("/decoders/run", post(run_decoder))
         .route("/decoders/stop", post(stop_decoder))
         .route("/events", get(query))
@@ -232,6 +234,30 @@ async fn remove_user(State(a): State<Shared>, h: HeaderMap, Path(id): Path<i64>)
     user(&a, &h, Role::Admin)?;
     a.auth.remove(id)?;
     Ok(Json(json!({"ok": true})))
+}
+async fn probe_state(State(a): State<Shared>, h: HeaderMap) -> Result<Json<crate::probe::Progress>> {
+    user(&a, &h, Role::Admin)?;
+    Ok(Json(a.probe.get(&a)))
+}
+#[derive(Deserialize)]
+struct ProbeWish {
+    /// Only what is not verified yet.
+    #[serde(default)]
+    open: bool,
+}
+async fn probe_start(State(a): State<Shared>, h: HeaderMap, Json(w): Json<ProbeWish>) -> Result {
+    user(&a, &h, Role::Admin)?;
+    crate::probe::start(&a, w.open).map_err(|e| ApiError(StatusCode::BAD_REQUEST, e.to_string()))?;
+    Ok(Json(json!({"ok": true})))
+}
+async fn probe_stop(State(a): State<Shared>, h: HeaderMap) -> Result {
+    user(&a, &h, Role::Admin)?;
+    a.probe.stop();
+    Ok(Json(json!({"ok": true})))
+}
+async fn coverage(State(a): State<Shared>, h: HeaderMap) -> Result<Json<Vec<crate::probe::Segment>>> {
+    user(&a, &h, Role::Admin)?;
+    Ok(Json(crate::probe::coverage(&a)))
 }
 async fn comparison(State(a): State<Shared>, h: HeaderMap) -> Result<Json<crate::compare::Run>> {
     user(&a, &h, Role::Admin)?;

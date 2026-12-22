@@ -26,7 +26,7 @@ async fn start() -> (SocketAddr, String, Shared) {
     let code = auth.setup_code().unwrap();
     let decoders = decoder::Decoders::start("/nonexistent".as_ref(), "/nonexistent".as_ref(), edge.clone(), events.clone(), db.clone()).unwrap();
     let planner = planner::Planner::new(&std::env::temp_dir().join(format!("sdrdeck-system-{}", std::process::id())), "/nonexistent".as_ref(), db.clone()).unwrap();
-    let app = Arc::new(App { planner, compare: Default::default(), db, edge, events, auth, decoders, signals: Default::default(), listeners: Default::default(), reference: Default::default(), mqtt_error: Default::default(), survey_left: Default::default() });
+    let app = Arc::new(App { planner, compare: Default::default(), probe: Default::default(), db, edge, events, auth, decoders, signals: Default::default(), listeners: Default::default(), reference: Default::default(), mqtt_error: Default::default(), survey_left: Default::default() });
     planner::start(app.clone());
     let _ = app.signals.set(signals::start(app.clone()));
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

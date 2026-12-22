@@ -165,6 +165,19 @@ impl Drop for Presence {
 
 /// Accounts that are connected. While there are any, visitors leave the receiver where it is.
 static MEMBERS: AtomicUsize = AtomicUsize::new(0);
+/// Keeps visitors off the receiver while the hub itself measures, as if an account were connected.
+pub struct Hold;
+impl Hold {
+    pub fn new() -> Self {
+        MEMBERS.fetch_add(1, Ordering::Relaxed);
+        Self
+    }
+}
+impl Drop for Hold {
+    fn drop(&mut self) {
+        MEMBERS.fetch_sub(1, Ordering::Relaxed);
+    }
+}
 /// Visitors that are listening.
 struct Seat {
     /// When they last chose something and got it.

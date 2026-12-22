@@ -234,3 +234,12 @@ dialog.help { margin: auto; max-width: 26rem; width: calc(100% - 2rem); color: v
 .present { display: inline-flex; align-items: center; gap: .35rem; font-size: .85rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40vw; }
 .present i { width: .5rem; height: .5rem; border-radius: 50%; background: var(--live); flex: none; }
 .good { color: var(--live); }
+
+/* Settings across the range and the antenna test. */
+table.coverage { width: 100%; border-collapse: collapse; font-size: .9rem; }
+table.coverage td, table.coverage th { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.coverage tr.gap td { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.pstates { display: inline-flex; gap: .5rem; } .pstates i { font-style: normal; }
+.pstates .verified, .pstate.verified { color: var(--live); } .pstates .unsure, .pstate.unsure { color: var(--accent); } .pstates .later, .pstate.later { color: var(--muted); }
+table.probe .won { font-weight: 600; color: var(--live); }
+details.panel > summary { cursor: pointer; list-style: revert; } details.panel > summary h2 { display: inline; }
