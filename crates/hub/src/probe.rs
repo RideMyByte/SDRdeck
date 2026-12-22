@@ -232,7 +232,7 @@ pub fn start(app: &Shared, open_only: bool) -> Result<()> {
     *app.probe.p.lock().unwrap() = Progress { running: true, steps, ..Default::default() };
     let app = app.clone();
     tokio::spawn(async move {
-        let _hold = crate::listener::Hold::new();
+        let _hold = crate::listener::hold();
         let before = d.tuning.clone();
         let r = run(&app, groups, usable, rate).await;
         if !r.as_ref().is_err_and(|e| e.to_string().contains("recording")) {
