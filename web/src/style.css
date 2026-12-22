@@ -219,3 +219,4 @@ dialog.help { margin: auto; max-width: 26rem; width: calc(100% - 2rem); color: v
 .coast { display: grid; gap: .8rem 1.2rem; grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr)); } .coast h3, .notice h3 { margin: 0; font-size: .95rem; } .coast p { margin: .2rem 0; } .notice pre { white-space: pre-wrap; overflow-wrap: anywhere; } .seas .observed { width: 100%; } .seas .observed td { min-width: 0; background: none; }
 .skies .observed th, .skies .observed td { padding: .25rem .3rem; font-size: .85rem; } .skies .observed tbody th { min-width: 6rem; } .skies .prose > div + div { margin-top: .7rem; } .skies .plain li { gap: .8rem; }
 .skies .observed td { white-space: nowrap; }
+.antennas fieldset.grid { grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); } .antennas .full { grid-column: 1 / -1; } .antennas textarea { font: inherit; font-size: .95rem; width: 100%; }

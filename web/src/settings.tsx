@@ -143,8 +143,8 @@ function StationSettings({ part }: { part: Part }) {
         {antennas.map((a, i) => <fieldset key={i} class="grid">
           <label>{tr('input')}<select value={a.port} onChange={(e) => setAntenna(i, { port: e.currentTarget.value })}>{[...new Set([...ports, a.port])].filter(Boolean).map((p) => <option key={p} value={p}>{antennaName(p)}</option>)}</select></label>
           <label>{tr('name')}<input value={a.name} maxLength={60} onChange={(e) => setAntenna(i, { name: e.currentTarget.value })} /></label>
-          <label>{tr('from')}<input value={freqText(a.from)} onChange={(e) => { const v = parseFreq(e.currentTarget.value); if (v !== null) setAntenna(i, { from: v }); }} /></label>
-          <label>{tr('to')}<input value={freqText(a.to)} onChange={(e) => { const v = parseFreq(e.currentTarget.value); if (v !== null) setAntenna(i, { to: v }); }} /></label>
+          <label>{tr('from')}<input value={a.from || a.to ? freqText(a.from) : ''} placeholder={tr('anyRange')} onChange={(e) => { const t = e.currentTarget.value.trim(), v = t ? parseFreq(t) : 0; if (v !== null) setAntenna(i, { from: v }); }} /></label>
+          <label>{tr('to')}<input value={a.from || a.to ? freqText(a.to) : ''} placeholder={tr('anyRange')} onChange={(e) => { const t = e.currentTarget.value.trim(), v = t ? parseFreq(t) : 0; if (v !== null) setAntenna(i, { to: v }); }} /></label>
           <label class="full">{tr('antennaSetup')}<textarea rows={2} maxLength={500} value={a.setup} placeholder={tr('antennaSetupHint')} onChange={(e) => setAntenna(i, { setup: e.currentTarget.value })} /></label>
           <button type="button" class="link" onClick={() => void save({ ...s, antennas: antennas.filter((_, k) => k !== i) })}>{tr('remove')}</button>
         </fieldset>)}
