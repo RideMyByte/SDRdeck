@@ -1,0 +1,16 @@
+# Rotating radio beacons for aircraft: the direction from the beacon to this station, and its name in Morse.
+id = "vor"
+name = "VOR (aviation beacon)"
+category = "beacon"
+class = "public"
+command = ["python3", "{plugins}/helpers/vor.py", "{freq}", "{lat}", "{lon}"]
+needs = ["/usr/lib/python3/dist-packages/numpy"]
+parser = "json"
+follow = "am"
+within = [108000000, 118000000]
+[input]
+kind = "iq"
+rate = 48000
+format = "f32"
+low = -11500
+high = 11500

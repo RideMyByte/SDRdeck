@@ -1,0 +1,14 @@
+id = "dcf77"
+name = "DCF77 time"
+category = "time"
+class = "public"
+command = ["python3", "{plugins}/helpers/dcf77.py"]
+needs = ["/usr/lib/python3/dist-packages/numpy"]
+parser = "json"
+frequencies = [77500]
+[input]
+kind = "iq"
+rate = 2000
+format = "f32"
+low = -100
+high = 100

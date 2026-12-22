@@ -1,0 +1,13 @@
+id = "aprs"
+name = "APRS"
+category = "aprs"
+class = "amateur"
+command = ["direwolf", "-c", "{plugins}/direwolf.conf", "-r", "48000", "-b", "16", "-n", "1", "-t", "0", "-q", "hd", "-"]
+parser = "aprs"
+frequencies = [144800000, 145825000]
+[input]
+kind = "fm"
+rate = 48000
+format = "s16"
+low = -8000
+high = 8000

@@ -1,0 +1,14 @@
+# Runs only while somebody listens to DAB; the hub starts it with the chosen station.
+id = "dab"
+name = "DAB+"
+category = "radio"
+class = "public"
+command = ["python3", "{plugins}/helpers/dab.py"]
+needs = ["/usr/lib/python3/dist-packages/csdreti", "/usr/lib/python3/dist-packages/pycsdr", "/usr/bin/dablin"]
+parser = "none"
+[input]
+kind = "iq"
+rate = 2048000
+format = "s16"
+low = -900000
+high = 900000

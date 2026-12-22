@@ -1,0 +1,14 @@
+# Runs only while somebody listens in DRM mode. Needs Dream 2.2 with --status-socket.
+id = "drm"
+name = "DRM"
+category = "radio"
+class = "public"
+command = ["python3", "{plugins}/helpers/drm.py"]
+needs = ["/usr/bin/dream"]
+parser = "none"
+[input]
+kind = "iq"
+rate = 48000
+format = "s16"
+low = -10500
+high = 10500

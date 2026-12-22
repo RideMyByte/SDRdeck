@@ -1,0 +1,14 @@
+# Pager network of radio amateurs.
+id = "dapnet"
+name = "DAPNET"
+category = "pager"
+class = "amateur"
+command = ["multimon-ng", "-t", "raw", "-c", "-q", "--json", "-e", "-a", "POCSAG1200", "-"]
+parser = "multimon"
+frequencies = [439987500]
+[input]
+kind = "fm"
+rate = 22000
+format = "s16"
+low = -8000
+high = 8000

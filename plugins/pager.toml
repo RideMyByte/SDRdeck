@@ -1,0 +1,12 @@
+id = "pager"
+name = "Pager (POCSAG, FLEX)"
+category = "pager"
+class = "other"
+command = ["multimon-ng", "-t", "raw", "-c", "-q", "--json", "-e", "-a", "POCSAG512", "-a", "POCSAG1200", "-a", "POCSAG2400", "-a", "FLEX", "-"]
+parser = "multimon"
+[input]
+kind = "fm"
+rate = 22000
+format = "s16"
+low = -8000
+high = 8000

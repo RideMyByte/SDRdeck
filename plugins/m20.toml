@@ -1,0 +1,12 @@
+id = "m20"
+name = "Radiosonde M20"
+category = "sonde"
+class = "public"
+command = ["m20mod", "-", "76800", "32", "--IQ", "0", "--dc", "--ptu", "--json"]
+parser = "sonde"
+[input]
+kind = "iq"
+rate = 76800
+format = "f32"
+low = -18000
+high = 18000

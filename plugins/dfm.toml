@@ -1,0 +1,12 @@
+id = "dfm"
+name = "Radiosonde DFM"
+category = "sonde"
+class = "public"
+command = ["dfm09mod", "-", "48000", "32", "--IQ", "0", "--dc", "--ptu", "--json"]
+parser = "sonde"
+[input]
+kind = "iq"
+rate = 48000
+format = "f32"
+low = -12000
+high = 12000

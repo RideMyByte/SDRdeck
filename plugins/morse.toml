@@ -1,0 +1,15 @@
+# Reads the Morse signal that somebody listens to in CW mode, on any band and at any speed.
+id = "morse"
+name = "Morse (here)"
+category = "other"
+class = "public"
+command = ["python3", "{plugins}/helpers/morse.py", "here", "{freq}"]
+needs = ["/usr/lib/python3/dist-packages/numpy"]
+parser = "json"
+follow = "cw"
+[input]
+kind = "iq"
+rate = 8000
+format = "f32"
+low = -450
+high = 450

@@ -1,0 +1,15 @@
+# Weather bulletins of the German weather service, long wave.
+id = "dwd-lf"
+name = "DWD weather (RTTY)"
+category = "weather"
+class = "public"
+command = ["python3", "{plugins}/helpers/textmodes.py", "rtty"]
+needs = ["/usr/lib/python3/dist-packages/pycsdr"]
+parser = "json"
+frequencies = [147300]
+[input]
+kind = "iq"
+rate = 12000
+format = "f32"
+low = -120
+high = 120

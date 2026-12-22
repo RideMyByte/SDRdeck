@@ -1,0 +1,13 @@
+id = "sensors"
+name = "Wireless sensors (rtl_433)"
+category = "sensor"
+class = "other"
+command = ["rtl_433", "-r", "cf32:-", "-s", "250000", "-M", "level", "-M", "time:unix", "-F", "json", "-Y", "autolevel"]
+parser = "rtl_433"
+frequencies = [433920000, 868300000]
+[input]
+kind = "iq"
+rate = 250000
+format = "f32"
+low = -110000
+high = 110000

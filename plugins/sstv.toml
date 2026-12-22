@@ -1,0 +1,15 @@
+# Pictures of amateurs and from the space station. On FM channels use sstv-fm.
+id = "sstv"
+name = "SSTV pictures"
+category = "picture"
+class = "amateur"
+command = ["python3", "{plugins}/helpers/textmodes.py", "sstv", "--pictures", "{pictures}", "--live", "{freq}"]
+needs = ["/usr/lib/python3/dist-packages/pycsdr"]
+parser = "json"
+frequencies = [3730000, 7165000, 14230000, 21340000, 28680000]
+[input]
+kind = "usb"
+rate = 24000
+format = "f32"
+low = 200
+high = 2900

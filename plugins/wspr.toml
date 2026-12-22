@@ -1,0 +1,14 @@
+id = "wspr"
+name = "WSPR"
+category = "spot"
+class = "amateur"
+command = ["wsprd", "-a", "{dir}", "-f", "{mhz}", "{file}"]
+parser = "wspr"
+slot = 120
+frequencies = [136000, 474200, 1836600, 3568600, 5364700, 7038600, 10138700, 14095600, 18104600, 21094600, 24924600, 28124600, 50293000, 144489000]
+[input]
+kind = "usb"
+rate = 12000
+format = "s16"
+low = 1200
+high = 1800

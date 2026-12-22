@@ -1,0 +1,14 @@
+# Keyboard conversations. Started by hand on the signal, because many run side by side.
+id = "psk63"
+name = "PSK63"
+category = "other"
+class = "amateur"
+command = ["python3", "{plugins}/helpers/textmodes.py", "psk63"]
+needs = ["/usr/lib/python3/dist-packages/pycsdr"]
+parser = "json"
+[input]
+kind = "iq"
+rate = 12000
+format = "f32"
+low = -110
+high = 110

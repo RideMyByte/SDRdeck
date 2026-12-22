@@ -1,0 +1,1 @@
+{ "name": "SDRdeck", "short_name": "SDRdeck", "start_url": "/", "display": "standalone", "background_color": "#15191b", "theme_color": "#15191b", "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }] }

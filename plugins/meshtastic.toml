@@ -1,0 +1,16 @@
+# Meshtastic with the settings used in Europe: slot of "LongFast" in the 868 and 433 MHz bands, also "MediumFast".
+# Reads the public channels; own channels can be entered in the settings.
+id = "meshtastic"
+name = "Meshtastic"
+category = "mesh"
+class = "public"
+command = ["python3", "{plugins}/helpers/mesh.py", "meshtastic", "500000"]
+needs = ["/usr/bin/lorarx", "/usr/lib/python3/dist-packages/cryptography"]
+parser = "json"
+frequencies = [869525000, 433875000]
+[input]
+kind = "iq"
+rate = 500000
+format = "f32"
+low = -150000
+high = 150000

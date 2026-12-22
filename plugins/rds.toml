@@ -1,0 +1,14 @@
+id = "rds"
+name = "RDS"
+category = "radio"
+class = "public"
+command = ["redsea", "-r", "240000"]
+parser = "rds"
+follow = "wfm"
+[input]
+kind = "fm"
+rate = 240000
+format = "s16"
+low = -100000
+high = 100000
+deviation = 75000

@@ -1,0 +1,15 @@
+# Meters for water, heat and electricity of the neighbourhood (Wireless M-Bus, modes C and T).
+# Most of them encrypt their readings. They say something about the people living there.
+id = "wmbus"
+name = "Meters (Wireless M-Bus)"
+category = "sensor"
+class = "other"
+command = ["rtl_433", "-r", "cf32:-", "-s", "1200000", "-R", "104", "-M", "time:unix", "-F", "json"]
+parser = "rtl_433"
+frequencies = [868950000]
+[input]
+kind = "iq"
+rate = 1200000
+format = "f32"
+low = -250000
+high = 250000

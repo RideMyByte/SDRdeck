@@ -1,0 +1,16 @@
+[Unit]
+Description=SDRdeck receiver service
+After=network.target sdrplay.service
+
+[Service]
+User=sdrdeck
+EnvironmentFile=/etc/sdrdeck/edge.env
+ExecStart=/opt/sdrdeck/sdrdeck-edge
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

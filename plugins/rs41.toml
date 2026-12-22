@@ -1,0 +1,16 @@
+id = "rs41"
+name = "Radiosonde RS41"
+category = "sonde"
+class = "public"
+command = ["rs41mod", "-", "48000", "32", "--IQ", "0", "--dc", "--ptu2", "--json"]
+parser = "sonde"
+# Common 12 UTC / 0 UTC launch frequencies in central Europe. Edit to match your region.
+frequencies = [402300000, 402500000, 402700000, 403900000, 404100000, 404500000, 405100000, 405300000]
+# Balloons start at about 22:45 and 10:45 UTC and fly for up to two hours.
+hours = [["22:30", "01:30"], ["10:30", "13:30"]]
+[input]
+kind = "iq"
+rate = 48000
+format = "f32"
+low = -12000
+high = 12000

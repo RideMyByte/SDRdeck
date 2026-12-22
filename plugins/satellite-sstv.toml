@@ -1,0 +1,24 @@
+# Pictures from satellites. Only runs as a planned recording, hence no frequencies.
+id = "satellite-sstv"
+name = "Satellites with pictures (SSTV)"
+category = "satellite"
+class = "amateur"
+command = ["python3", "{plugins}/helpers/satsstv.py", "{satellite}", "{freq}", "{out}"]
+needs = ["/usr/lib/python3/dist-packages/pycsdr", "/usr/lib/python3/dist-packages/scipy"]
+parser = "json"
+doppler = true
+[input]
+kind = "iq"
+rate = 48000
+format = "s16"
+low = -20000
+high = 20000
+[signal]
+inside = 1500
+outside = [14000, 19000]
+packets = true
+
+# Keeps the signal: looks for pictures again, and for data in case there were none.
+[[again]]
+name = "stored signal"
+command = ["python3", "{plugins}/helpers/satsstv.py", "--again", "{raw}", "{out}"]

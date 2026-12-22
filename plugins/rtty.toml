@@ -1,0 +1,14 @@
+# Amateur radioteletype. Started by hand, because noise easily looks like it.
+id = "rtty"
+name = "RTTY (45 Bd)"
+category = "spot"
+class = "amateur"
+command = ["csdr-rttyskimmer", "-f", "-r", "48000", "-n", "4"]
+parser = "skimmer"
+wide = true
+[input]
+kind = "usb"
+rate = 48000
+format = "f32"
+low = 100
+high = 10000

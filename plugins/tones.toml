@@ -1,0 +1,13 @@
+# Selective calls with tones, as used to open repeaters.
+id = "tones"
+name = "Selective call, DTMF"
+category = "other"
+class = "amateur"
+command = ["multimon-ng", "-t", "raw", "-c", "-q", "--json", "-a", "DTMF", "-a", "ZVEI1", "-a", "EEA", "-a", "CCIR", "-"]
+parser = "multimon"
+[input]
+kind = "fm"
+rate = 22000
+format = "s16"
+low = -6250
+high = 6250

@@ -1,0 +1,13 @@
+id = "vdl2"
+name = "VDL2"
+category = "aircraft"
+class = "other"
+command = ["dumpvdl2", "--iq-file", "-", "--sample-format", "S16_LE", "--oversample", "1", "--output", "decoded:json:file:path=-", "--decode-fragments", "--centerfreq", "{freq}", "{freq}"]
+parser = "aircraft"
+frequencies = [136650000, 136700000, 136725000, 136775000, 136825000, 136875000, 136975000]
+[input]
+kind = "iq"
+rate = 105000
+format = "s16"
+low = -12500
+high = 12500

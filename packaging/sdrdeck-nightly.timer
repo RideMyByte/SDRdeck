@@ -1,0 +1,10 @@
+[Unit]
+Description=SDRdeck nightly care
+
+# Not repeated after a missed night, because it may reboot.
+[Timer]
+OnCalendar=*-*-* 03:00:00
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

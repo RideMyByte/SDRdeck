@@ -1,0 +1,550 @@
+//! Everything the decoders find, in one common form.
+use crate::{db::Db, now_ms, station::Settings};
+use anyhow::Result;
+use rusqlite::{params, params_from_iter, types::Value as Sql};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::{HashMap, VecDeque};
+use std::sync::{Arc, Mutex};
+use tokio::sync::broadcast;
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Event {
+    /// Row id, or a negative number for events that are not stored.
+    pub id: i64,
+    /// Milliseconds since 1970, UTC.
+    pub time: i64,
+    /// aircraft, ship, aprs, spot, sonde, sensor, mesh, pager, time, satellite, weather, other
+    pub category: String,
+    pub decoder: String,
+    pub freq: Option<f64>,
+    /// Stable identifier of the sender, e.g. a call sign or ICAO address.
+    pub source: Option<String>,
+    pub name: Option<String>,
+    pub lat: Option<f64>,
+    pub lon: Option<f64>,
+    /// Metres.
+    pub alt: Option<f64>,
+    pub snr: Option<f64>,
+    /// The decoder verified a checksum.
+    pub valid: bool,
+    pub text: String,
+    pub data: Value,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct Query {
+    pub since: Option<i64>,
+    pub until: Option<i64>,
+    /// Only rows with a smaller id; used for paging.
+    pub before: Option<i64>,
+    /// Comma separated.
+    pub category: Option<String>,
+    pub decoder: Option<String>,
+    pub source: Option<String>,
+    pub q: Option<String>,
+    pub unverified: bool,
+    /// Only messages that people wrote.
+    pub chat: bool,
+    /// Only what a rule of the administrator asked for.
+    #[serde(skip)]
+    pub alerts: bool,
+    pub limit: Option<u32>,
+}
+
+impl Event {
+    /// Guests do not learn what the administrator looks for.
+    pub fn without_alert(mut self) -> Self {
+        if let Some(d) = self.data.as_object_mut() {
+            d.remove("alert");
+        }
+        self
+    }
+}
+
+/// Reports keep their lines; other control characters have no place in a text.
+fn clean(text: &str) -> String {
+    text.chars().filter(|c| *c == '\n' || !c.is_control()).take(4000).collect::<String>().trim_end().to_string()
+}
+
+/// Minimum distance between stored positions of the same sender.
+const POSITION_INTERVAL_MS: i64 = 10_000;
+const DUPLICATE_MS: i64 = 15_000;
+const RECENT: usize = 2000;
+
+#[derive(Default)]
+struct Memory {
+    last_text: HashMap<(String, String), i64>,
+    last_position: HashMap<(String, String), i64>,
+    /// Rule and sender of the last alerts.
+    alerted: HashMap<(String, String), i64>,
+    recent: VecDeque<Event>,
+    unsaved: i64,
+}
+#[derive(Clone)]
+pub struct Events {
+    db: Db,
+    tx: broadcast::Sender<Event>,
+    mem: Arc<Mutex<Memory>>,
+    pub check: Arc<crate::check::Check>,
+}
+
+impl Events {
+    pub fn new(db: Db) -> Self {
+        Self { db, tx: broadcast::channel(512).0, mem: Default::default(), check: Default::default() }
+    }
+    pub fn subscribe(&self) -> broadcast::Receiver<Event> {
+        self.tx.subscribe()
+    }
+
+    /// Drop duplicates, store if wanted and tell all listeners. Returns whether it was new.
+    pub fn add(&self, mut e: Event) -> Result<bool> {
+        if e.time == 0 {
+            e.time = now_ms();
+        }
+        self.check.note(&e);
+        e.text = clean(&e.text);
+        if e.category == "voice" {
+            self.name_talker(&mut e);
+        }
+        if e.category == "mesh" {
+            crate::mesh::note(&self.db, &mut e)?;
+        }
+        let src = e.source.clone().unwrap_or_default();
+        {
+            let mut m = self.mem.lock().unwrap();
+            let key = (e.category.clone(), format!("{src}|{}", e.text));
+            if m.last_text.get(&key).is_some_and(|t| (e.time - t).abs() < DUPLICATE_MS) {
+                return Ok(false);
+            }
+            if e.lat.is_some() && !src.is_empty() {
+                let key = (e.category.clone(), src);
+                if m.last_position.get(&key).is_some_and(|t| (e.time - t).abs() < POSITION_INTERVAL_MS) {
+                    return Ok(false);
+                }
+                m.last_position.insert(key, e.time);
+            }
+            m.last_text.insert(key, e.time);
+            if m.last_text.len() > 5000 {
+                let t = e.time;
+                m.last_text.retain(|_, v| t - *v < DUPLICATE_MS);
+                m.last_position.retain(|_, v| t - *v < POSITION_INTERVAL_MS);
+            }
+        }
+        let settings = Settings::load(&self.db);
+        self.check(&settings, &mut e);
+        if settings.keep_days(&e.category) > 0 {
+            let c = self.db.conn();
+            c.prepare_cached(
+                "INSERT INTO events(time,category,decoder,freq,source,name,lat,lon,alt,snr,valid,text,data) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            )?
+            .execute(params![e.time, e.category, e.decoder, e.freq, e.source, e.name, e.lat, e.lon, e.alt, e.snr, e.valid, e.text, e.data.to_string()])?;
+            e.id = c.last_insert_rowid();
+        } else {
+            let mut m = self.mem.lock().unwrap();
+            m.unsaved -= 1;
+            e.id = m.unsaved;
+        }
+        crate::calls::note(&self.db, &e)?;
+        if e.category == "radio" {
+            note_radio(&self.db, &e)?;
+        }
+        {
+            let mut m = self.mem.lock().unwrap();
+            m.recent.push_front(e.clone());
+            m.recent.truncate(RECENT);
+        }
+        let _ = self.tx.send(e);
+        Ok(true)
+    }
+
+    /// Digital radios often send only their number.
+    fn name_talker(&self, e: &mut Event) {
+        let Some(id) = e.data["id"].as_i64().filter(|_| e.data["from"].is_null() && e.freq.is_some_and(crate::digital::amateur)) else { return };
+        if let Some(p) = crate::reference::by_id(&self.db.conn(), id) {
+            e.text = e.text.replacen(&id.to_string(), &p.call, 1);
+            e.data["from"] = p.call.clone().into();
+            (e.source, e.name) = (Some(p.call), Some(p.name));
+        }
+    }
+
+    /// Newest first.
+    /// Mark what a rule of the administrator asks for. One aircraft or station gives one alert an hour, messages one each.
+    fn check(&self, s: &Settings, e: &mut Event) {
+        if !e.valid || s.alerts.is_empty() {
+            return;
+        }
+        let Some(r) = s.alerts.iter().find(|r| r.matches(e, s.lat.zip(s.lon))) else { return };
+        if !e.data["message"].is_string() {
+            let key = (r.name.clone(), e.source.clone().unwrap_or_else(|| e.text.clone()));
+            let mut m = self.mem.lock().unwrap();
+            m.alerted.retain(|_, t| e.time - *t < 3_600_000);
+            if m.alerted.contains_key(&key) {
+                return;
+            }
+            m.alerted.insert(key, e.time);
+        }
+        if e.data.is_null() {
+            e.data = serde_json::json!({});
+        }
+        if e.data.is_object() {
+            e.data["alert"] = r.name.clone().into();
+        }
+    }
+    /// What happened since a point in time: numbers per category and everything worth a look.
+    pub fn summary(&self, since: i64, hidden: &[String]) -> Result<Value> {
+        let hide = serde_json::to_string(hidden)?;
+        let mut counts: HashMap<String, (i64, i64)> = HashMap::new();
+        {
+            let c = self.db.conn();
+            let mut s = c.prepare_cached("SELECT category,count(*),count(DISTINCT source) FROM events WHERE time>=?1 AND valid=1 AND decoder NOT IN (SELECT value FROM json_each(?2)) GROUP BY category")?;
+            for r in s.query_map(params![since, hide], |r| Ok((r.get::<_, String>(0)?, (r.get(1)?, r.get(2)?))))? {
+                let (k, v) = r?;
+                counts.insert(k, v);
+            }
+        }
+        // Categories without storage are counted as long as they are remembered.
+        let mut seen: HashMap<String, std::collections::HashSet<String>> = HashMap::new();
+        for e in self.unsaved().into_iter().filter(|e| e.time >= since && e.valid && !hidden.contains(&e.decoder)) {
+            counts.entry(e.category.clone()).or_default().0 += 1;
+            seen.entry(e.category).or_default().insert(e.source.unwrap_or_default());
+        }
+        for (k, v) in seen {
+            counts.entry(k).or_default().1 += v.len() as i64;
+        }
+        let pick = |q: Query| -> Result<Vec<Event>> { Ok(self.query(&Query { since: Some(since), ..q })?.into_iter().filter(|e| !hidden.contains(&e.decoder)).collect()) };
+        let mut v: Vec<_> = counts.into_iter().map(|(c, (n, s))| serde_json::json!({"category": c, "events": n, "sources": s})).collect();
+        v.sort_by_key(|x| -x["events"].as_i64().unwrap_or(0));
+        let mut alerts = pick(Query { alerts: true, limit: Some(20), ..Default::default() })?;
+        alerts.extend(self.unsaved().into_iter().filter(|e| e.time >= since && e.data["alert"].is_string() && !hidden.contains(&e.decoder)));
+        alerts.sort_by_key(|e| -e.time);
+        alerts.truncate(20);
+        Ok(serde_json::json!({
+            "counts": v, "alerts": alerts,
+            "chat": pick(Query { chat: true, limit: Some(5), ..Default::default() })?,
+            "media": pick(Query { category: Some("picture,weather".into()), limit: Some(6), ..Default::default() })?,
+        }))
+    }
+    pub fn query(&self, q: &Query) -> Result<Vec<Event>> {
+        let (mut sql, mut p): (String, Vec<Sql>) = ("SELECT id,time,category,decoder,freq,source,name,lat,lon,alt,snr,valid,text,data FROM events WHERE 1".into(), vec![]);
+        let mut add = |s: &str, v: Sql| {
+            sql.push_str(s);
+            p.push(v);
+        };
+        if let Some(v) = q.since { add(" AND time>=?", v.into()) }
+        if let Some(v) = q.until { add(" AND time<?", v.into()) }
+        if let Some(v) = q.before { add(" AND id<?", v.into()) }
+        if let Some(v) = &q.decoder { add(" AND decoder=?", v.clone().into()) }
+        if let Some(v) = &q.source { add(" AND source=?", v.clone().into()) }
+        if let Some(v) = q.q.as_ref().filter(|v| !v.is_empty()) {
+            let v = format!("%{}%", v.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"));
+            for (i, f) in ["text", "source", "name"].iter().enumerate() {
+                add(&format!(" {} {f} LIKE ? ESCAPE '\\'", if i == 0 { "AND (" } else { "OR" }), v.clone().into());
+            }
+            sql.push(')');
+        }
+        if let Some(v) = q.category.as_ref().filter(|v| !v.is_empty()) {
+            let l: Vec<_> = v.split(',').collect();
+            sql.push_str(&format!(" AND category IN ({})", vec!["?"; l.len()].join(",")));
+            p.extend(l.into_iter().map(|s| Sql::from(s.to_string())));
+        }
+        if q.chat {
+            sql.push_str(" AND json_extract(data,'$.message') IS NOT NULL");
+        }
+        if q.alerts {
+            sql.push_str(" AND json_extract(data,'$.alert') IS NOT NULL");
+        }
+        if !q.unverified {
+            sql.push_str(" AND valid=1");
+        }
+        sql.push_str(&format!(" ORDER BY id DESC LIMIT {}", q.limit.unwrap_or(200).min(5000)));
+        let c = self.db.conn();
+        let mut s = c.prepare(&sql)?;
+        let v = s
+            .query_map(params_from_iter(p), |r| {
+                Ok(Event {
+                    id: r.get(0)?, time: r.get(1)?, category: r.get(2)?, decoder: r.get(3)?, freq: r.get(4)?, source: r.get(5)?, name: r.get(6)?,
+                    lat: r.get(7)?, lon: r.get(8)?, alt: r.get(9)?, snr: r.get(10)?, valid: r.get(11)?, text: r.get(12)?,
+                    data: serde_json::from_str(&r.get::<_, String>(13)?).unwrap_or_default(),
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(v)
+    }
+
+    /// Recent events that are deliberately not stored, newest first.
+    pub fn unsaved(&self) -> Vec<Event> {
+        self.mem.lock().unwrap().recent.iter().filter(|e| e.id < 0).cloned().collect()
+    }
+
+    /// Latest position of every sender since `since`, with a short track.
+    pub fn positions(&self, since: i64) -> Result<Vec<Value>> {
+        let mut all: Vec<Event> = self.unsaved().into_iter().filter(|e| e.time >= since && e.valid && e.lat.is_some() && e.lon.is_some() && e.source.is_some()).collect();
+        let c = self.db.conn();
+        let mut s = c.prepare_cached(
+            "SELECT category,source,name,lat,lon,alt,time,freq,text,decoder,json_extract(data,'$.locator'),
+                    coalesce(json_extract(data,'$.course'),json_extract(data,'$.track')),json_extract(data,'$.speed'),json_extract(data,'$.symbol'),json_extract(data,'$.net') FROM events
+             WHERE time>=? AND lat IS NOT NULL AND lon IS NOT NULL AND source IS NOT NULL AND valid=1 ORDER BY time DESC LIMIT 20000",
+        )?;
+        let stored = s.query_map([since], |r| {
+            Ok(Event {
+                category: r.get(0)?, source: r.get(1)?, name: r.get(2)?, lat: r.get(3)?, lon: r.get(4)?, alt: r.get(5)?, time: r.get(6)?,
+                freq: r.get(7)?, text: r.get(8)?, decoder: r.get(9)?,
+                data: serde_json::json!({"locator": r.get::<_, Option<String>>(10)?, "course": r.get::<_, Option<f64>>(11)?, "speed": r.get::<_, Option<f64>>(12)?, "symbol": r.get::<_, Option<String>>(13)?, "net": r.get::<_, Option<String>>(14)?}), ..Default::default()
+            })
+        })?;
+        for e in stored {
+            all.push(e?);
+        }
+        all.sort_by_key(|e| -e.time);
+        let mut order: Vec<(String, String)> = vec![];
+        let mut map: HashMap<(String, String), Value> = HashMap::new();
+        for e in all {
+            let key = (e.category.clone(), e.source.clone().unwrap_or_default());
+            if let Some(v) = map.get_mut(&key) {
+                // A balloon is followed for hours, everything else for a moment.
+                let most = if e.category == "sonde" { 2000 } else { 200 };
+                if let Some(t) = v["track"].as_array_mut().filter(|t| t.len() < most) {
+                    t.push(serde_json::json!([e.lat, e.lon]));
+                }
+                continue;
+            }
+            let course = if e.data["course"].is_null() { &e.data["track"] } else { &e.data["course"] };
+            map.insert(key.clone(), serde_json::json!({
+                "category": e.category, "source": e.source, "name": e.name, "lat": e.lat, "lon": e.lon, "alt": e.alt,
+                "time": e.time, "freq": e.freq, "text": e.text, "decoder": e.decoder, "locator": e.data["locator"], "course": course, "speed": e.data["speed"], "symbol": e.data["symbol"], "net": e.data["net"], "track": [[e.lat, e.lon]],
+            }));
+            order.push(key);
+        }
+        Ok(order.into_iter().filter_map(|k| map.remove(&k)).collect())
+    }
+
+    /// Every weather balloon once: what it said last and what its flight was like.
+    pub fn sondes(&self, since: i64) -> Result<Vec<Value>> {
+        struct Flight {
+            first: i64,
+            count: u32,
+            top: (f64, i64),
+            last: Event,
+            curve: Vec<(i64, f64)>,
+        }
+        let c = self.db.conn();
+        let mut s = c.prepare_cached("SELECT source,time,lat,lon,alt,freq,data FROM events WHERE category='sonde' AND valid=1 AND time>=? AND source IS NOT NULL AND lat IS NOT NULL AND lon IS NOT NULL ORDER BY time")?;
+        let all = s.query_map([since], |r| {
+            Ok(Event { source: r.get(0)?, time: r.get(1)?, lat: r.get(2)?, lon: r.get(3)?, alt: r.get(4)?, freq: r.get(5)?, data: serde_json::from_str(&r.get::<_, String>(6)?).unwrap_or_default(), ..Default::default() })
+        })?;
+        let mut m: HashMap<String, Flight> = HashMap::new();
+        for e in all {
+            let e = e?;
+            let (id, alt) = (e.source.clone().unwrap_or_default(), e.alt.unwrap_or(0.0));
+            let f = m.entry(id).or_insert_with(|| Flight { first: e.time, count: 0, top: (alt, e.time), last: e.clone(), curve: vec![] });
+            f.count += 1;
+            if alt > f.top.0 {
+                f.top = (alt, e.time);
+            }
+            // One point per minute is enough for a drawing.
+            if f.curve.last().is_none_or(|p| e.time - p.0 >= 60_000) {
+                f.curve.push((e.time, alt));
+            }
+            f.last = e;
+        }
+        let mut v: Vec<Flight> = m.into_values().collect();
+        v.sort_by_key(|f| -f.last.time);
+        Ok(v.into_iter().map(|f| {
+            let d = &f.last.data;
+            serde_json::json!({
+                "id": f.last.source, "type": if d["subtype"].is_null() { &d["type"] } else { &d["subtype"] }, "freq": f.last.freq, "first": f.first, "last": f.last.time, "count": f.count,
+                "lat": f.last.lat, "lon": f.last.lon, "alt": f.last.alt, "top": f.top.0, "top_time": f.top.1, "climb": d["vel_v"], "speed": d["vel_h"], "heading": d["heading"],
+                "temp": d["temp"], "humidity": d["humidity"], "pressure": d["pressure"], "curve": f.curve,
+            })
+        }).collect())
+    }
+
+    /// Delete a received picture. Only files that an event names can be removed.
+    pub fn forget_picture(&self, file: &str) -> Result<bool> {
+        let n = self.db.conn().execute("DELETE FROM events WHERE category='picture' AND json_extract(data,'$.image')=?", [file])?;
+        if n > 0 && !file.contains(['/', '\\']) {
+            if let Some(d) = crate::decoder::runner::PICTURES.get() {
+                let _ = std::fs::remove_file(d.join(file));
+            }
+        }
+        Ok(n > 0)
+    }
+    /// Delete what is older than the configured retention.
+    pub fn cleanup(&self) -> Result<usize> {
+        let s = Settings::load(&self.db);
+        let c = self.db.conn();
+        let cats: Vec<String> = c.prepare("SELECT DISTINCT category FROM events")?.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
+        let mut n = 0;
+        for k in cats {
+            n += c.execute("DELETE FROM events WHERE category=? AND time<?", params![k, now_ms() - s.keep_days(&k) as i64 * 86_400_000])?;
+        }
+        drop(c);
+        if let Some(dir) = crate::decoder::runner::PICTURES.get() {
+            let keep = std::time::Duration::from_secs(s.keep_days("picture") as u64 * 86_400);
+            for f in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+                if f.metadata().and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|a| a > keep)) {
+                    let _ = std::fs::remove_file(f.path());
+                }
+            }
+        }
+        Ok(n)
+    }
+}
+
+/// One CSV line. Cells that a spreadsheet would run as a formula are neutralised, because the
+/// content comes from strangers on the air.
+pub fn csv_line(cells: &[String]) -> String {
+    let v: Vec<_> = cells
+        .iter()
+        .map(|c| {
+            let numeric = c.parse::<f64>().is_ok();
+            let risky = !numeric && c.starts_with(['=', '+', '-', '@', '\t', '\r']);
+            format!("\"{}{}\"", if risky { "'" } else { "" }, c.replace('"', "\"\""))
+        })
+        .collect();
+    v.join(";") + "\r\n"
+}
+
+/// Names of broadcast stations by frequency.
+#[derive(Debug, Serialize)]
+pub struct Radio {
+    pub freq: f64,
+    pub pi: String,
+    pub name: String,
+    pub kind: String,
+    pub text: String,
+    pub last: i64,
+}
+fn note_radio(db: &Db, e: &Event) -> Result<()> {
+    let Some(f) = e.freq else { return Ok(()) };
+    let d = |k: &str| e.data[k].as_str().unwrap_or_default().to_string();
+    db.conn().execute(
+        "INSERT INTO radio VALUES (?1,?2,?3,?4,?5,?6,?6) ON CONFLICT(khz) DO UPDATE SET
+         name=CASE WHEN ?3='' AND pi=?2 THEN name ELSE ?3 END, kind=CASE WHEN ?4='' AND pi=?2 THEN kind ELSE ?4 END, text=CASE WHEN ?5='' AND pi=?2 THEN text ELSE ?5 END, pi=?2, last=?6",
+        params![(f / 1000.0).round() as i64, e.source, e.name.clone().unwrap_or_default(), d("kind"), d("text"), e.time],
+    )?;
+    Ok(())
+}
+pub fn radio(db: &Db) -> Result<Vec<Radio>> {
+    let c = db.conn();
+    let mut s = c.prepare_cached("SELECT khz,pi,name,kind,text,last FROM radio ORDER BY khz")?;
+    let v = s.query_map([], |r| Ok(Radio { freq: r.get::<_, i64>(0)? as f64 * 1000.0, pi: r.get(1)?, name: r.get(2)?, kind: r.get(3)?, text: r.get(4)?, last: r.get(5)? }))?.collect::<Result<Vec<_>, _>>()?;
+    Ok(share_names(v))
+}
+/// A programme has the same code on all its transmitters, and the code gets through where the name does not.
+fn share_names(mut v: Vec<Radio>) -> Vec<Radio> {
+    let names: std::collections::HashMap<String, String> = v.iter().filter(|r| !r.name.is_empty()).map(|r| (r.pi.clone(), r.name.clone())).collect();
+    for r in v.iter_mut().filter(|r| r.name.is_empty() && !r.pi.is_empty()) {
+        r.name = names.get(&r.pi).cloned().unwrap_or_default();
+    }
+    v
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn ev(time: i64, source: &str, text: &str, pos: Option<(f64, f64)>) -> Event {
+        Event { time, category: "aprs".into(), decoder: "test".into(), source: Some(source.into()), text: text.into(), lat: pos.map(|p| p.0), lon: pos.map(|p| p.1), valid: true, ..Default::default() }
+    }
+
+    #[test]
+    fn balloons_are_summed_up() {
+        let v = Events::new(Db::memory().unwrap());
+        let now = now_ms();
+        for (i, alt) in [100.0, 20_000.0, 31_000.0, 9_000.0].into_iter().enumerate() {
+            let data = serde_json::json!({"type": "RS41", "subtype": "RS41-SGP", "vel_v": if i < 3 { 5.0 } else { -12.0 }});
+            v.add(Event { category: "sonde".into(), alt: Some(alt), freq: Some(405.3e6), data, ..ev(now + i as i64 * 30_000, "X1", &format!("{alt}"), Some((51.0 + i as f64 / 10.0, 7.0))) }).unwrap();
+        }
+        v.add(ev(now, "N0CALL", "no balloon", Some((51.0, 7.0)))).unwrap();
+        let s = v.sondes(now - 1000).unwrap();
+        assert_eq!(s.len(), 1);
+        assert_eq!((s[0]["type"].as_str(), s[0]["count"].as_i64(), s[0]["top"].as_f64(), s[0]["alt"].as_f64(), s[0]["climb"].as_f64()), (Some("RS41-SGP"), Some(4), Some(31_000.0), Some(9_000.0), Some(-12.0)));
+        assert_eq!(s[0]["curve"].as_array().unwrap().len(), 2, "one point per minute");
+        assert!(v.sondes(now + 3_600_000).unwrap().is_empty());
+    }
+    #[test]
+    fn alerts_are_marked_and_limited() {
+        let db = Db::memory().unwrap();
+        let rule = crate::alert::Rule { name: "Test".into(), category: Some("mesh".into()), ..Default::default() };
+        Settings { alerts: vec![rule], ..Default::default() }.save(&db).unwrap();
+        let v = Events::new(db.clone());
+        let e = |time, text: &str, data: Value| Event { category: "mesh".into(), data, ..ev(time, "A", text, None) };
+        let now = now_ms();
+        for (i, (text, data)) in [("one", Value::Null), ("two", Value::Null), ("three", serde_json::json!({"message": "Hi"})), ("four", serde_json::json!({"message": "Ho"}))].into_iter().enumerate() {
+            assert!(v.add(e(now + i as i64, text, data)).unwrap());
+        }
+        v.add(ev(now, "B", "other kind", None)).unwrap();
+        let s = v.summary(now - 1000, &[]).unwrap();
+        let texts: Vec<_> = s["alerts"].as_array().unwrap().iter().map(|e| e["text"].as_str().unwrap()).collect();
+        assert_eq!(texts, ["four", "three", "one"], "one alert an hour for signs of life, one for every message");
+        assert_eq!((s["counts"][0]["events"].as_i64(), s["counts"][0]["sources"].as_i64(), s["chat"].as_array().unwrap().len()), (Some(4), Some(1), 2));
+        assert!(crate::calls::news(&db, 0).unwrap()["count"].is_i64());
+        let hidden = v.summary(now - 1000, &["test".into()]).unwrap();
+        assert!(hidden["counts"].as_array().unwrap().is_empty() && hidden["alerts"].as_array().unwrap().is_empty());
+    }
+    #[test]
+    fn reports_keep_lines() {
+        assert_eq!(clean("GALE\r\nWARNING\u{7}\n"), "GALE\nWARNING");
+        assert_eq!(clean(&"x".repeat(5000)).len(), 4000);
+    }
+    #[test]
+    fn names_of_the_same_programme() {
+        let r = |freq: f64, pi: &str, name: &str| Radio { freq, pi: pi.into(), name: name.into(), kind: String::new(), text: String::new(), last: 0 };
+        let v = share_names(vec![r(90e6, "0xD301", "ALPHA"), r(95e6, "0xD301", ""), r(99e6, "0xD302", "")]);
+        assert_eq!(v.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(), ["ALPHA", "ALPHA", ""]);
+    }
+    #[test]
+    fn duplicates_and_fast_positions_are_dropped() {
+        let e = Events::new(Db::memory().unwrap());
+        let t = now_ms();
+        assert!(e.add(ev(t, "A", "hello", None)).unwrap());
+        assert!(!e.add(ev(t + 1000, "A", "hello", None)).unwrap());
+        assert!(e.add(ev(t + 1000, "B", "hello", None)).unwrap());
+        assert!(e.add(ev(t, "C", "p1", Some((51.0, 7.0)))).unwrap());
+        assert!(!e.add(ev(t + 1000, "C", "p2", Some((51.0, 7.1)))).unwrap());
+        assert!(e.add(ev(t + 11_000, "C", "p3", Some((51.0, 7.2)))).unwrap());
+        let p = e.positions(0).unwrap();
+        assert_eq!(p.len(), 1);
+        assert_eq!(p[0]["lon"], 7.2);
+        assert_eq!(p[0]["track"].as_array().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn query_filters_and_escapes() {
+        let e = Events::new(Db::memory().unwrap());
+        let t = now_ms();
+        e.add(ev(t, "A", "100% sure", None)).unwrap();
+        e.add(ev(t, "B", "100 times", None)).unwrap();
+        e.add(Event { valid: false, ..ev(t, "X", "noise", None) }).unwrap();
+        let n = |q: Query| e.query(&q).unwrap().len();
+        assert_eq!(n(Query::default()), 2);
+        assert_eq!(n(Query { unverified: true, ..Default::default() }), 3);
+        assert_eq!(n(Query { q: Some("100%".into()), ..Default::default() }), 1);
+        assert_eq!(n(Query { q: Some("b".into()), ..Default::default() }), 1);
+        assert_eq!(n(Query { category: Some("ship,aprs".into()), ..Default::default() }), 2);
+        assert_eq!(n(Query { category: Some("ship".into()), ..Default::default() }), 0);
+    }
+
+    #[test]
+    fn storage_can_be_disabled_per_category() {
+        let db = Db::memory().unwrap();
+        Settings { keep: [("aprs".to_string(), 0)].into(), ..Default::default() }.save(&db).unwrap();
+        let e = Events::new(db);
+        let mut rx = e.subscribe();
+        e.add(ev(now_ms(), "A", "secret", None)).unwrap();
+        assert!(rx.try_recv().is_ok(), "live view still works");
+        assert!(e.query(&Query::default()).unwrap().is_empty());
+        assert_eq!(e.unsaved().len(), 1);
+        e.add(Event { category: "ship".into(), ..ev(now_ms(), "S", "boat", Some((51.0, 7.0))) }).unwrap();
+        assert!(e.query(&Query::default()).unwrap().is_empty(), "ships are not stored by default");
+        assert_eq!(e.positions(0).unwrap().len(), 1, "but they are on the map");
+    }
+
+    #[test]
+    fn csv_is_safe_for_spreadsheets() {
+        assert_eq!(csv_line(&["=1+1".into(), "-7.5".into(), "a\"b".into()]), "\"'=1+1\";\"-7.5\";\"a\"\"b\"\r\n");
+    }
+}

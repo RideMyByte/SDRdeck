@@ -1,0 +1,17 @@
+# Weather charts, here of the German weather service. The dial is 1.9 kHz below the channel.
+id = "fax"
+name = "Weather charts (fax)"
+category = "picture"
+class = "public"
+command = ["python3", "{plugins}/helpers/fax.py", "--pictures", "{pictures}", "--live", "{freq}"]
+needs = ["/usr/lib/python3/dist-packages/numpy", "/usr/lib/python3/dist-packages/PIL"]
+parser = "json"
+frequencies = [3853100, 7878100, 13880600]
+# Timetable of the German weather service, UTC (edition 09/2023). In between there is only a steady tone.
+hours = [["04:30", "05:44"], ["06:38", "07:54"], ["08:04", "09:17"], ["09:30", "11:46"], ["12:36", "14:15"], ["14:25", "15:51"], ["16:36", "16:55"], ["18:00", "19:50"], ["21:00", "22:19"]]
+[input]
+kind = "usb"
+rate = 12000
+format = "f32"
+low = 1000
+high = 2900

@@ -1,0 +1,15 @@
+# Warnings and weather for ships. The channels are the centre of the signal.
+id = "navtex"
+name = "NAVTEX"
+category = "weather"
+class = "public"
+command = ["python3", "{plugins}/helpers/textmodes.py", "navtex"]
+needs = ["/usr/lib/python3/dist-packages/pycsdr"]
+parser = "json"
+frequencies = [490000, 518000, 4209500]
+[input]
+kind = "iq"
+rate = 12000
+format = "f32"
+low = -200
+high = 200

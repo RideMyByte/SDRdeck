@@ -1,0 +1,30 @@
+# Weather images of the Meteor-M2 satellites. Only runs as a planned recording, hence no frequencies.
+id = "meteor-lrpt"
+name = "Meteor LRPT images"
+category = "satellite"
+class = "public"
+command = ["satdump", "live", "meteor_m2-x_lrpt", "{out}", "--source", "file", "--file_path", "/dev/stdin", "--samplerate", "150000", "--frequency", "{freq}", "--baseband_format", "f32", "--finish_processing"]
+parser = "none"
+# The same stored pass gave no data at all without this and 44 s of data with it.
+doppler = true
+[input]
+kind = "iq"
+rate = 150000
+format = "f32"
+low = -70000
+high = 70000
+
+# 72,000 symbols per second with a roll-off of 0.6 fill the channel up to 58 kHz from its centre.
+[signal]
+inside = 30000
+outside = [61000, 68000]
+file = "meteor_m2-x_lrpt.cadu"
+file_rate = 9000
+
+# The satellites sometimes use the faster variant.
+[[again]]
+name = "72 ksym/s"
+command = ["satdump", "meteor_m2-x_lrpt", "baseband", "{raw}", "{out}", "--samplerate", "150000", "--baseband_format", "cs16"]
+[[again]]
+name = "80 ksym/s"
+command = ["satdump", "meteor_m2-x_lrpt_80k", "baseband", "{raw}", "{out}", "--samplerate", "150000", "--baseband_format", "cs16"]

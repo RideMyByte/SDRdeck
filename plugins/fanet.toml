@@ -1,0 +1,15 @@
+# FANET: paragliders, hang gliders and weather stations in the mountains.
+id = "fanet"
+name = "FANET (paragliders)"
+category = "mesh"
+class = "public"
+command = ["python3", "{plugins}/helpers/mesh.py", "fanet", "500000"]
+needs = ["/usr/bin/lorarx"]
+parser = "json"
+frequencies = [868200000]
+[input]
+kind = "iq"
+rate = 500000
+format = "f32"
+low = -150000
+high = 150000

@@ -1,0 +1,15 @@
+# APRS over LoRa, amateur radio (125 kHz, SF12).
+id = "lora-aprs"
+name = "LoRa APRS"
+category = "aprs"
+class = "amateur"
+command = ["python3", "{plugins}/helpers/mesh.py", "lora-aprs", "250000"]
+needs = ["/usr/bin/lorarx"]
+parser = "aprs"
+frequencies = [433775000]
+[input]
+kind = "iq"
+rate = 250000
+format = "f32"
+low = -75000
+high = 75000

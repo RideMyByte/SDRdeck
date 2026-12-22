@@ -1,0 +1,15 @@
+# The same on short wave, with a wide shift.
+id = "dwd-hf"
+name = "DWD weather (RTTY, short wave)"
+category = "weather"
+class = "public"
+command = ["python3", "{plugins}/helpers/textmodes.py", "rtty", "--wide"]
+needs = ["/usr/lib/python3/dist-packages/pycsdr"]
+parser = "json"
+frequencies = [4583000, 7646000, 10100800, 11039000, 14467300]
+[input]
+kind = "iq"
+rate = 12000
+format = "f32"
+low = -325
+high = 325

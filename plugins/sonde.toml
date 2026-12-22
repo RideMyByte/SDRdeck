@@ -1,0 +1,20 @@
+# Weather balloons of any kind. Runs on every signal found in the band, finds out the type and decodes it.
+# Most balloons start shortly before 0 and 12 o'clock UTC and are in the air for about two hours.
+id = "sonde"
+name = "Weather balloons (all types)"
+category = "sonde"
+class = "public"
+command = ["python3", "{plugins}/helpers/sonde.py"]
+needs = ["/usr/bin/dft_detect", "/usr/bin/rs41mod"]
+parser = "sonde"
+hours = [["22:30", "01:30"], ["10:30", "13:30"]]
+[hunt]
+ranges = [[400050000, 406000000]]
+width = [500, 30000]
+most = 3
+[input]
+kind = "iq"
+rate = 96000
+format = "f32"
+low = -18000
+high = 18000

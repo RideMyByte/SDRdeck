@@ -1,0 +1,15 @@
+# Distress and calling system of ships.
+id = "dsc"
+name = "DSC (ships)"
+category = "ship"
+class = "other"
+command = ["python3", "{plugins}/helpers/textmodes.py", "dsc"]
+needs = ["/usr/lib/python3/dist-packages/pycsdr"]
+parser = "json"
+frequencies = [2187500, 4207500, 6312000, 8414500, 12577000, 16804500]
+[input]
+kind = "iq"
+rate = 12000
+format = "f32"
+low = -200
+high = 200

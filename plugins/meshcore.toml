@@ -1,0 +1,15 @@
+# MeshCore with the narrow settings recommended for Europe (62.5 kHz, SF8).
+id = "meshcore"
+name = "MeshCore"
+category = "mesh"
+class = "public"
+command = ["python3", "{plugins}/helpers/mesh.py", "meshcore", "250000"]
+needs = ["/usr/bin/lorarx", "/usr/lib/python3/dist-packages/cryptography"]
+parser = "json"
+frequencies = [869618000]
+[input]
+kind = "iq"
+rate = 250000
+format = "f32"
+low = -45000
+high = 45000

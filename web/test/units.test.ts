@@ -1,0 +1,174 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+(globalThis as any).localStorage = { getItem: () => 'en', setItem() {} };
+(globalThis as any).document = { documentElement: {} };
+const { parseFreq, freqText, km, wav, compass } = await import('../src/format');
+const { BANDS, BLOCKS, PRESETS, SCANS, bandAt, dataMode, fromLink, identify, linkTo, programMode, snap, square, usualMode } = await import('../src/bands');
+
+test('frequency input', () => {
+  const cases: [string, number | null][] = [
+    ['145.5', 145.5e6], ['145,500', 145.5e6], ['7074k', 7074e3], ['7074 kHz', 7074e3], ['14.074.500', 14074500], ['7074000', 7074000],
+    ['9600', 9600e3], ['1.09 GHz', 1.09e9], ['', null], ['abc', null], ['1.2.3', null],
+  ];
+  for (const [s, f] of cases) assert.equal(parseFreq(s), f, s);
+});
+test('compass', () => assert.deepEqual([0, 44, 350, 180].map(compass), ['N', 'NE', 'N', 'S']));
+test('simple view: every kind of radio has texts in both languages', async () => {
+  const src = (await import('node:fs')).readFileSync('src/simple.tsx', 'utf8') + (await import('node:fs')).readFileSync('src/about.tsx', 'utf8');
+  const i18n = (await import('node:fs')).readFileSync('src/i18n.ts', 'utf8');
+  for (const [, k] of src.matchAll(/'(s[A-Z][A-Za-z0-9]+)'/g)) assert.equal(i18n.match(new RegExp(`\\b${k}: '`, 'g'))?.length, 2, k);
+  // Searches name ranges of the scanner.
+  for (const [, v] of src.matchAll(/scan: \[([^\]]+)\]/g)) for (const id of v.replace(/'/g, '').split(', ')) assert.ok(SCANS.some((r) => r.id === id), id);
+});
+test('frequency output', () => {
+  assert.equal(freqText(446006250), '446.00625 MHz');
+  assert.equal(freqText(153000), '153 kHz');
+  assert.equal(freqText(98e6), '98.0 MHz');
+});
+test('band plan is ordered and channels are correct', () => {
+  BANDS.forEach((b, i) => assert.ok(b.from < b.to && (!i || BANDS[i - 1].to <= b.from), b.name.en));
+  assert.equal(snap(446.02e6), 446.01875e6);
+  assert.equal(snap(98.06e6), 98.1e6);
+  assert.equal(snap(27.068e6), 27.065e6);
+  assert.equal(snap(6.0712e6), 6.07e6);
+  for (const p of PRESETS.flatMap((g) => g.presets)) {
+    const b = bandAt(p.freq);
+    if (b) assert.ok(b.mode === p.mode || p.freq === 14.074e6 || p.freq < 30e6, p.name.en);
+  }
+});
+test('signals are named and tuned correctly', () => {
+  const s = (low: number, high: number, peak = (low + high) / 2) => ({ id: 1, active: true, low, high, peak, center: (low + high) / 2, snr: 20, since: 0, last: 0 });
+  assert.deepEqual([identify(s(98.61e6, 98.8e6)).freq, identify(s(98.61e6, 98.8e6)).mode], [98.7e6, 'wfm']);
+  assert.deepEqual([identify(s(6.0655e6, 6.0745e6, 6070100)).freq, identify(s(6.0655e6, 6.0745e6)).mode], [6.07e6, 'am']);
+  const l = identify(s(7.1172e6, 7.1198e6));
+  assert.deepEqual([l.freq, l.mode], [7.12e6, 'lsb']);
+  assert.equal(identify(s(7.0299e6, 7.0301e6)).mode, 'cw');
+});
+test('distance', () => assert.ok(Math.abs(km([51.5, 7], [52.5, 7]) - 111.2) < 0.2));
+
+test('signals are only named when position and width fit', () => {
+  const s = (low: number, high: number) => identify({ id: 1, active: true, low, high, peak: (low + high) / 2, center: (low + high) / 2, snr: 20, since: 0, last: 0 }).kind;
+  assert.equal(s(7.0199e6, 7.0201e6), 'cw');
+  assert.equal(s(7.0745e6, 7.0746e6), 'carrier');
+  assert.equal(s(14.0745e6, 14.0765e6), 'digital');
+  assert.equal(s(7.1172e6, 7.1198e6), 'ssb');
+  assert.equal(s(8.5e6, 8.503e6), 'unknown');
+  assert.equal(s(98.61e6, 98.8e6), 'broadcast');
+});
+
+test('a locator is an area', () => {
+  assert.deepEqual(square('JO31'), [[51, 6], [52, 8]]);
+  const [a, b] = square('JO31mn')!;
+  assert.ok(Math.abs(a[0] - 51.5417) < 1e-3 && Math.abs(b[1] - a[1] - 1 / 12) < 1e-9);
+  assert.equal(square('RR73x'), null);
+});
+test('scan ranges start and end on channels of the band plan', () => {
+  for (const r of SCANS) {
+    const n = (r.to - r.from) / r.step;
+    assert.ok(Math.abs(n - Math.round(n)) < 1e-6, r.id);
+    for (const f of [r.from, r.to]) assert.ok(bandAt(f), `${r.id} ${f}`);
+    if (bandAt(r.from)!.step === r.step) assert.equal(snap(r.from), Math.round(r.from), r.id);
+  }
+});
+test('DAB blocks', () => {
+  const at = (n: string) => BLOCKS.find((b) => b.name === n)!.freq;
+  assert.deepEqual(['5A', '5C', '6A', '9D', '12D', '13F'].map(at), [174.928e6, 178.352e6, 181.936e6, 208.064e6, 229.072e6, 239.2e6]);
+  assert.equal(BLOCKS.length, 38);
+  // One step up always leads to the neighbour.
+  for (let i = 1; i < BLOCKS.length; i++) assert.equal(snap(BLOCKS[i - 1].freq + 1712e3), BLOCKS[i].freq);
+});
+test('channel numbers', async () => {
+  const { CHANNELS, place } = await import('../src/labels');
+  const at = (l: string) => CHANNELS.find((c) => c.label === l)?.freq;
+  assert.deepEqual([at('CB 9'), at('CB 23'), at('CB 40'), at('CB 41'), at('CB 80'), at('PMR 16'), at('Freenet 6')], [27.065e6, 27.255e6, 27.405e6, 26.565e6, 26.955e6, 446.19375e6, 149.1125e6]);
+  const m = (freq: number, label: string) => ({ freq, label, mode: 'nfm' as const, kind: 'repeater' as const, note: '', lit: false });
+  const v = place([m(50, 'aaaa'), m(52, 'bbbb'), m(60, 'cccc'), m(61, 'dddd'), m(500, 'eeee'), m(9999, 'far')], (f) => f, 600, () => 30);
+  // Two rows of labels, then a tick, and no second tick right beside the first.
+  assert.deepEqual(v.map((p) => [p.m.label, p.row]), [['aaaa', 0], ['bbbb', 1], ['cccc', -1], ['eeee', 0]]);
+});
+test('services at fixed times', async () => {
+  const { navtexTimes, runs, SERVICES } = await import('../src/services');
+  assert.deepEqual(navtexTimes('S'), ['03:00', '07:00', '11:00', '15:00', '19:00', '23:00']);
+  assert.equal(navtexTimes('L')[0], '01:50');
+  const at = (d: number, h: number, m: number) => Date.UTC(2026, 11, d, h, m);
+  const night = SERVICES.find((s) => s.name.en.startsWith('Surface analysis, '))!;
+  // 22:00 runs until 22:19, the next one is at 04:30 on the following day.
+  assert.deepEqual(runs(night, at(16, 22, 10), at(17, 5, 0)).map((r) => r.from), [at(16, 22, 0), at(17, 4, 30)]);
+  for (const s of SERVICES) for (const t of s.at) assert.match(t, /^([01]\d|2[0-3]):[0-5]\d$/);
+});
+
+test('every place has a usual mode', () => {
+  assert.deepEqual([99.2e6, 438.775e6, 7.1e6, 6.07e6, 222.064e6, 121.5e6, 1090e6, 869.525e6].map(usualMode), ['wfm', 'nfm', 'lsb', 'am', 'dab', 'am', 'nfm', 'nfm']);
+  assert.deepEqual([dataMode(7.074e6, 'ft8'), dataMode(518e3, 'navtex'), dataMode(144.8e6, 'aprs'), dataMode(7.02e6, 'cw'), dataMode(77.5e3, 'dcf77')], ['usb', 'usb', 'nfm', 'cw', 'am']);
+});
+test('digital broadcasts open in DRM', () => {
+  assert.deepEqual(['Radio Romania DIGITAL', 'China Radio Int.DIGITAL', 'BBC'].map((s) => programMode(s)), ['drm', 'drm', 'am']);
+  assert.equal(programMode('Shannon Volmet', '-EA'), 'usb');
+});
+test('links to a frequency', () => {
+  assert.deepEqual(fromLink(linkTo(9570e3, 'sam')), { f: 9570e3, m: 'sam' });
+  assert.deepEqual(fromLink('#/listen?f=98000000&m=nonsense'), { f: 98e6, m: undefined });
+  for (const bad of ['#/listen', '#/listen?f=', '#/listen?f=abc', '#/listen?f=-5', '#/listen?f=1e99']) assert.equal(fromLink(bad), null, bad);
+});
+test('recordings are valid WAV files', async () => {
+  const b = await wav([new Int16Array([1, 2]), new Int16Array([3, 4])], 2, 48000).arrayBuffer(), h = new DataView(b);
+  assert.deepEqual([b.byteLength, h.getUint32(4, true), h.getUint16(22, true), h.getUint32(28, true), h.getUint32(40, true), h.getInt16(50, true)], [52, 44, 2, 192000, 8, 4]);
+});
+
+test('sea weather forecast: reads values, leaves out damaged ones', async () => {
+  const { forecast, pieces, sections, seaName, strongest } = await import('../src/weather');
+  const near = Date.UTC(2026, 11, 19, 22, 7), text = `WESTL.OSTYEZ-NORDOST (55.1N 12.7E) WT= 6 C
+SO 0. 12Z: S 3 0.5 M
+MO 21. 00Z: N # 0-2 # # # 0 M
+DI 21. 12Z= SE 223 0.5 M
+DO 22. 00Z: Y-SW 6-1 8 2.5 M
+DO 22. 12Z0 SW-W 6-7 # 9 3.5 M
+FR 23. 00Z: WH 5 1 M
+WESTL.IRLAND (54.0N 13.9W) WT: 12 C
+SO 20. 12Z: SW-W 4 4 M`;
+  const [a, b] = forecast(text, near);
+  assert.deepEqual([a.water, a.steps.length, seaName(a, 'de'), b.lon, b.steps[0].wave, b.steps[0].gusts], [6, 6, 'Westliche Ostsee, Nordost', -13.9, 4, null]);
+  assert.deepEqual(a.steps.map((s) => new Date(s.time).toISOString().slice(8, 13)), ['20T12', '21T00', '21T12', '22T00', '22T12', '23T00']);
+  assert.deepEqual([a.steps[1].from, a.steps[1].force, a.steps[1].wave], [0, [0, 2], 0]);
+  assert.deepEqual([a.steps[2].from, a.steps[2].force, a.steps[2].wave], [135, null, 0.5], 'not guessed');
+  assert.deepEqual([a.steps[3].wind, a.steps[3].force, a.steps[3].gusts], [null, null, null]);
+  assert.deepEqual([a.steps[4].from, a.steps[4].force, a.steps[4].gusts, a.steps[4].wave], [247.5, [6, 7], [9, 9], 3.5]);
+  assert.deepEqual([a.steps[5].wind, a.steps[5].force], ['W', [5, 5]]);
+  assert.equal(strongest([a, b])!.force, 9);
+  assert.deepEqual(forecast('GALE WARNING\nGERMAN BIGHT: WEST 8', near), []);
+  assert.deepEqual(sections('SEEWETTERBERICHT\nDEUTSCHE BUCHT: SUEDWEST 5,\nZUNEHMEND 6.').map((s) => s.head), [null, 'DEUTSCHE BUCHT']);
+  const e = (time: number, decoder = 'dwd-lf') => ({ time, decoder, freq: 1 });
+  assert.deepEqual(pieces([e(900e3), e(800e3), e(700e3), e(100e3), e(90e3, 'navtex'), e(80e3, 'navtex')]).map((g) => g.length), [3, 1, 1, 1]);
+});
+
+test('weather balloons and the catalogue', async () => {
+  const { phase } = await import('../src/format'), { places, way } = await import('../src/services');
+  const s = (last: number, alt: number, top: number, climb: number | null) => phase({ last, alt, top, climb }, 1_000_000);
+  assert.deepEqual([s(990_000, 5000, 5000, 5), s(990_000, 4950, 5000, 0.2), s(990_000, 20_000, 31_000, null), s(990_000, 900, 1000, -6), s(0, 900, 1000, 5)], ['up', 'up', 'down', 'down', 'gone']);
+  const d = { frequencies: [] as number[], hunt: null, follow: null, parser: 'json', category: 'x' };
+  assert.deepEqual([way({ ...d, frequencies: [1] }), way(d), way({ ...d, hunt: { ranges: [[400.05e6, 406e6]] } }), way({ ...d, follow: 'cw' }), way({ ...d, parser: 'none' })], [null, 'catAnywhere', 'catHunt', 'catFollow', 'catPlan']);
+  assert.deepEqual(places({ frequencies: [1e6], hunt: { ranges: [[400.05e6, 406e6]] } }), [1e6, 404.5e6]);
+});
+
+test('weather reports are put together, the newest first, and a lost heading does not mix areas', async () => {
+  const { bulletins, days, digest, peak, readable } = await import('../src/digest'), { forecast } = await import('../src/weather');
+  const at = (h: number, m = 0) => Date.UTC(2026, 11, 21, h, m), dwd = (time: number, text: string) => ({ time, text, decoder: 'dwd-lf', freq: 147300 });
+  const d = digest([
+    dwd(at(1), '225\nFEBQ52 EDZW 210000\nWETTERLAGE:\nEIN STURMTIEF ZIEHT VON DEN FAEROEERN WEITER ZUR NORWEGISCHEN SEE UND SCHWAECHT SICH AB.\nVORHERSAGEN VON SO 20.12.2026 12 UTC:\nKIELER BUCHT (54.6N 10.5E) WT: 6 C\nMO 21. 12Z: SW 2-3 0 M\nDI 22. 00Z: S 6 8 2 M'),
+    dwd(at(1, 2), 'DI 22. 12Z: S 5 1 M\n=\n233\nWODL45 EDZWH210300\nSTRONG WIND, GALE AND STORM WARNINGS FOR SEA AREAS:\nGERMAN BIGHT, WESTERN AND SOUTHERN BALTIC.\nGERMAN BIGHT:\nSOUTHWEST 7.\nWESTERN BALTIC:\nNO WARNING.\n'),
+    dwd(at(0), 'KIELER BUCHT (54.6N 10.5E) WT: 6 C\nMO 21. 12Z: SW 9 4 M\nDI 22. 00Z: S 4 1 M\nDI 22. 12Z: S 4 1 M\nMI 23. 00Z: S 4 1=5 M'),
+    dwd(at(4), 'VORHERSAGE FUER MONTAG:\nOSTSEEKUESTE:\nFLENSBURG BIS FEHMARN:\nWIND: SUEDLICHE WINDE\nUM 3.\nSICHT/WETTER: NEBELFELDER.\nOESTLICH FEHMARN BIS RUEGEN:\nWIND: SUEDLICHE WINDE UM 3.\nSICHT/WETTER: NEBELFELDER.\n239\nSXEN40 EDZW 210300\nWETTERMELDUNGEN VON MONTAG, DEM 21.12.2026 21.12.26 03:00 UTC.\nDEN HELDER WEST 1 DIESIG 8 GRAD 1003 HPA\nHELGOLAND -- -- NEBEL 6 GRAD 1002 HPA\nSKAGEN NORD 1 // 5 GRAD 1901 HPA\nLEUCHT.KIEL -- -- //K. A. K. A.'),
+  ]);
+  assert.equal(bulletins([dwd(at(1), 'A'), dwd(at(1, 3), 'B'), dwd(at(2), 'C')]).length, 2);
+  assert.deepEqual(d.warnings!.list, [{ place: 'GERMAN BIGHT', text: 'SOUTHWEST 7.', none: false }, { place: 'WESTERN BALTIC', text: 'NO WARNING.', none: true }]);
+  assert.deepEqual([d.seas.length, d.seas[0].region, d.seas[0].steps.map((s) => s.force), d.seas[0].steps[3].wave], [1, 'west', [[2, 3], [6, 6], [5, 5], [4, 4]], null]);
+  assert.deepEqual([d.situation.length, d.situation[0].cut, d.coast!.day, d.coast!.list], [1, false, 'MONTAG', [{ group: 'OSTSEEKUESTE', places: ['FLENSBURG BIS FEHMARN', 'OESTLICH FEHMARN BIS RUEGEN'], wind: 'SUEDLICHE WINDE UM 3.', sky: 'NEBELFELDER.' }]]);
+  assert.deepEqual(d.observed.map((o) => [o.place, o.wind, o.force, o.sky, o.temp, o.pressure, o.time]), [['DEN HELDER', 'WEST', 1, 'DIESIG', 8, 1003, at(3)], ['HELGOLAND', null, null, 'NEBEL', 6, 1002, at(3)], ['SKAGEN', 'NORD', 1, null, 5, null, at(3)]]);
+  assert.deepEqual([peak(days(d.seas, 0))!.top.force, peak(days(d.seas, 0))!.wave], [[6, 6], 2]);
+  assert.equal(readable('EIN STURMTIEF ZIEHT VON DEN FAEROEERN ZUR NORWEGISCHEN SEE. AKTUELLE WINDE SUEDDREHEND.'), 'Ein Sturmtief zieht von den Färöern zur Norwegischen See. Aktuelle Winde süddrehend.');
+  assert.deepEqual(digest([]), { situation: [], coast: null, warnings: null, observed: [], seas: [], notices: [] });
+  const steps = (t: string) => forecast(`KATTEGAT (57.0N 11.4E) WT: 6 C\n${t}`, at(1))[0].steps.map((s) => new Date(s.time).getUTCDate());
+  assert.deepEqual(steps('MO 21. 12Z: SW 2-3 0 M\nI PMT M\nDO 24. 00Z: S 5 1 M\nDO 24. 12Z: W 4 0.5 M'), [21], 'heading lost, ahead');
+  assert.deepEqual(steps('DO 24. 12Z: W 4 0.5 M\nMO 21. 12Z: S 5 1 M\nDI 22. 00Z: W 4 0.5 M'), [24], 'heading lost, back');
+  assert.deepEqual(steps('MO 21. 12Z: S 5 1 M\nDI 29. 00Z: W 4 0.5 M\nDI 22. 12Z: W 4 0.5 M\nMI 23. 00Z: W 4 0.5 M'), [21, 22, 23], 'only the day is damaged');
+});

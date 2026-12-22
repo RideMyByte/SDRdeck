@@ -1,0 +1,19 @@
+# Runs by itself while somebody listens to FM in bands with digital voice.
+id = "dv"
+name = "DMR, D-Star, YSF, NXDN"
+category = "voice"
+class = "amateur"
+command = ["python3", "{plugins}/helpers/digivoice.py", "--json"]
+needs = ["/usr/lib/python3/dist-packages/digiham", "/usr/lib/python3/dist-packages/pycsdr"]
+parser = "dv"
+# Also finds out by itself what is sent on the channels of radio amateurs.
+[hunt]
+ranges = [[145200000, 145800000], [433300000, 433625000], [438200000, 439600000]]
+width = [4000, 16000]
+most = 2
+[input]
+kind = "iq"
+rate = 48000
+format = "f32"
+low = -7000
+high = 7000

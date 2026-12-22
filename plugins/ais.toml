@@ -1,0 +1,13 @@
+id = "ais"
+name = "AIS"
+category = "ship"
+class = "other"
+command = ["direwolf", "-c", "{plugins}/direwolf.conf", "-r", "48000", "-b", "16", "-n", "1", "-t", "0", "-B", "AIS", "-"]
+parser = "ais"
+frequencies = [161975000, 162025000]
+[input]
+kind = "fm"
+rate = 48000
+format = "s16"
+low = -10000
+high = 10000

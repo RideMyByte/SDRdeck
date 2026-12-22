@@ -1,0 +1,15 @@
+# Radio beacons for aircraft (NDB) on long and medium wave: they send two or three letters in slow Morse.
+id = "beacons"
+name = "Radio beacons (NDB)"
+category = "beacon"
+class = "public"
+command = ["python3", "{plugins}/helpers/morse.py", "beacons", "{freq}", "{lat}", "{lon}"]
+needs = ["/usr/lib/python3/dist-packages/numpy"]
+parser = "json"
+frequencies = [395000]
+[input]
+kind = "iq"
+rate = 256000
+format = "f32"
+low = -125000
+high = 125000

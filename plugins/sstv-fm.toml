@@ -1,0 +1,14 @@
+id = "sstv-fm"
+name = "SSTV pictures (FM)"
+category = "picture"
+class = "amateur"
+command = ["python3", "{plugins}/helpers/textmodes.py", "sstv", "--pictures", "{pictures}", "--live", "{freq}"]
+needs = ["/usr/lib/python3/dist-packages/pycsdr"]
+parser = "json"
+frequencies = [144500000, 145800000]
+[input]
+kind = "fm"
+rate = 24000
+format = "f32"
+low = -8000
+high = 8000

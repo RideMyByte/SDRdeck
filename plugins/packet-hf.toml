@@ -1,0 +1,14 @@
+# Packet radio at 300 baud: APRS on 30 m and the network on 20 m. The dial is that of the upper sideband.
+id = "packet-hf"
+name = "Packet radio (short wave)"
+category = "aprs"
+class = "amateur"
+command = ["direwolf", "-c", "{plugins}/direwolf-hf.conf", "-r", "12000", "-b", "16", "-n", "1", "-t", "0", "-q", "hd", "-"]
+parser = "aprs"
+frequencies = [10147600, 14101600]
+[input]
+kind = "usb"
+rate = 12000
+format = "s16"
+low = 1200
+high = 2200

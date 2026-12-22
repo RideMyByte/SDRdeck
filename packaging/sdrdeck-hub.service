@@ -1,0 +1,23 @@
+[Unit]
+Description=SDRdeck hub and web interface
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=sdrdeck
+EnvironmentFile=/etc/sdrdeck/hub.env
+ExecStart=/opt/sdrdeck/sdrdeck-hub
+StateDirectory=sdrdeck
+Restart=on-failure
+RestartSec=5
+# Decoders run as child processes and should not slow down the receiver.
+Nice=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+# Not PrivateTmp, because voice codec servers offer their socket in /tmp.
+RuntimeDirectory=sdrdeck
+Environment=TMPDIR=/run/sdrdeck
+
+[Install]
+WantedBy=multi-user.target

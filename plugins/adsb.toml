@@ -1,0 +1,13 @@
+id = "adsb"
+name = "ADS-B"
+category = "aircraft"
+class = "other"
+command = ["dump1090", "--ifile", "-", "--iformat", "SC16", "--raw"]
+parser = "adsb"
+frequencies = [1090000000]
+[input]
+kind = "iq"
+rate = 2400000
+format = "s16"
+low = -1150000
+high = 1150000

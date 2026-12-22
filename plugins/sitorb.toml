@@ -1,0 +1,13 @@
+id = "sitorb"
+name = "SITOR-B"
+category = "weather"
+class = "public"
+command = ["python3", "{plugins}/helpers/textmodes.py", "sitorb"]
+needs = ["/usr/lib/python3/dist-packages/pycsdr"]
+parser = "json"
+[input]
+kind = "iq"
+rate = 12000
+format = "f32"
+low = -200
+high = 200

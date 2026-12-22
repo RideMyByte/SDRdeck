@@ -1,0 +1,14 @@
+id = "ft4"
+name = "FT4"
+category = "spot"
+class = "amateur"
+command = ["jt9", "--ft4", "-d", "2", "-a", "{dir}", "-t", "{dir}", "{file}"]
+parser = "wsjt"
+slot = 7.5
+frequencies = [3575000, 7047500, 10140000, 14080000, 18104000, 21140000, 24919000, 28180000, 50318000]
+[input]
+kind = "usb"
+rate = 12000
+format = "s16"
+low = 100
+high = 3100

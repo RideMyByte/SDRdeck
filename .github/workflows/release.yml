@@ -1,0 +1,43 @@
+# Builds the programs for 64-bit ARM (Raspberry Pi 4 and 5) and for x86-64, and the web interface.
+# Every push to main leaves them as a download of the run; a tag v* also publishes a release.
+name: Build
+on:
+  push: { branches: [main], tags: ['v*'] }
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  programs:
+    strategy:
+      matrix:
+        include:
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+          - { arch: amd64, runner: ubuntu-24.04 }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libsoapysdr-dev libopus-dev pkg-config
+      - run: rustup toolchain install 1.85 --profile minimal && rustup default 1.85
+      - run: cargo build --release --locked
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: cd web && npm ci && npm run build
+      - name: Pack
+        run: |
+          d=sdrdeck-${{ matrix.arch }}
+          mkdir -p $d
+          cp target/release/sdrdeck-edge target/release/sdrdeck-hub $d/
+          cp -r web/dist $d/web
+          cp -r plugins packaging LICENSE README.md README.de.md $d/
+          tar czf $d.tar.gz $d
+      - uses: actions/upload-artifact@v4
+        with: { name: sdrdeck-${{ matrix.arch }}, path: sdrdeck-${{ matrix.arch }}.tar.gz }
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: programs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { merge-multiple: true }
+      - run: gh release create "$GITHUB_REF_NAME" sdrdeck-*.tar.gz --repo "$GITHUB_REPOSITORY" --generate-notes
+        env: { GH_TOKEN: '${{ github.token }}' }

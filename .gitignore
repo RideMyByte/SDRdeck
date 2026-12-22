@@ -1,0 +1,8 @@
+/target
+node_modules
+/web/dist
+*.db
+*.db-*
+.env
+/data
+__pycache__/

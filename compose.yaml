@@ -1,0 +1,29 @@
+# Both parts on one machine: docker compose --profile all up -d
+# Receiver machine only:     docker compose --profile edge up -d
+# Server only:               docker compose --profile hub up -d
+services:
+  edge:
+    profiles: [all, edge]
+    image: sdrdeck-edge
+    build: { context: ., dockerfile: docker/edge.Dockerfile }
+    restart: unless-stopped
+    environment:
+      SDRDECK_EDGE_SECRET: ${SDRDECK_EDGE_SECRET:?create a secret in .env}
+      SDRDECK_SOURCE: ${SDRDECK_SOURCE:-sim}
+    ports: ["${SDRDECK_EDGE_BIND:-127.0.0.1:7373}:7373"]
+    devices: ["/dev/bus/usb:/dev/bus/usb"]
+    group_add: [plugdev]
+  hub:
+    profiles: [all, hub]
+    image: sdrdeck-hub
+    build: { context: ., dockerfile: docker/hub.Dockerfile }
+    restart: unless-stopped
+    environment:
+      SDRDECK_EDGE_SECRET: ${SDRDECK_EDGE_SECRET:?create a secret in .env}
+      SDRDECK_EDGE: ${SDRDECK_EDGE:-edge:7373}
+    ports: ["${SDRDECK_HTTP:-127.0.0.1:8080}:8080"]
+    volumes: ["data:/data"]
+    # Slot recordings of digital modes live here for seconds; memory spares the SD card.
+    tmpfs: [/tmp]
+volumes:
+  data:

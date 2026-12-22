@@ -1,0 +1,13 @@
+id = "hfdl"
+name = "HFDL"
+category = "aircraft"
+class = "other"
+command = ["dumphfdl", "--iq-file", "-", "--sample-format", "CF32", "--sample-rate", "12000", "--output", "decoded:json:file:path=-", "--centerfreq", "0", "0"]
+parser = "aircraft"
+frequencies = [5508000, 6532000, 8942000, 10081000, 11384000, 13276000, 17919000]
+[input]
+kind = "iq"
+rate = 12000
+format = "f32"
+low = -200
+high = 3000

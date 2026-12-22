@@ -1,0 +1,15 @@
+# Meteor scatter: pings of a fraction of a second, reflected by the trails of meteors.
+id = "msk144"
+name = "MSK144 (meteor scatter)"
+category = "spot"
+class = "amateur"
+command = ["jt9", "--msk144", "-p", "15", "-d", "3", "-f", "1500", "-F", "200", "-a", "{dir}", "-t", "{dir}", "{file}"]
+parser = "wsjt"
+slot = 15
+frequencies = [50280000, 144360000]
+[input]
+kind = "usb"
+rate = 12000
+format = "s16"
+low = 100
+high = 3100

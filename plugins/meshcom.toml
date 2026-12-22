@@ -1,0 +1,15 @@
+# MeshCom of the Institute of Citizen Science for Space and Wireless Communication, amateur radio.
+id = "meshcom"
+name = "MeshCom"
+category = "mesh"
+class = "amateur"
+command = ["python3", "{plugins}/helpers/mesh.py", "meshcom", "500000"]
+needs = ["/usr/bin/lorarx"]
+parser = "json"
+frequencies = [433175000]
+[input]
+kind = "iq"
+rate = 500000
+format = "f32"
+low = -150000
+high = 150000

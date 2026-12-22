@@ -1,0 +1,15 @@
+# FreeDV RADE: digital voice of radio amateurs on short wave. Runs only while somebody listens in this mode.
+# Needs librade from https://github.com/freedv/rade_c (BSD-2-Clause), see docs/install.md.
+id = "rade"
+name = "FreeDV RADE"
+category = "voice"
+class = "amateur"
+command = ["python3", "{plugins}/helpers/rade.py", "{freq}"]
+needs = ["/usr/local/lib/librade.so.2"]
+parser = "none"
+[input]
+kind = "iq"
+rate = 8000
+format = "s16"
+low = -2700
+high = 2700

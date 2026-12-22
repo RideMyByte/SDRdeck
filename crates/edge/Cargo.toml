@@ -1,0 +1,21 @@
+[package]
+name = "sdrdeck-edge"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[features]
+default = ["soapy"]
+# Real hardware through SoapySDR. Disable to build without the library.
+soapy = []
+
+[dependencies]
+sdrdeck-proto = { path = "../proto" }
+sdrdeck-dsp = { path = "../dsp" }
+anyhow.workspace = true
+serde_json.workspace = true
+clap.workspace = true
+rand.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true

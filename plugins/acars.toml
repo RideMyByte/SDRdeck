@@ -1,0 +1,13 @@
+id = "acars"
+name = "ACARS"
+category = "aircraft"
+class = "other"
+command = ["acarsdec", "--sndfile", "/dev/stdin,subtype=6", "--output", "json:file"]
+parser = "aircraft"
+frequencies = [131450000, 131525000, 131550000, 131725000, 131825000]
+[input]
+kind = "am"
+rate = 12000
+format = "f32"
+low = -5000
+high = 5000

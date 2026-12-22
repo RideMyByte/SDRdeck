@@ -1,0 +1,15 @@
+id = "js8"
+name = "JS8"
+category = "spot"
+class = "amateur"
+command = ["python3", "{plugins}/helpers/js8.py", "{file}", "{freq}"]
+needs = ["/usr/bin/js8", "/usr/lib/python3/dist-packages/js8py"]
+parser = "json"
+slot = 15
+frequencies = [1842000, 3578000, 7078000, 10130000, 14078000, 18104000, 21078000, 24922000, 28078000, 50318000]
+[input]
+kind = "usb"
+rate = 12000
+format = "s16"
+low = 100
+high = 3100

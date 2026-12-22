@@ -1,0 +1,15 @@
+# Long wave control of street lights, heating and solar plants in central Europe.
+id = "efr"
+name = "EFR ripple control"
+category = "other"
+class = "other"
+command = ["python3", "{plugins}/helpers/efr.py"]
+needs = ["/usr/lib/python3/dist-packages/scipy"]
+parser = "json"
+frequencies = [129100, 135600, 139000]
+[input]
+kind = "iq"
+rate = 12000
+format = "f32"
+low = -400
+high = 400

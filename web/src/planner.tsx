@@ -1,0 +1,144 @@
+import { behind, serverNow } from './clock';
+import { signal } from '@preact/signals';
+import { useEffect, useState } from 'preact/hooks';
+import { compass, freqText, parseFreq } from './format';
+import { lang, tr, type Key } from './i18n';
+import { programMode, bandAt, type Mode } from './bands';
+import { langName, listenTo, near, type Program } from './onair';
+import { runs, SERVICES, type Tune } from './services';
+import { Passes } from './passes';
+import { admin, api, freq, info, mode, planned, say, type Job } from './state';
+
+interface Plan { id: number; name: string; freq: number; mode: string; start: number; minutes: number; repeat: 'once' | 'daily' | 'weekly' }
+interface Data { upcoming: Job[]; plans: Plan[]; busy: Job | null; orbits: number | null }
+const data = signal<Data | null>(null);
+const load = () => api<Data>('GET', '/planner').then((d) => (data.value = d)).catch((e) => say(e.message));
+const when = (ms: number) => new Date(ms).toLocaleString(lang.value, { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+const hm = (ms: number) => new Date(ms).toLocaleTimeString(lang.value, { hour: '2-digit', minute: '2-digit' });
+export const skip = (key: string) => api('POST', '/planner/skip', { key }).then(load).catch((e) => say(e.message));
+
+/** One thing that happens at a certain time. */
+interface Happening { key: string; group: 'sat' | 'small' | 'weather' | 'radio' | 'own'; name: string; note: string; from: number; to: number; tunes: Tune[]; job?: Job; uncertain?: boolean }
+const TABS: [Happening['group'] | '', Key][] = [['', 'all'], ['sat', 'evSat'], ['small', 'evSmall'], ['weather', 'evWeather'], ['radio', 'evRadio'], ['own', 'evOwn']];
+const tab = signal<Happening['group'] | ''>('');
+const short = signal<Program[]>([]);
+const AHEAD = 24 * 3600e3;
+const loadShort = () => { const now = serverNow(); return api<Program[]>('GET', `/schedule?low=0&high=30000000&short=true&since=${now}&until=${now + AHEAD}`).then((v) => (short.value = v)).catch(() => {}); };
+/** Coast stations and weather services appear in the broadcast schedule too. */
+const WEATHER = /fax|coastguard|volmet|\bwx\b|meteo|cross |kystradio|radio wx|navtex/i;
+function fromProgram(p: Program): Happening {
+  const hz = p.khz * 1000, weather = WEATHER.test(p.station), chart = /fax/i.test(p.station), band = bandAt(hz);
+  const mode = programMode(p.station) === 'drm' ? 'drm' : !weather && (band?.group === 'broadcast' || !band) ? 'am' : 'usb';
+  return { key: `p${p.khz}${p.from}${p.station}`, group: weather ? 'weather' : 'radio', name: p.station, note: chart ? tr('mediaFax') : p.language.split(',').map(langName).join(', '), from: p.from, to: p.to, tunes: [{ freq: hz, dial: chart ? hz - 1900 : hz, mode }], uncertain: p.uncertain };
+}
+/** The same broadcast on several frequencies is one entry. */
+function together(v: Happening[]): Happening[] {
+  const m = new Map<string, Happening>();
+  for (const h of v) {
+    const k = `${h.name}|${h.from}|${h.to}`, o = m.get(k);
+    if (!o) m.set(k, h); else if (!o.tunes.some((t) => t.freq === h.tunes[0].freq)) o.tunes.push(h.tunes[0]);
+  }
+  return [...m.values()];
+}
+function happenings(jobs: Job[], now: number): Happening[] {
+  const l = lang.value, until = now + AHEAD;
+  return [
+    ...jobs.filter((j) => j.auto || (j.pass?.elevation ?? 0) >= 10).map((j): Happening => ({ key: j.key, group: j.small && !j.auto ? 'small' : j.satellite ? 'sat' : 'own', name: j.name, note: j.pass ? `${tr('highest')} ${Math.round(j.pass.elevation)}° · ${j.pass.azimuth.map(compass).join(' → ')}` : '', from: j.start, to: j.end, tunes: [{ freq: j.freq, dial: j.freq, mode: j.mode as Mode }], job: j })),
+    ...SERVICES.flatMap((s) => runs(s, now, until).map((r): Happening => ({ key: `${s.name.en}${r.from}`, group: 'weather', name: s.name[l], note: s.note[l], ...r, tunes: s.tunes }))),
+    // The German weather service is listed above in more detail. Data for machines and distant targets are left out.
+    ...together(short.value.filter((p) => !/^DWD /.test(p.station) && !p.language.startsWith('-') && near(p) === 0).map(fromProgram)),
+  ].filter((h) => h.to > now).sort((a, b) => a.from - b.from || a.name.localeCompare(b.name));
+}
+const span = (ms: number) => { const m = Math.max(0, Math.round(ms / 60_000)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
+
+/** Low frequencies carry further at night. */
+const best = (h: Happening, now: number) => { const hour = new Date(Math.max(now, h.from)).getUTCHours(); return h.tunes[h.tunes.length > 2 && hour >= 8 && hour < 16 ? 1 : 0]; };
+
+export function PlannerPage() {
+  const [max, setMax] = useState(30);
+  const [settings, setSettings] = useState<any>(null);
+  useEffect(() => {
+    void load();
+    void loadShort();
+    if (admin.value) void api('GET', '/settings').then(setSettings).catch(() => {});
+    const t = setInterval(load, 15_000), u = setInterval(loadShort, 1800_000);
+    return () => { clearInterval(t); clearInterval(u); };
+  }, []);
+  // Start and end of a recording change the lists at once.
+  useEffect(() => { if (planned.value) void load(); }, [planned.value]);
+  const d = data.value;
+  if (!d) return <p class="splash">{tr('loading')}</p>;
+  const save = async (s: any) => {
+    setSettings(s);
+    try { await api('PUT', '/settings', s); await load(); setTimeout(load, 4000); } catch (e) { say((e as Error).message); }
+  };
+  const auto = (id: number, on: boolean) => void save({ ...settings, auto_satellites: on ? [...settings.auto_satellites, id] : settings.auto_satellites.filter((x: number) => x !== id) });
+  const add = async (e: SubmitEvent) => {
+    e.preventDefault();
+    const form = e.currentTarget as HTMLFormElement, f = new FormData(form), hz = parseFreq(String(f.get('freq')));
+    if (hz === null) return say(tr('frequency'));
+    try {
+      await api('POST', '/planner', { name: f.get('name'), freq: hz, mode: f.get('mode'), start: new Date(String(f.get('start'))).getTime(), minutes: Number(f.get('minutes')), repeat: f.get('repeat') });
+      form.reset();
+      await load();
+    } catch (x) { say((x as Error).message); }
+  };
+  const now = serverNow(), all = happenings(d.upcoming, now), inTab = (h: Happening, k: string) => (k ? h.group === k : h.group !== 'small'), list = all.filter((h) => inTab(h, tab.value));
+  // A happening counts as planned when a recording covers its beginning on one of its frequencies.
+  const planned_ = (h: Happening) => d.upcoming.find((j) => j.plan && h.tunes.some((t) => t.dial === j.freq) && j.start < h.to && j.end > h.from);
+  const record = async (h: Happening, t: Tune) => {
+    const from = Math.max(serverNow(), h.from);
+    try { await api('POST', '/planner', { name: h.name.slice(0, 80), freq: t.dial, mode: t.mode, start: from, minutes: Math.max(1, Math.ceil((h.to - from) / 60_000)), repeat: 'once' }); await load(); say(`${h.name}: ${tr('recordingPlanned')}`); } catch (e) { say((e as Error).message); }
+  };
+  const place = settings ? settings.lat != null && settings.lon != null : true;
+  const local = new Date(serverNow() - new Date().getTimezoneOffset() * 60_000 + 300_000).toISOString().slice(0, 16);
+  return (
+    <div class="settings">
+      {d.busy && <section class="panel now"><h2>{tr('recRunning')}: {d.busy.name}</h2><p>{freqText(d.busy.freq)} · {tr('to')} {hm(d.busy.end)}</p>{admin.value && <button onClick={() => void skip(d.busy!.key)}>{tr('stopRecording')}</button>}</section>}
+      <section class="panel">
+        <h2>{tr('upcoming')}</h2>
+        {admin.value && settings && <>
+          <label class="check"><input type="checkbox" checked={settings.satellites} onChange={(e) => void save({ ...settings, satellites: e.currentTarget.checked })} />{tr('orbitsOnline')}</label>
+          {!place && <p class="bad">{tr('needPosition')}</p>}
+        </>}
+        {d.orbits && serverNow() - d.orbits > 7 * 86400e3 && <p class="bad">{tr('orbitsOld')} {when(d.orbits)}</p>}
+        {Math.abs(behind.value) > 90_000 && <p class="bad" role="status">{tr('clockWrong').replace('{n}', String(Math.round(Math.abs(behind.value) / 60_000)))}</p>}
+        <div class="chips groups">{TABS.map(([k, name]) => <button key={k} class="chip" aria-pressed={tab.value === k} onClick={() => { tab.value = k; setMax(30); }}>{tr(name)} <small>{all.filter((h) => inTab(h, k)).length}</small></button>)}</div>
+        {tab.value === 'small' && <p class="muted">{tr('smallHint')}</p>}
+        {list.length === 0 ? <p class="muted">{tr('nothingPlanned')}</p> : <ul class="plain events-ahead">{list.slice(0, max).map((h) => {
+          const mine = h.group !== 'own' && planned_(h), on = h.from <= now;
+          return (
+            <li key={h.key} class={on ? 'on' : ''}>
+              <time>{h.from - now > 12 * 3600e3 || new Date(h.from).getDate() !== new Date(now).getDate() ? when(h.from) : hm(h.from)}<br /><small class="muted">{on ? `${tr('stillFor')} ${span(h.to - now)}` : `${tr('inTime')} ${span(h.from - now)}`}</small></time>
+              <span><b>{h.name}</b>{h.uncertain && ' ?'}<br /><small class="muted">{[h.note, `${Math.round((h.to - h.from) / 60_000)} min`].filter(Boolean).join(' · ')}</small>
+                <span class="chips">{h.tunes.map((t) => <button key={t.freq} class="chip" title={tr('tune')} onClick={() => listenTo(t.dial, t.mode)}>{freqText(t.freq)}</button>)}</span></span>
+              {h.job ? (admin.value ? (h.job.auto ? <button class="link" onClick={() => void skip(h.job!.key)}>{tr('skip')}</button> : h.job.yields ? <small>{tr('yields')} {h.job.yields}</small> : h.job.satellite && settings && <button class="link" onClick={() => auto(h.job!.satellite!, true)}>{tr('alwaysRecord')}</button>) : h.job.auto && <small>{tr('recordingPlanned')}</small>)
+                : mine ? <small>{tr('recordingPlanned')}</small> : admin.value && <button class="link" onClick={() => void record(h, best(h, now))}>{tr('recordOnce')}</button>}
+            </li>);
+        })}</ul>}
+        {list.length > max && <button class="more" onClick={() => setMax(max + 50)}>{tr('showMore')} ({list.length - max})</button>}
+        <p class="muted">{tr('eventsHint')}</p>
+        {admin.value && settings && <div class="grid"><label>{tr('emptyDays')}<input type="number" min={0} max={365} value={settings.empty_days} onChange={(e) => void save({ ...settings, empty_days: Math.max(0, Math.min(365, Math.round(Number(e.currentTarget.value) || 0))) })} /><small class="muted">{tr('emptyDaysHint')}</small></label></div>}
+        {admin.value && settings?.auto_satellites.length > 0 && <div class="grid">
+          <label>{tr('minElevation')}<input type="number" min={0} max={90} value={settings.min_elevation} onChange={(e) => void save({ ...settings, min_elevation: Number(e.currentTarget.value) || 0 })} /></label>
+          {[...new Map(d.upcoming.filter((j) => j.satellite).map((j) => [j.satellite!, j.name]))].filter(([id]) => settings.auto_satellites.includes(id)).map(([id, name]) => <button key={id} onClick={() => auto(id, false)}>{name}: {tr('noLongerRecord')}</button>)}
+        </div>}
+      </section>
+      {admin.value && <section class="panel">
+        <h2>{tr('planRecording')}</h2>
+        <form class="grid" onSubmit={add}>
+          <label>{tr('name')}<input name="name" required maxLength={80} /></label>
+          <label>{tr('frequency')}<input name="freq" required defaultValue={freqText(freq.value)} /></label>
+          <label>{tr('mode')}<select name="mode" defaultValue={mode.value}>{['am', 'nfm', 'wfm', 'usb', 'lsb', 'cw'].map((m) => <option key={m} value={m}>{m.toUpperCase()}</option>)}</select></label>
+          <label>{tr('startTime')}<input name="start" type="datetime-local" required defaultValue={local} /></label>
+          <label>{tr('lengthMinutes')}<input name="minutes" type="number" min={1} max={720} defaultValue="30" required /></label>
+          <label>{tr('repeat')}<select name="repeat"><option value="once">{tr('once')}</option><option value="daily">{tr('daily')}</option><option value="weekly">{tr('weekly')}</option></select></label>
+          <button class="primary">{tr('add')}</button>
+        </form>
+        {d.plans.length > 0 && <ul class="plain">{d.plans.map((p) => <li key={p.id}><span>{p.name} <small class="muted">{freqText(p.freq)} · {when(p.start)} · {p.minutes} min · {tr(p.repeat)}</small></span><button class="link" onClick={() => void api('DELETE', `/planner/${p.id}`).then(load)}>{tr('remove')}</button></li>)}</ul>}
+      </section>}
+      {info.value?.user?.role !== 'guest' && <Passes />}
+      {info.value?.user?.role !== 'guest' && <p class="muted"><a href="#/media">{tr('recordingsThere')}</a></p>}
+    </div>
+  );
+}

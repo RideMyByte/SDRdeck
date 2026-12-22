@@ -1,0 +1,14 @@
+id = "ft8"
+name = "FT8"
+category = "spot"
+class = "amateur"
+command = ["jt9", "--ft8", "-d", "2", "-a", "{dir}", "-t", "{dir}", "{file}"]
+parser = "wsjt"
+slot = 15
+frequencies = [1840000, 3573000, 5357000, 7074000, 10136000, 14074000, 18100000, 21074000, 24915000, 28074000, 50313000, 144174000]
+[input]
+kind = "usb"
+rate = 12000
+format = "s16"
+low = 100
+high = 3100

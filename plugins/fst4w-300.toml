@@ -1,0 +1,15 @@
+# Beacons on long and medium wave, like WSPR but readable some decibels deeper in the noise.
+id = "fst4w-300"
+name = "FST4W (5 min)"
+category = "spot"
+class = "amateur"
+command = ["jt9", "--fst4w", "-p", "300", "-d", "3", "-f", "1500", "-F", "110", "-a", "{dir}", "-t", "{dir}", "{file}"]
+parser = "wsjt"
+slot = 300
+frequencies = [136000, 474200]
+[input]
+kind = "usb"
+rate = 12000
+format = "s16"
+low = 1200
+high = 1800

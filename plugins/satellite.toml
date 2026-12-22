@@ -1,0 +1,24 @@
+# Data of small satellites. Only runs as a planned recording, hence no frequencies.
+id = "satellite"
+name = "Small satellites (telemetry)"
+category = "satellite"
+class = "amateur"
+command = ["python3", "{plugins}/helpers/satellite.py", "{satellite}", "{freq}", "48000", "{out}"]
+needs = ["/usr/bin/gr_satellites"]
+parser = "json"
+doppler = true
+[input]
+kind = "iq"
+rate = 48000
+format = "s16"
+low = -20000
+high = 20000
+[signal]
+inside = 1000
+outside = [14000, 19000]
+packets = true
+
+# Keeps the signal, so that a weak pass can be looked at again.
+[[again]]
+name = "stored signal"
+command = ["python3", "{plugins}/helpers/satellite.py", "--again", "{raw}", "{out}"]
