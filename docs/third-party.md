@@ -2,7 +2,7 @@
 
 Linked into the programs: see `Cargo.lock` and `web/package-lock.json` for the complete lists. Notable: SoapySDR (Boost), Opus (BSD), SQLite (public domain), RustFFT, Tokio, axum (MIT/Apache-2.0), Preact (MIT), Leaflet (BSD-2-Clause), opus-decoder (MIT), world-atlas (ISC) with Natural Earth data (public domain).
 
-Started as separate programs, if installed: gr-satellites and GNU Radio (GPL-3.0), Dire Wolf (GPL-2.0), WSJT-X command line tools (GPL-3.0), rtl_433 (GPL-2.0), dump1090 (BSD/GPL depending on the version), dumphfdl (GPL-3.0), the radiosonde decoders of rs1729 (GPL-3.0), csdr-cwskimmer and csdr-rttyskimmer by Marat Fayzullin, SatDump (GPL-3.0), lorarx from dxlAPRS by OE5DXL (the Debian package names no licence; clarify before shipping it).
+Started as separate programs, if installed: gr-satellites and GNU Radio (GPL-3.0), Dire Wolf (GPL-2.0), WSJT-X command line tools (GPL-3.0), rtl_433 (GPL-2.0), dump1090 (BSD/GPL depending on the version), dumphfdl (GPL-3.0), the radiosonde decoders of rs1729 (GPL-3.0), csdr-cwskimmer and csdr-rttyskimmer by Marat Fayzullin, SatDump (GPL-3.0), lorarx from dxlAPRS by OE5DXL (the Debian package names no licence; clarify before shipping it), dec406 by F4MLV (MIT, github.com/moricef/dec406).
 
 Countries of call signs come from `cty.dat` by Jim Reisert AD1C, read from the Debian package `hamradio-files` or from WSJT-X if present.
 

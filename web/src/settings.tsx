@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { Features } from './features';
 import { bandAt } from './bands';
 import { HUE } from './events';
 import { ago, freqText, parseFreq } from './format';
@@ -129,6 +130,7 @@ function StationSettings({ part }: { part: Part }) {
         <p class="muted">{tr('legal')}</p>
         <ul class="plain two">{dec.decoders.filter((d) => d.class === 'other').map(row)}</ul>
       </section>}
+      {part === 'decoders' && <Features />}
       {part === 'decoders' && <section class="panel">
         <h2>{tr('meshChannels')}</h2>
         <p class="muted">{tr('meshChannelsHint')}</p>

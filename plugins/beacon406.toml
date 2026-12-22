@@ -1,0 +1,17 @@
+# Cospas-Sarsat 406 MHz distress beacons (EPIRB, ELT, PLB), first generation, through dec406.
+# Messages are meant for search and rescue, so the decoder is off until an administrator switches it on.
+# Install dec406_fgb_iq from github.com/moricef/dec406 (MIT): make build/dec406_fgb_iq, then copy it to /usr/local/bin.
+id = "beacon406"
+name = "406 MHz distress beacons"
+category = "other"
+class = "other"
+command = ["python3", "{plugins}/helpers/beacon406.py", "128000"]
+needs = ["/usr/local/bin/dec406_fgb_iq"]
+parser = "json"
+frequencies = [406050000]
+[input]
+kind = "iq"
+rate = 128000
+format = "f32"
+low = -50000
+high = 50000

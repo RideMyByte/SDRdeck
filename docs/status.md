@@ -105,3 +105,5 @@ Measured load on a Raspberry Pi 4 (four cores = 400 %): edge 38 % at 2 MS/s with
 | Emergency information points from OpenStreetMap and official GeoJSON files | works with examples | automated tests with OpenStreetMap and GeoJSON examples; the question to OpenStreetMap names only an area rounded to a tenth of a degree. Coverage depends on the towns: some publish files, others only web pages |
 | Comparing antennas and gain on a signal, storing the result as a band or channel rule | works | on air on 22 December 2026 at 137, 145, 438 and 869 MHz with three antennas; signals that come and go are judged by their strongest moment |
 | Searching all voice ranges at once in the simple view | works | on air: stopped on a 70 cm repeater after a few seconds |
+| 406 MHz distress beacons (first generation) through dec406 | works with test signals | decoded a generated burst with the example message of dec406 through a pipe; self-tests are marked. No real beacon heard yet. Off until an administrator switches it on |
+| Own decoders in the data folder | works | automated test; read when the hub starts |
