@@ -1,0 +1,129 @@
+//! Where the time comes from. The Raspberry Pi has no battery clock, so without internet it needs GPS or
+//! the time signal DCF77; chrony combines them (see docs/hardware.md). When no source is left, the
+//! receiver goes to 77.5 kHz for a few minutes while nobody uses it, so that DCF77 can set the clock.
+use crate::{now_ms, station::{self, Settings}, Shared};
+use serde::Serialize;
+use std::sync::Mutex;
+use std::time::Duration;
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Clock {
+    /// internet, gps, dcf77, other or none.
+    pub source: String,
+    pub synced: bool,
+    /// Estimated error in seconds, as chrony sees it.
+    pub error: f64,
+    /// When the receiver last went to DCF77 by itself, in ms.
+    pub visit: Option<i64>,
+}
+
+static NOW: Mutex<Option<Clock>> = Mutex::new(None);
+static WANTED: tokio::sync::Notify = tokio::sync::Notify::const_new();
+pub const DCF77: f64 = 77_500.0;
+/// Two whole minutes in a row are needed; the decoder starts a little after the receiver arrives.
+const STAY_MS: i64 = 4 * 60_000;
+const AGAIN_MS: i64 = 30 * 60_000;
+const UNSURE_MS: i64 = 5 * 60_000;
+
+/// What chrony reports, or nothing when chrony is not installed.
+pub fn current() -> Option<Clock> {
+    NOW.lock().unwrap().clone()
+}
+/// Go to DCF77 now, also when somebody is listening.
+pub fn set_now() {
+    WANTED.notify_one();
+}
+
+/// Reads `chronyc -c tracking`: the name of the source and the leap status.
+pub fn parse(tracking: &str) -> Option<(String, bool, f64)> {
+    let f: Vec<&str> = tracking.trim().split(',').collect();
+    if f.len() < 14 {
+        return None;
+    }
+    let synced = f[13] != "Not synchronised";
+    let source = match f[1] {
+        _ if !synced => "none",
+        "GPS" => "gps",
+        "DCF" => "dcf77",
+        n if n.parse::<std::net::IpAddr>().is_ok() || n.contains('.') => "internet",
+        _ => "other",
+    };
+    // System time offset plus root dispersion and half the root delay is chrony's own bound.
+    let num = |i: usize| f[i].parse::<f64>().unwrap_or(0.0).abs();
+    Some((source.into(), synced, num(4) + num(10) + num(9) / 2.0))
+}
+
+async fn ask() -> Option<(String, bool, f64)> {
+    let out = tokio::process::Command::new("chronyc").args(["-n", "-c", "tracking"]).output().await.ok()?;
+    parse(&String::from_utf8_lossy(&out.stdout))
+}
+
+pub fn start(app: Shared) {
+    tokio::spawn(async move {
+        let (mut unsure_since, mut visit): (Option<i64>, Option<i64>) = (None, None);
+        loop {
+            let asked = tokio::select! {
+                _ = tokio::time::sleep(Duration::from_secs(30)) => false,
+                _ = WANTED.notified() => true,
+            };
+            let Some((source, synced, error)) = ask().await else {
+                *NOW.lock().unwrap() = None;
+                continue;
+            };
+            let now = now_ms();
+            unsure_since = if synced { None } else { unsure_since.or(Some(now)) };
+            *NOW.lock().unwrap() = Some(Clock { source, synced, error, visit });
+            let long = unsure_since.is_some_and(|t| now - t > UNSURE_MS) && visit.is_none_or(|v| now - v > AGAIN_MS);
+            let free = app.planner.busy.borrow().is_none() && app.listeners.load(std::sync::atomic::Ordering::Relaxed) == 0 && !app.decoders.anybody();
+            if !(asked || long && free) {
+                continue;
+            }
+            visit = Some(now);
+            go(&app).await;
+        }
+    });
+}
+
+/// Stay on 77.5 kHz for a few minutes, then go back unless somebody has tuned elsewhere meanwhile.
+async fn go(app: &Shared) {
+    let st = app.edge.status().borrow().clone();
+    if !st.connected || !st.device.running {
+        return;
+    }
+    let before = st.device.tuning.clone();
+    let t = station::plan(&Settings::load(&app.db), &st.device, DCF77);
+    let ours = t.center;
+    tracing::info!("clock: no time source, listening to DCF77");
+    app.edge.tune(t);
+    let until = now_ms() + STAY_MS;
+    while now_ms() < until {
+        tokio::time::sleep(Duration::from_secs(10)).await;
+        if app.edge.status().borrow().device.tuning.center != ours || app.planner.busy.borrow().is_some() {
+            return;
+        }
+        if ask().await.is_some_and(|c| c.1 && c.0 == "dcf77") && now_ms() > until - STAY_MS / 2 {
+            break;
+        }
+    }
+    if app.edge.status().borrow().device.tuning.center == ours {
+        app.edge.tune(sdrdeck_proto::Tuning { options: None, ..before });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse;
+
+    #[test]
+    fn chrony_tells_where_the_time_comes_from() {
+        let net = "83BC03DC,131.188.3.220,2,1797932758.274546711,-0.000045939,0.000113355,0.000113355,5.820,-6.657,1000000.000,0.010474848,2.790751219,1.8,Normal";
+        let (s, ok, e) = parse(net).unwrap();
+        assert_eq!((s.as_str(), ok), ("internet", true));
+        assert!(e > 0.004 && e < 0.01, "{e}");
+        assert_eq!(parse(&net.replace("131.188.3.220", "DCF")).unwrap().0, "dcf77");
+        assert_eq!(parse(&net.replace("131.188.3.220", "GPS")).unwrap().0, "gps");
+        let lost = "00000000,,0,0.000000000,0.000000000,0.000000000,0.000000000,0.000,0.000,0.000,1.000000000,1.000000000,0.0,Not synchronised";
+        assert_eq!(parse(lost).unwrap().0, "none");
+        assert!(parse("").is_none());
+    }
+}

@@ -429,6 +429,17 @@ async fn update(app: &Shared, web: &std::path::Path) {
         };
         done("repeaters", r.await);
     }
+    if let (Some(lat), Some(lon)) = (s.lat, s.lon) {
+        let wanted = s.points_osm || s.point_sources.iter().any(|p| !p.url.is_empty());
+        // Changed sources are fetched at once; otherwise once a week.
+        let key = serde_json::to_string(&(s.points_osm, s.points_km, &s.point_sources)).unwrap_or_default();
+        let changed = app.db.get::<String>("points_key").as_ref() != Some(&key);
+        if wanted && (due("points", 7) || changed && due("points", 0)) {
+            let r = crate::points::update(&app.db, lat, lon, s.points_km.clamp(1.0, 200.0), s.points_osm, &s.point_sources).await;
+            let _ = app.db.set("points_key", &key);
+            done("points", r);
+        }
+    }
     let old: Propagation = app.db.get("propagation").unwrap_or_default();
     if s.propagation && now_ms() - old.time > 20 * 60_000 {
         let mut p = Propagation { time: now_ms(), ..old };

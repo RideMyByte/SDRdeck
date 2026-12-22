@@ -1,12 +1,31 @@
 #!/usr/bin/env python3
 """Time signal of DCF77 (77.5 kHz). stdin: complex float 32 at 2 kHz centred on the carrier."""
 import json
+import os
+import socket
+import struct
 import sys
+import time
 from datetime import datetime, timedelta, timezone
 
 import numpy as np
 
 RATE, STEP = 2000, 20  # samples per 10 ms
+# chrony takes samples here when it is set up for it (see docs/hardware.md); without it the time is only shown.
+CHRONY = os.environ.get("SDRDECK_CHRONY_SOCKET", "/run/chrony.dcf77.sock")
+
+
+def tell_chrony(measured, offset):
+    """One sample for chrony's SOCK reference clock: when it was measured and how far the clock is off."""
+    try:
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+        s.connect(CHRONY)
+        sec = int(measured)
+        s.send(struct.pack("@qqdiiii", sec, int((measured - sec) * 1e6), offset, 0, 0, 0, 0x534F434B))
+        s.close()
+        return True
+    except OSError:
+        return False
 
 
 def bcd(bits):
@@ -44,9 +63,13 @@ while d := sys.stdin.buffer.read(STEP * 8 - len(buf)):
             t = telegram(bits) if 170 < gap < 230 else None
             if t:
                 utc = (t[0] - timedelta(hours=t[1])).replace(tzinfo=timezone.utc)
-                off = (datetime.now(timezone.utc) - utc).total_seconds()
+                measured = time.time()
+                off = measured - utc.timestamp()
+                # Only a minute that follows the one before is sure enough to set the clock by.
+                sure = last is not None and t[0] - last == timedelta(minutes=1)
+                told = sure and tell_chrony(measured, -off)
                 print(json.dumps({"category": "time", "source": "DCF77", "name": "DCF77", "valid": last is None or t[0] - last == timedelta(minutes=1),
-                                  "text": f"{t[0]:%Y-%m-%d %H:%M} {'CEST' if t[1] == 2 else 'CET'}", "data": {"utc": utc.isoformat(), "clock_error": round(off, 1)}}), flush=True)
+                                  "text": f"{t[0]:%Y-%m-%d %H:%M} {'CEST' if t[1] == 2 else 'CET'}", "data": {"utc": utc.isoformat(), "clock_error": round(off, 1), "set_clock": told}}), flush=True)
                 last = t[0]
             bits = []
         since = n

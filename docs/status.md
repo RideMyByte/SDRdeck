@@ -28,7 +28,8 @@ What exists and how it was checked. Please keep this honest: "works" means it wa
 | Weather service RTTY, short wave | works, young | the text filter against noise was too strict: tables with much west wind and the loop between the reports were thrown away. With the corrected filter a recording made on air on 4583 kHz on 2026-12-20 gives the loop with the call signs DDK2, DDH7 and DDK9; a whole report on short wave has not been seen yet |
 | NAVTEX | works | on air, 518 kHz; generated signals |
 | SITOR-B, PSK31 | works with generated signals | generated signals |
-| DCF77 time | works | on air, three minutes in a row |
+| DCF77 time | works | on air, three minutes in a row; 245 minutes later compared with internet time: 0.1 s late, spread 0.03 s |
+| Setting the clock by DCF77 or GPS (chrony) | works, young | generated DCF77 signal (`tests/test_dcf77.py`); chrony takes samples from the decoder; a whole day without internet has not been tried yet, nor a GPS receiver |
 | EFR (ripple control, off by default) | works | on air, 139 kHz |
 | SSTV | works with generated signals | a generated picture (Martin 1) came back complete; nothing received on air yet, in 150 minutes on short wave. Noise was stored as a picture twice on 2026-12-21; both, and an older one, are rejected since then, while the weak real picture from UmKA-1 passes the same check |
 | Weather fax | works, young | own decoder for weak signals, which needs neither the start tone nor the beginning. First chart from the air 2026-12-21 10:45 to 11:05 on 3855 kHz: sea surface temperatures of the North Sea, date and coast lines readable, small print partly. It was decoded from a recording; 14 minutes of steady tone between charts gave no false chart. While it arrives it builds up in a small window on the waterfall, from about 40 s after its beginning (SSTV likewise, tested with a generated picture). The finished chart appears about two minutes after its end, so a planned recording should run a few minutes longer |
@@ -100,3 +101,7 @@ Results of `class = other` decoders are shown to administrators only.
 Not there yet: HD Radio, LoRaWAN, Orbcomm, several receivers on one hub.
 
 Measured load on a Raspberry Pi 4 (four cores = 400 %): edge 38 % at 2 MS/s without decoders, 124 % at 5 MS/s with ADS-B; hub 10 to 20 % with one listener and a few decoders.
+| Situation page: who was on the air, broadcasts and services received, open bands from FT8 and WSPR | works, young | automated tests of distances and directions; built on 22 December 2026 and not yet looked at during a real outage. A band without stations may simply not have been listened to; the page says when it was last heard |
+| Emergency information points from OpenStreetMap and official GeoJSON files | works with examples | automated tests with OpenStreetMap and GeoJSON examples; the question to OpenStreetMap names only an area rounded to a tenth of a degree. Coverage depends on the towns: some publish files, others only web pages |
+| Comparing antennas and gain on a signal, storing the result as a band or channel rule | works | on air on 22 December 2026 at 137, 145, 438 and 869 MHz with three antennas; signals that come and go are judged by their strongest moment |
+| Searching all voice ranges at once in the simple view | works | on air: stopped on a 70 cm repeater after a few seconds |

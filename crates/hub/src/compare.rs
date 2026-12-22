@@ -12,6 +12,12 @@ pub struct Wish {
     /// Limits of the signal relative to `freq`.
     pub low: f64,
     pub high: f64,
+    /// Seconds to look at each setting; longer catches signals that come and go.
+    #[serde(default)]
+    pub seconds: Option<f64>,
+    /// The signal comes in bursts (packets, speech): judge by its strongest moment, not its mean.
+    #[serde(default)]
+    pub bursty: bool,
 }
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct Reading {
@@ -24,6 +30,12 @@ pub struct Reading {
     pub others: f64,
     pub noise: f64,
     pub overload: bool,
+    /// Strongest moment of the signal above the noise in dB.
+    pub burst: f64,
+    /// Spread of the noise floor across the range in dB: a wavy floor hides weak signals.
+    pub wavy: f64,
+    /// Highest level at the converter, dBFS; near 0 the receiver overloads.
+    pub peak: f64,
 }
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct Run {
@@ -34,6 +46,12 @@ pub struct Run {
     pub time: i64,
     /// Best setting of every antenna, best antenna first.
     pub results: Vec<Reading>,
+    /// Every measurement, in the order they were made.
+    pub all: Vec<Reading>,
+    pub bursty: bool,
+    /// The edges of the signal relative to `freq`, to store a channel.
+    pub low: f64,
+    pub high: f64,
     /// No signal was found on the frequency. The rest of the range orders the list, but names no winner:
     /// interference looks like many strong signals.
     pub by_others: bool,
@@ -75,6 +93,27 @@ fn rate(db: &[f32], center: f64, span: f64, w: &Wish) -> (f64, f64, f64) {
     (signal - noise, others, noise)
 }
 
+/// Strongest moment inside the signal above `noise`, from the highest value of every bin.
+fn burst(max: &[f32], center: f64, span: f64, w: &Wish, noise: f64) -> f64 {
+    let hz = span / max.len() as f64;
+    let index = |f: f64| (((f - center + span / 2.0) / hz).max(0.0) as usize).min(max.len());
+    let (a, b) = (index(w.freq + w.low), index(w.freq + w.high).max(index(w.freq + w.low) + 1).min(max.len()));
+    max[a..b].iter().copied().fold(f32::MIN, f32::max) as f64 - noise
+}
+/// The floor in 32 parts, each by its quiet fifth; their spread tells how wavy it is.
+fn wavy(db: &[f32]) -> f64 {
+    let parts: Vec<f64> = db
+        .chunks((db.len() / 32).max(1))
+        .map(|c| {
+            let mut v = c.to_vec();
+            v.sort_by(f32::total_cmp);
+            v[v.len() / 5] as f64
+        })
+        .collect();
+    let mean = parts.iter().sum::<f64>() / parts.len() as f64;
+    (parts.iter().map(|p| (p - mean).powi(2)).sum::<f64>() / parts.len() as f64).sqrt()
+}
+
 /// Values worth trying for the first stage: closer together at high gain, where overload begins.
 fn values(d: &DeviceState) -> Option<(String, Vec<f64>)> {
     let g = d.info.gains.iter().find(|g| g.name == "RFGR").or_else(|| d.info.gains.iter().find(|g| ["LNA", "TUNER"].contains(&g.name.as_str()))).or(d.info.gains.first())?;
@@ -85,7 +124,8 @@ fn values(d: &DeviceState) -> Option<(String, Vec<f64>)> {
     Some((g.name.clone(), v))
 }
 
-async fn measure(app: &App, w: &Wish, t: &Tuning) -> Result<(f64, f64, f64, bool)> {
+struct Measured { snr: f64, others: f64, noise: f64, burst: f64, wavy: f64, peak: f64 }
+async fn measure(app: &App, w: &Wish, t: &Tuning) -> Result<Measured> {
     let mut status = app.edge.status();
     app.edge.tune(t.clone());
     let applied = |d: &DeviceState| {
@@ -107,24 +147,33 @@ async fn measure(app: &App, w: &Wish, t: &Tuning) -> Result<(f64, f64, f64, bool
     // Somebody else has changed the band.
     ensure!(t.center.is_none_or(|c| (c - center).abs() < 1e3) && d.tuning.antenna == t.antenna, "the receiver was changed meanwhile");
     let mut view = app.edge.view(center, span, BINS, 10.0);
-    let (mut sum, mut n) = (vec![0f64; BINS as usize], 0);
-    let end = tokio::time::Instant::now() + Duration::from_millis(1500);
+    let (mut sum, mut max, mut n, mut peak) = (vec![0f64; BINS as usize], vec![f32::MIN; BINS as usize], 0, f64::MIN);
+    let end = tokio::time::Instant::now() + Duration::from_secs_f64(w.seconds.unwrap_or(1.5).clamp(1.0, 20.0));
     while let Ok(Some(f)) = tokio::time::timeout_at(end, view.rx.recv()).await {
         if f.bins.len() == sum.len() {
-            f.bins.iter().zip(&mut sum).for_each(|(b, s)| *s += 10f64.powf(sdrdeck_proto::u8_to_db(*b) as f64 / 10.0));
+            for ((b, s), m) in f.bins.iter().zip(&mut sum).zip(&mut max) {
+                let db = sdrdeck_proto::u8_to_db(*b);
+                *s += 10f64.powf(db as f64 / 10.0);
+                *m = m.max(db);
+            }
             n += 1;
+            peak = peak.max(status.borrow().device.peak_dbfs as f64);
         }
     }
     ensure!(n > 3, "no data from the receiver");
     let db: Vec<f32> = sum.iter().map(|s| (10.0 * (s / n as f64).log10()) as f32).collect();
     let (snr, others, noise) = rate(&db, center, span, w);
-    let overload = status.borrow().device.peak_dbfs > -1.0;
-    Ok((snr, others, noise, overload))
+    Ok(Measured { snr, others, noise, burst: burst(&max, center, span, w, noise), wavy: wavy(&db), peak })
 }
 
 /// Higher is better; an overloaded receiver hears things that do not exist.
-fn score(r: &Reading, by_others: bool) -> f64 {
-    (if by_others { r.others } else { r.snr }) - if r.overload { 100.0 } else { 0.0 }
+/// A little headroom is worth a little signal: strong neighbours come and go.
+fn score(r: &Reading, by_others: bool, bursty: bool) -> f64 {
+    let v = if by_others { r.others } else if bursty { r.burst } else { r.snr };
+    v - if r.overload { 100.0 } else if r.peak > -6.0 { 3.0 } else { 0.0 }
+}
+fn reading(antenna: &str, gain: (String, f64), m: Measured) -> Reading {
+    Reading { antenna: antenna.into(), gain: Some(gain), snr: m.snr, others: m.others, noise: m.noise, overload: m.peak > -1.0, burst: m.burst, wavy: m.wavy, peak: m.peak }
 }
 
 pub fn start(app: &Shared, w: Wish) -> Result<()> {
@@ -141,7 +190,7 @@ pub fn start(app: &Shared, w: Wish) -> Result<()> {
         let mut r = app.compare.0.lock().unwrap();
         ensure!(!r.running, "a comparison is already running");
         // Every value once, then the best of each antenna again.
-        *r = Run { running: true, steps: antennas.len() * (values.len() + 1), freq: w.freq, time: now_ms(), ..Default::default() };
+        *r = Run { running: true, steps: antennas.len() * (values.len() + 1), freq: w.freq, time: now_ms(), bursty: w.bursty, low: w.low, high: w.high, ..Default::default() };
     }
     let app = app.clone();
     tokio::spawn(async move {
@@ -174,31 +223,33 @@ async fn run(app: &App, w: Wish, before: &Tuning, gain: &str, values: &[f64], an
     let mut all: Vec<Reading> = vec![];
     for a in antennas {
         for v in values {
-            let (snr, others, noise, overload) = measure(app, &w, &setting(a, *v)).await?;
-            all.push(Reading { antenna: a.clone(), gain: Some((gain.into(), *v)), snr, others, noise, overload });
+            let r = reading(a, (gain.into(), *v), measure(app, &w, &setting(a, *v)).await?);
+            all.push(r.clone());
+            app.compare.0.lock().unwrap().all.push(r);
             step();
         }
     }
     if all.is_empty() {
         bail!("nothing was measured");
     }
-    let by_others = all.iter().filter(|r| !r.overload).map(|r| r.snr).fold(f64::MIN, f64::max) < CLEAR;
+    let by_others = all.iter().filter(|r| !r.overload).map(|r| if w.bursty { r.burst } else { r.snr }).fold(f64::MIN, f64::max) < CLEAR;
+    let sc = |r: &Reading| score(r, by_others, w.bursty);
     let mut best = vec![];
     for a in antennas {
-        let Some(b) = all.iter().filter(|r| r.antenna == *a).max_by(|x, y| score(x, by_others).total_cmp(&score(y, by_others))).cloned() else { continue };
+        let Some(b) = all.iter().filter(|r| r.antenna == *a).max_by(|x, y| sc(x).total_cmp(&sc(y))).cloned() else { continue };
         // Signals come and go; a second look at another time keeps luck out of it.
         let v = b.gain.as_ref().map_or(0.0, |g| g.1);
-        let (snr, others, noise, overload) = measure(app, &w, &setting(a, v)).await?;
-        best.push(Reading { snr: (b.snr + snr) / 2.0, others: (b.others + others) / 2.0, noise: (b.noise + noise) / 2.0, overload: b.overload || overload, ..b });
+        let m = measure(app, &w, &setting(a, v)).await?;
+        best.push(Reading { snr: (b.snr + m.snr) / 2.0, others: (b.others + m.others) / 2.0, noise: (b.noise + m.noise) / 2.0, burst: b.burst.max(m.burst), wavy: (b.wavy + m.wavy) / 2.0, overload: b.overload || m.peak > -1.0, peak: b.peak.max(m.peak), ..b });
         step();
     }
-    best.sort_by(|x, y| score(y, by_others).total_cmp(&score(x, by_others)));
+    best.sort_by(|x, y| sc(y).total_cmp(&sc(x)));
     let mut c = app.compare.0.lock().unwrap();
     c.by_others = by_others;
-    c.tie = best.len() > 1 && score(&best[0], by_others) - score(&best[1], by_others) < 1.5;
+    c.tie = best.len() > 1 && sc(&best[0]) - sc(&best[1]) < 1.5;
     c.tuning = best.first().filter(|_| !by_others).map(|b| Tuning { center: None, ..setting(&b.antenna, b.gain.as_ref().map_or(0.0, |g| g.1)) });
-    for r in &mut best {
-        for v in [&mut r.snr, &mut r.others, &mut r.noise] {
+    for r in best.iter_mut().chain(c.all.iter_mut()) {
+        for v in [&mut r.snr, &mut r.others, &mut r.noise, &mut r.burst, &mut r.wavy, &mut r.peak] {
             *v = (*v * 10.0).round() / 10.0;
         }
     }
@@ -218,10 +269,18 @@ mod tests {
             let i = ((f - 99e6) / (2e6 / 2048.0)) as usize;
             db[i - 12..i + 12].fill(v);
         }
-        let w = |f| Wish { freq: f, low: -5e3, high: 5e3 };
+        let w = |f| Wish { freq: f, low: -5e3, high: 5e3, seconds: None, bursty: false };
         let (snr, others, noise) = rate(&db, 100e6, 2e6, &w(100.3e6));
         assert!((snr - 20.0).abs() < 0.5 && noise == -100.0 && (5.0..13.0).contains(&others), "{snr} {others} {noise}");
         assert!(rate(&db, 100e6, 2e6, &w(100.7e6)).0.abs() < 0.5);
+        // A packet seen once counts with its strongest moment.
+        let mut max = vec![-100f32; 2048];
+        max[1200] = -70.0;
+        let f = 99e6 + 1200.0 * 2e6 / 2048.0;
+        assert_eq!(burst(&max, 100e6, 2e6, &w(f), -100.0), 30.0);
+        assert!(wavy(&db) < 0.1, "a flat floor with a few signals is not wavy");
+        let slope: Vec<f32> = (0..2048).map(|i| -100.0 + (i as f32 / 2048.0 * 6.283).sin() * 5.0).collect();
+        assert!(wavy(&slope) > 3.0);
     }
     #[test]
     fn more_gain_first() {
@@ -231,7 +290,8 @@ mod tests {
     }
     #[test]
     fn overload_loses() {
-        let r = |snr, overload| Reading { snr, overload, ..Default::default() };
-        assert!(score(&r(10.0, false), false) > score(&r(40.0, true), false));
+        let r = |snr, overload, peak| Reading { snr, burst: snr, overload, peak, ..Default::default() };
+        assert!(score(&r(10.0, false, -20.0), false, false) > score(&r(40.0, true, 0.0), false, false));
+        assert!(score(&r(10.0, false, -20.0), false, true) > score(&r(12.0, false, -3.0), false, true), "headroom is worth a little signal");
     }
 }

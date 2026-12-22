@@ -289,7 +289,7 @@ pub async fn run(app: Shared, user: User, token: Option<String>, mut ws: WebSock
                 // The browser only needs to know whether both are the same machine.
                 let same = st.host.as_ref().zip(own.as_ref()).is_some_and(|(a, b)| !a.boot.is_empty() && a.boot == b.boot);
                 st.host.iter_mut().chain(own.iter_mut()).for_each(|h| h.boot.clear());
-                vec![text(json!({"type": "status", "edge": st, "host": own, "same_host": same, "recording": app.planner.busy.borrow().as_ref().map(|j| json!({"name": j.name, "freq": j.freq, "end": j.end})), "listeners": app.listeners.load(Ordering::Relaxed)}))]
+                vec![text(json!({"type": "status", "edge": st, "host": own, "same_host": same, "clock": crate::clock::current(), "recording": app.planner.busy.borrow().as_ref().map(|j| json!({"name": j.name, "freq": j.freq, "end": j.end})), "listeners": app.listeners.load(Ordering::Relaxed)}))]
                 }
             }
             Some(v) = next_signals(&mut signals) => {

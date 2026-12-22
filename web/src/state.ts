@@ -49,7 +49,9 @@ export const online = signal(false);
 export const edge = signal<Edge | null>(null);
 export const listeners = signal(0);
 /** The server's load; `same` if the receiver runs on the same machine. */
-export const server = signal<{ host: Host | null; same: boolean }>({ host: null, same: false });
+/** Where the time comes from, as chrony on the hub sees it; null without chrony. */
+export interface Clock { source: 'internet' | 'gps' | 'dcf77' | 'other' | 'none'; synced: boolean; error: number; visit: number | null }
+export const server = signal<{ host: Host | null; same: boolean; clock: Clock | null }>({ host: null, same: false, clock: null });
 export const meter = signal<Meter | null>(null);
 export const events = signal<Ev[]>([]);
 export const signals = signal<Found[]>([]);
@@ -213,7 +215,7 @@ function message(m: any) {
         edge.value = m.edge;
         listeners.value = m.listeners;
         if (m.recording?.name !== recording.value?.name || m.recording?.end !== recording.value?.end) recording.value = m.recording ?? null;
-        server.value = { host: m.host ?? null, same: !!m.same_host };
+        server.value = { host: m.host ?? null, same: !!m.same_host, clock: m.clock ?? null };
       });
       const s = span.value;
       if (s.full && (s.center !== before.center || s.full !== before.full)) {

@@ -33,7 +33,7 @@ export function ago(ms: number, now = serverNow()) {
   if (s < 86400) return `${Math.floor(s / 3600)} h`;
   return new Date(ms).toLocaleDateString(lang.value);
 }
-const POINTS = { de: ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'], en: ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] };
+export const POINTS = { de: ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'], en: ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] };
 export const compass = (degrees: number) => POINTS[lang.value][Math.round(degrees / 45) % 8];
 export const clock = (ms: number) => new Date(ms).toLocaleTimeString(lang.value, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 export function km(a: [number, number], b: [number, number]) {

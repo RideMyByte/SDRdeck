@@ -68,6 +68,7 @@ pub fn router(app: Shared, web: &std::path::Path) -> Router {
         .route("/logout", post(logout))
         .route("/password", post(password))
         .route("/settings", get(get_settings).put(put_settings))
+        .route("/clock/dcf77", post(clock_dcf77))
         .route("/users", get(users).post(add_user))
         .route("/users/{id}", delete(remove_user))
         .route("/decoders", get(decoders))
@@ -79,6 +80,8 @@ pub fn router(app: Shared, web: &std::path::Path) -> Router {
         .route("/events.csv", get(csv))
         .route("/events.jsonl", get(jsonl))
         .route("/today", get(today))
+        .route("/situation", get(situation))
+        .route("/points", get(points))
         .route("/backups", get(backups).post(make_backup))
         .route("/mesh", get(mesh_nodes))
         .route("/sondes", get(sondes))
@@ -201,6 +204,12 @@ async fn put_settings(State(a): State<Shared>, h: HeaderMap, Json(s): Json<Setti
     a.reference.notify_one();
     Ok(Json(json!({"ok": true})))
 }
+/// Go to DCF77 now and set the clock by it.
+async fn clock_dcf77(State(a): State<Shared>, h: HeaderMap) -> Result {
+    user(&a, &h, Role::Admin)?;
+    crate::clock::set_now();
+    Ok(Json(json!({"ok": true})))
+}
 async fn users(State(a): State<Shared>, h: HeaderMap) -> Result<Json<Vec<User>>> {
     user(&a, &h, Role::Admin)?;
     Ok(Json(a.auth.users()?))
@@ -317,6 +326,32 @@ async fn today(State(a): State<Shared>, h: HeaderMap, Query(s): Query<Since>) ->
         Ok(v)
     })
     .await?))
+}
+#[derive(Deserialize)]
+struct Window {
+    /// Calls, broadcasts and services of this many minutes; default a day.
+    minutes: Option<i64>,
+    /// Open bands from this many minutes; default an hour.
+    reach: Option<i64>,
+}
+/// Who was on the air, what arrives and which bands are open: the page for when the internet is gone.
+async fn situation(State(a): State<Shared>, h: HeaderMap, Query(w): Query<Window>) -> Result {
+    let u = user(&a, &h, Role::Listener)?;
+    let hide = hidden(&a, &u);
+    let s = Settings::load(&a.db);
+    let now = now_ms();
+    let since = now - w.minutes.unwrap_or(1440).clamp(5, 44_640) * 60_000;
+    let reach = now - w.reach.unwrap_or(60).clamp(5, 1440) * 60_000;
+    Ok(Json(blocking(move || crate::situation::build(&a.db, s.lat.zip(s.lon), since, reach, &hide)).await?))
+}
+/// Emergency information points: downloaded ones and those entered by hand.
+async fn points(State(a): State<Shared>, h: HeaderMap) -> Result {
+    user(&a, &h, Role::Guest)?;
+    let s = Settings::load(&a.db);
+    let got = crate::points::stored(&a.db);
+    let own = s.points.into_iter().map(|p| crate::points::Point { source: "own".into(), ..p });
+    let all: Vec<_> = own.chain(got.points).collect();
+    Ok(Json(json!({"points": all, "time": got.time, "errors": got.errors})))
 }
 async fn backups(State(a): State<Shared>, h: HeaderMap) -> Result {
     user(&a, &h, Role::Admin)?;

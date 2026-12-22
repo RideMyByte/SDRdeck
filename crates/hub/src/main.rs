@@ -57,6 +57,7 @@ async fn main() -> Result<()> {
     sdrdeck_hub::alert::start(app.clone());
     sdrdeck_hub::check::start(app.clone());
     sdrdeck_hub::backup::start(app.clone(), a.data.join("backups"));
+    sdrdeck_hub::clock::start(app.clone());
     reference::start(app.clone(), a.web.clone(), a.plugins.clone());
     let _ = app.signals.set(signals::start(app.clone()));
     sdrdeck_hub::survey::start(app.clone());

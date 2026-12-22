@@ -1,7 +1,7 @@
 // How busy the machines are: a small chip in the header and a table behind it.
 import { useState } from 'preact/hooks';
-import { lang, tr } from './i18n';
-import { edge, server, type Host } from './state';
+import { lang, tr, type Key } from './i18n';
+import { admin, api, edge, server, type Clock, type Host } from './state';
 
 const num = (v: number, digits = 0) => v.toLocaleString(lang.value, { minimumFractionDigits: digits, maximumFractionDigits: digits });
 const gib = (mib: number) => (mib >= 1000 ? `${num(mib / 1024, 1)} GB` : `${num(mib)} MB`);
@@ -22,19 +22,33 @@ function Machine({ title, host, parts }: { title: string; host: Host; parts: [st
     </section>
   );
 }
+/** The time is needed for plans, satellites and FT8; without internet it comes from GPS or DCF77. */
+function Time({ c }: { c: Clock }) {
+  const [asked, setAsked] = useState(false);
+  const error = c.error < 1 ? `± ${num(c.error * 1000)} ms` : `± ${num(c.error, 1)} s`;
+  return (
+    <section>
+      <h3>{tr('clock')}</h3>
+      <p class={c.synced ? '' : 'bad'}>{c.synced ? `${tr(`clock_${c.source}` as Key)} · ${error}` : tr('clockNone')}</p>
+      {!c.synced && <p class="muted">{tr('clockNoneHint')}</p>}
+      {admin.value && c.source !== 'internet' && <button class="chip" disabled={asked} onClick={() => { setAsked(true); void api('POST', '/clock/dcf77'); }}>{tr(asked ? 'clockAsked' : 'clockDcf77')}</button>}
+    </section>
+  );
+}
 export function Load() {
   const [open, setOpen] = useState(false);
-  const { host, same } = server.value, e = edge.value?.connected ? edge.value.host : null;
+  const { host, same, clock } = server.value, e = edge.value?.connected ? edge.value.host : null;
   const all = [host, e].filter((h): h is Host => !!h);
   if (!all.length) return null;
   const most = all.reduce((a, b) => (b.cpu > a.cpu ? b : a)), hot = Math.max(...all.map((h) => h.temperature ?? 0));
   const one = same || !e || !host;
   return (
     <div class="load" onKeyDown={(k) => k.key === 'Escape' && setOpen(false)}>
-      <button class={`chip ${all.some(bad) ? 'bad' : ''}`} aria-expanded={open} aria-label={tr('load')} title={tr('load')} onClick={() => setOpen(!open)}><span>{tr('cpu')} </span>{num(most.cpu)} %{hot > 0 && <span> · {num(hot)} °C</span>}</button>
+      <button class={`chip ${all.some(bad) || clock?.synced === false ? 'bad' : ''}`} aria-expanded={open} aria-label={tr('load')} title={tr('load')} onClick={() => setOpen(!open)}><span>{tr('cpu')} </span>{num(most.cpu)} %{hot > 0 && <span> · {num(hot)} °C</span>}{clock?.synced === false && <span> · {tr('clockShort')}</span>}</button>
       {open && <div class="panel">
         {one ? <Machine title={same ? tr('oneMachine') : tr(host ? 'loadHub' : 'loadEdge')} host={host ?? e!} parts={[...(e ? [[tr('loadEdge'), e] as [string, Host]] : []), ...(host ? [[tr('loadHub'), host] as [string, Host]] : [])]} />
           : <><Machine title={tr('loadEdge')} host={e!} parts={[['SDRdeck', e!]]} /><Machine title={tr('loadHub')} host={host!} parts={[['SDRdeck', host!]]} /></>}
+        {clock && <Time c={clock} />}
       </div>}
     </div>
   );

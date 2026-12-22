@@ -68,6 +68,14 @@ pub struct Settings {
     pub mesh_channels: Vec<crate::mesh::Channel>,
     /// Fetch solar and ionospheric data.
     pub propagation: bool,
+    /// Fetch emergency information points from OpenStreetMap around the station.
+    pub points_osm: bool,
+    /// How far around the station, in km.
+    pub points_km: f64,
+    /// Official GeoJSON files with emergency information points.
+    pub point_sources: Vec<crate::points::Source>,
+    /// Points entered by hand, with where they are announced.
+    pub points: Vec<crate::points::Point>,
     /// Satellites whose passes are recorded without asking.
     pub auto_satellites: Vec<u32>,
     /// Lowest maximum elevation in degrees for that.
@@ -101,6 +109,10 @@ impl Default for Settings {
             schedules: false,
             repeaters: false,
             propagation: false,
+            points_osm: false,
+            points_km: 25.0,
+            point_sources: vec![],
+            points: vec![],
             mesh_channels: vec![],
             alerts: vec![],
             mqtt: Default::default(),
