@@ -118,9 +118,10 @@ fn fits(m: &Manifest, f: f64, center: f64, usable: f64) -> bool {
 }
 
 impl Decoders {
-    pub fn start(dir: &Path, edge: EdgeLink, events: Events, db: Db) -> Result<Self> {
+    /// `own` holds the station's own decoders next to the shipped ones in `dir`.
+    pub fn start(dir: &Path, own: &Path, edge: EdgeLink, events: Events, db: Db) -> Result<Self> {
         let d = Self(Arc::new(Inner {
-            manifests: manifest::load_dir(dir)?.into_iter().map(Arc::new).collect(),
+            manifests: manifest::load_own(own, dir, manifest::load_dir(dir)?)?.into_iter().map(Arc::new).collect(),
             tasks: Default::default(),
             wishes: Default::default(),
             changed: Notify::new(),

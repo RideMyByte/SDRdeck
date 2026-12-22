@@ -25,7 +25,7 @@ const TILES: [Key, Tile[]][] = [
   ['sTalk', [
     { id: 'scan', title: 'sScanAll', hint: 'sScanAllHint', icon: 'alarm' },
     { id: 'cb', title: 'sCb', hint: 'sCbHint', icon: 'truck', scan: ['cb'] },
-    { id: 'pmr', title: 'sPmr', hint: 'sPmrHint', icon: 'voice', scan: ['pmr'] },
+    { id: 'pmr', title: 'sPmr', hint: 'sPmrHint', icon: 'voice', scan: ['pmr', 'lpd'] },
     { id: 'freenet', title: 'sFreenet', hint: 'sFreenetHint', icon: 'person', scan: ['freenet'] },
     { id: 'ham2', title: 'sHam2', hint: 'sHam2Hint', icon: 'antenna', scan: ['2m'] },
     { id: 'ham70', title: 'sHam70', hint: 'sHam70Hint', icon: 'tower', scan: ['70cm', '70cmr'] },

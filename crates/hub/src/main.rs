@@ -48,7 +48,7 @@ async fn main() -> Result<()> {
     let events = events::Events::new(db.clone());
     let edge = edge::EdgeLink::start(a.edge, a.secret, db.clone());
     let auth = auth::Auth::new(db.clone())?;
-    let decoders = decoder::Decoders::start(&a.plugins, edge.clone(), events.clone(), db.clone())?;
+    let decoders = decoder::Decoders::start(&a.plugins, &a.data.join("plugins"), edge.clone(), events.clone(), db.clone())?;
     // A recording that was cut off by a restart or power failure.
     db.conn().execute("UPDATE recordings SET status='interrupted' WHERE status='running'", [])?;
     let planner = planner::Planner::new(&a.data, &a.plugins, db.clone())?;

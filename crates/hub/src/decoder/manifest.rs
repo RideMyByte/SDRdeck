@@ -158,7 +158,16 @@ pub fn parse(s: &str) -> Result<Manifest> {
 
 /// Broken manifests are reported and skipped, they must not stop the receiver.
 pub fn load_dir(dir: &Path) -> Result<Vec<Manifest>> {
-    let mut v: Vec<Manifest> = vec![];
+    load_from(dir, dir, vec![])
+}
+/// Adds the decoders of the station itself, which are not shipped: `{plugins}` still means the shipped helpers.
+pub fn load_own(own: &Path, shipped: &Path, v: Vec<Manifest>) -> Result<Vec<Manifest>> {
+    if !own.is_dir() {
+        return Ok(v);
+    }
+    load_from(own, shipped, v)
+}
+fn load_from(dir: &Path, helpers: &Path, mut v: Vec<Manifest>) -> Result<Vec<Manifest>> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         tracing::warn!("no plugin directory at {}", dir.display());
         return Ok(v);
@@ -170,7 +179,7 @@ pub fn load_dir(dir: &Path) -> Result<Vec<Manifest>> {
             Ok(m) if v.iter().any(|o| o.id == m.id) => tracing::warn!("{}: duplicate id '{}'", f.display(), m.id),
             Ok(mut m) => {
                 // {plugins} points to helper files next to the manifest.
-                let here = std::path::absolute(dir)?.to_string_lossy().into_owned();
+                let here = std::path::absolute(helpers)?.to_string_lossy().into_owned();
                 m.command.iter_mut().chain(m.again.iter_mut().flat_map(|a| a.command.iter_mut())).for_each(|a| *a = a.replace("{plugins}", &here));
                 v.push(m)
             }
@@ -194,5 +203,21 @@ mod tests {
             }
         }
         assert!(n > 5);
+    }
+    #[test]
+    fn own_decoders_use_the_shipped_helpers() {
+        let shipped = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
+        let own = std::env::temp_dir().join(format!("sdrdeck-own-{}", std::process::id()));
+        std::fs::create_dir_all(&own).unwrap();
+        let pager = std::fs::read_to_string(shipped.join("pager.toml")).unwrap();
+        std::fs::write(own.join("mine.toml"), pager.replace("id = \"pager\"", "id = \"mine\"").replace("\"multimon-ng\"", "\"{plugins}/x\"")).unwrap();
+        // The same id as a shipped decoder is refused.
+        std::fs::write(own.join("again.toml"), &pager).unwrap();
+        let v = super::load_own(&own, &shipped, super::load_dir(&shipped).unwrap()).unwrap();
+        std::fs::remove_dir_all(&own).unwrap();
+        let mine = v.iter().find(|m| m.id == "mine").unwrap();
+        assert!(mine.command[0].ends_with("plugins/x") && !mine.command[0].contains("sdrdeck-own"), "{}", mine.command[0]);
+        assert_eq!(v.iter().filter(|m| m.id == "pager").count(), 1);
+        assert!(super::load_own("/nonexistent".as_ref(), &shipped, vec![]).unwrap().is_empty());
     }
 }

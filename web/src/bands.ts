@@ -83,6 +83,8 @@ export const SCANS: ScanRange[] = [
   r('70cm', t('70 cm direct', '70 cm direkt'), 433.4, 433.6, 12.5),
   r('70cmr', t('70 cm repeaters', '70 cm Relais'), 438.65, 439.425, 12.5),
   r('pmr', t('PMR446'), 446.00625, 446.19375, 12.5),
+  r('lpd', t('LPD433'), 433.075, 434.775, 25),
+  r('23cm', t('23 cm FM', '23 cm FM'), 1297.0, 1297.975, 25),
 ];
 
 export const bandAt = (f: number) => BANDS.find((b) => f >= b.from && f <= b.to);

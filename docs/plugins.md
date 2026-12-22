@@ -42,6 +42,10 @@ For planned recordings the program gets `{out}`, the folder for its results, and
 
 `class = "other"` marks services that are not meant for the general public. Such decoders stay off until the administrator enables them, and only administrators see their results.
 
+## Decoders of your own
+
+Files in the `plugins` folder inside the data directory (for example `/var/lib/sdrdeck/plugins`) are read next to the shipped ones and are left alone by updates. Use this for decoders or frequencies that only make sense at your station. `{plugins}` still points to the shipped helpers, and an id that is already taken is skipped with a warning. Decoders of class `other` stay off until an administrator switches them on. The hub reads the files when it starts.
+
 ## Output
 
 Use `parser = "json"` for new decoders and print one JSON object per line. All fields are optional except `text`:

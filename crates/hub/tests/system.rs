@@ -24,7 +24,7 @@ async fn start() -> (SocketAddr, String, Shared) {
     let edge = edge::EdgeLink::start(edge_addr, SECRET.into(), db.clone());
     let auth = auth::Auth::new(db.clone()).unwrap();
     let code = auth.setup_code().unwrap();
-    let decoders = decoder::Decoders::start("/nonexistent".as_ref(), edge.clone(), events.clone(), db.clone()).unwrap();
+    let decoders = decoder::Decoders::start("/nonexistent".as_ref(), "/nonexistent".as_ref(), edge.clone(), events.clone(), db.clone()).unwrap();
     let planner = planner::Planner::new(&std::env::temp_dir().join(format!("sdrdeck-system-{}", std::process::id())), "/nonexistent".as_ref(), db.clone()).unwrap();
     let app = Arc::new(App { planner, compare: Default::default(), db, edge, events, auth, decoders, signals: Default::default(), listeners: Default::default(), reference: Default::default(), mqtt_error: Default::default(), survey_left: Default::default() });
     planner::start(app.clone());
