@@ -210,9 +210,12 @@ async fn clock_dcf77(State(a): State<Shared>, h: HeaderMap) -> Result {
     crate::clock::set_now();
     Ok(Json(json!({"ok": true})))
 }
-async fn users(State(a): State<Shared>, h: HeaderMap) -> Result<Json<Vec<User>>> {
+async fn users(State(a): State<Shared>, h: HeaderMap) -> Result<Json<Vec<crate::auth::Account>>> {
     user(&a, &h, Role::Admin)?;
-    Ok(Json(a.auth.users()?))
+    let mut v = a.auth.accounts()?;
+    let on = listener::online();
+    v.iter_mut().for_each(|x| x.online = on.get(&x.user.name).copied().unwrap_or(0));
+    Ok(Json(v))
 }
 #[derive(Deserialize)]
 struct NewUser {

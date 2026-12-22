@@ -28,6 +28,16 @@ pub struct User {
     pub role: Role,
 }
 
+#[derive(Clone, Debug, Serialize)]
+pub struct Account {
+    #[serde(flatten)]
+    pub user: User,
+    pub signed_in: Option<i64>,
+    pub seen: Option<i64>,
+    /// Open pages now.
+    pub online: usize,
+}
+
 const SESSION_DAYS: i64 = 60;
 
 pub struct Auth {
@@ -106,6 +116,19 @@ impl Auth {
         let v = s.query_map([], |r| Ok(User { id: r.get(0)?, name: r.get(1)?, role: role(&r.get::<_, String>(2)?) }))?.collect::<Result<_, _>>()?;
         Ok(v)
     }
+    /// Accounts with when they last signed in and last had the page open.
+    pub fn accounts(&self) -> Result<Vec<Account>> {
+        let c = self.db.conn();
+        let mut s = c.prepare("SELECT id,name,role,signed_in,seen FROM users ORDER BY name")?;
+        let v = s
+            .query_map([], |r| Ok(Account { user: User { id: r.get(0)?, name: r.get(1)?, role: role(&r.get::<_, String>(2)?) }, signed_in: r.get(3)?, seen: r.get(4)?, online: 0 }))?
+            .collect::<Result<_, _>>()?;
+        Ok(v)
+    }
+    /// The account has the page open now.
+    pub fn seen(&self, user: i64) {
+        let _ = self.db.conn().execute("UPDATE users SET seen=? WHERE id=?", params![now_ms(), user]);
+    }
     /// Change the own password. Other sessions of the account end.
     pub fn change_password(&self, ip: IpAddr, user: &User, token: &str, old: &str, new: &str) -> Result<()> {
         ensure!(user.id != 0, "guests have no password");
@@ -153,6 +176,7 @@ impl Auth {
         c.execute("DELETE FROM sessions WHERE expires<?", [now_ms()])?;
         // Only the hash is stored, so a leaked database does not contain usable sessions.
         c.execute("INSERT INTO sessions VALUES (?,?,?)", params![digest(&token), user, now_ms() + SESSION_DAYS * 86_400_000])?;
+        c.execute("UPDATE users SET signed_in=? WHERE id=?", params![now_ms(), user])?;
         Ok(token)
     }
     pub fn logout(&self, token: &str) {

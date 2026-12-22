@@ -14,7 +14,7 @@ import { Simple } from './simple';
 import { freqText } from './format';
 import { tr, type Key } from './i18n';
 import { fromLink } from './bands';
-import { admin, edge, freq, info, online, planned, play, playing, pro, recording, refresh, stop, theme, toast, until, visit, visitor } from './state';
+import { admin, edge, freq, info, listeners, online, planned, present, play, playing, pro, recording, refresh, stop, theme, toast, until, visit, visitor } from './state';
 
 const MapPage = lazy(() => import('./map').then((m) => ({ default: m.MapPage })));
 const PAGES = ['listen', 'stations', 'plan', 'media', 'map', 'log', 'situation', 'settings'] as const;
@@ -69,6 +69,12 @@ export function App() {
       <button aria-label={tr('close')} onClick={() => (planned.value = null)}>×</button>
     </div>}
   </>;
+  // Who else has the page open, so nobody retunes under someone's feet unknowingly.
+  const people = present.value;
+  const others = people ? Math.max(0, listeners.value - people.length) : 0;
+  const here = people && (people.length > 1 || others > 0) && (
+    <span class="present" title={tr('presentHint')}><i aria-hidden="true" />{people.join(', ')}{others > 0 && ` +${others}`}</span>
+  );
   const message = <div class="toast" role="status" aria-live="polite" hidden={!toast.value}>{toast.value}</div>;
   if (!pro.value) {
     const options = page.value === 'settings';
@@ -76,6 +82,7 @@ export function App() {
       <div class="shell plain-view">
         <header>
           <strong>{i.name}</strong>
+          {here}
           {!visitor.value && <ViewSwitch />}
           <a class="gear" href={options ? '#/listen' : '#/settings'} aria-label={tr(options ? 'close' : 'options')} title={tr(options ? 'close' : 'options')}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d={options ? 'M6 6l12 12M18 6 6 18' : ICONS.settings} /></svg></a>
@@ -103,6 +110,7 @@ export function App() {
         {page.value !== 'listen' && (
           <button class="chip" onClick={() => (playing.value ? stop() : play())}>{playing.value ? '■' : '▶'} {freqText(freq.value)}</button>
         )}
+        {here}
         {i.user.role !== 'guest' && <Load />}
         <ViewSwitch />
       </header>

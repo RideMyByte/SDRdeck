@@ -117,22 +117,43 @@ struct Scan {
 const SETTLE: Duration = Duration::from_millis(350);
 
 static ADMINS: AtomicUsize = AtomicUsize::new(0);
-struct Presence(Shared, Role);
+struct Presence(Shared, Role, i64, String);
+/// Pages open per signed-in account, by name.
+static ONLINE: Mutex<BTreeMap<String, usize>> = Mutex::new(BTreeMap::new());
+pub fn online() -> BTreeMap<String, usize> {
+    ONLINE.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
 impl Presence {
-    fn new(a: Shared, role: Role) -> Self {
+    fn new(a: Shared, u: &User) -> Self {
+        let role = u.role;
         a.listeners.fetch_add(1, Ordering::Relaxed);
+        if role > Role::Guest {
+            *ONLINE.lock().unwrap_or_else(|e| e.into_inner()).entry(u.name.clone()).or_default() += 1;
+            a.auth.seen(u.id);
+        }
         if role == Role::Admin {
             ADMINS.fetch_add(1, Ordering::Relaxed);
         }
         if role > Role::Guest {
             MEMBERS.fetch_add(1, Ordering::Relaxed);
         }
-        Self(a, role)
+        Self(a, role, u.id, u.name.clone())
     }
 }
 impl Drop for Presence {
     fn drop(&mut self) {
         self.0.listeners.fetch_sub(1, Ordering::Relaxed);
+        if self.1 > Role::Guest {
+            let mut on = ONLINE.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(n) = on.get_mut(&self.3) {
+                *n -= 1;
+                if *n == 0 {
+                    on.remove(&self.3);
+                }
+            }
+            drop(on);
+            self.0.auth.seen(self.2);
+        }
         if self.1 == Role::Admin {
             ADMINS.fetch_sub(1, Ordering::Relaxed);
         }
@@ -234,7 +255,7 @@ fn notice(code: &str, detail: &str) -> Message {
 }
 
 pub async fn run(app: Shared, user: User, token: Option<String>, mut ws: WebSocket) {
-    let _here = Presence::new(app.clone(), user.role);
+    let _here = Presence::new(app.clone(), &user);
     let public = user.role == Role::Public;
     let hidden = web::hidden(&app, &user);
     let (mut status, mut errors, mut events) = (app.edge.status(), app.edge.errors(), app.events.subscribe());
@@ -289,7 +310,7 @@ pub async fn run(app: Shared, user: User, token: Option<String>, mut ws: WebSock
                 // The browser only needs to know whether both are the same machine.
                 let same = st.host.as_ref().zip(own.as_ref()).is_some_and(|(a, b)| !a.boot.is_empty() && a.boot == b.boot);
                 st.host.iter_mut().chain(own.iter_mut()).for_each(|h| h.boot.clear());
-                vec![text(json!({"type": "status", "edge": st, "host": own, "same_host": same, "clock": crate::clock::current(), "recording": app.planner.busy.borrow().as_ref().map(|j| json!({"name": j.name, "freq": j.freq, "end": j.end})), "listeners": app.listeners.load(Ordering::Relaxed)}))]
+                vec![text(json!({"type": "status", "edge": st, "host": own, "same_host": same, "clock": crate::clock::current(), "recording": app.planner.busy.borrow().as_ref().map(|j| json!({"name": j.name, "freq": j.freq, "end": j.end})), "listeners": app.listeners.load(Ordering::Relaxed), "online": if s.user.role > Role::Guest { json!(online().into_keys().collect::<Vec<_>>()) } else { Value::Null }}))]
                 }
             }
             Some(v) = next_signals(&mut signals) => {

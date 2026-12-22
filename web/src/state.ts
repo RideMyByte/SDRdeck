@@ -48,6 +48,8 @@ export const info = signal<Info | null>(null);
 export const online = signal(false);
 export const edge = signal<Edge | null>(null);
 export const listeners = signal(0);
+/** Signed-in accounts with the page open; null when not told. */
+export const present = signal<string[] | null>(null);
 /** The server's load; `same` if the receiver runs on the same machine. */
 /** Where the time comes from, as chrony on the hub sees it; null without chrony. */
 export interface Clock { source: 'internet' | 'gps' | 'dcf77' | 'other' | 'none'; synced: boolean; error: number; visit: number | null }
@@ -214,6 +216,7 @@ function message(m: any) {
       batch(() => {
         edge.value = m.edge;
         listeners.value = m.listeners;
+        if (String(m.online) !== String(present.value)) present.value = m.online ?? null;
         if (m.recording?.name !== recording.value?.name || m.recording?.end !== recording.value?.end) recording.value = m.recording ?? null;
         server.value = { host: m.host ?? null, same: !!m.same_host, clock: m.clock ?? null };
       });

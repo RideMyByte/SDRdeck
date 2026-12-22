@@ -66,6 +66,11 @@ ALTER TABLE stations ADD COLUMN link TEXT NOT NULL DEFAULT '';
 ", "
 -- Never deleted automatically.
 ALTER TABLE recordings ADD COLUMN keep INTEGER NOT NULL DEFAULT 0;
+", "
+-- When an account last signed in and last had the page open, for the administrators.
+ALTER TABLE users ADD COLUMN signed_in INTEGER;
+ALTER TABLE users ADD COLUMN seen INTEGER;
+UPDATE users SET signed_in=(SELECT max(expires)-5184000000 FROM sessions WHERE sessions.user=users.id);
 "];
 
 impl Db {

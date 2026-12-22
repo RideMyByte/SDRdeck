@@ -37,8 +37,10 @@ function Display() {
   );
 }
 
+const when = (ms: number) => new Date(ms).toLocaleString(lang.value, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+
 function Users() {
-  const [list, setList] = useState<{ id: number; name: string; role: string }[]>([]);
+  const [list, setList] = useState<{ id: number; name: string; role: string; signed_in: number | null; seen: number | null; online: number }[]>([]);
   const load = () => api('GET', '/users').then(setList).catch((e) => say(e.message));
   useEffect(() => void load(), []);
   const add = async (e: SubmitEvent) => {
@@ -49,7 +51,8 @@ function Users() {
   return (
     <section class="panel">
       <h2>{tr('users')}</h2>
-      <ul class="plain">{list.map((u) => <li key={u.id}><span>{u.name} <small class="muted">{tr(u.role === 'admin' ? 'admin' : 'listener')}</small></span>{u.id !== info.value?.user?.id && <button class="link" onClick={() => void api('DELETE', `/users/${u.id}`).then(load).catch((e) => say(e.message))}>{tr('remove')}</button>}</li>)}</ul>
+      <ul class="plain">{list.map((u) => <li key={u.id}><span>{u.name} <small class="muted">{tr(u.role === 'admin' ? 'admin' : 'listener')}</small><br />
+        <small class={u.online ? 'good' : 'muted'}>{u.online ? tr('onlineNow') : u.seen ? `${tr('lastSeen')} ${when(u.seen)}` : tr('neverSeen')}{u.signed_in ? ` · ${tr('lastSignIn')} ${when(u.signed_in)}` : ''}</small></span>{u.id !== info.value?.user?.id && <button class="link" onClick={() => void api('DELETE', `/users/${u.id}`).then(load).catch((e) => say(e.message))}>{tr('remove')}</button>}</li>)}</ul>
       <form class="grid" onSubmit={add}>
         <label>{tr('name')}<input name="name" required autocomplete="off" autocapitalize="none" /></label>
         <label>{tr('password')}<input name="password" type="password" minLength={8} required autocomplete="new-password" /></label>
