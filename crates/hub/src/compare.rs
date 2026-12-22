@@ -279,7 +279,7 @@ mod tests {
         let f = 99e6 + 1200.0 * 2e6 / 2048.0;
         assert_eq!(burst(&max, 100e6, 2e6, &w(f), -100.0), 30.0);
         assert!(wavy(&db) < 0.1, "a flat floor with a few signals is not wavy");
-        let slope: Vec<f32> = (0..2048).map(|i| -100.0 + (i as f32 / 2048.0 * 6.283).sin() * 5.0).collect();
+        let slope: Vec<f32> = (0..2048).map(|i| -100.0 + (i as f32 / 2048.0 * std::f32::consts::TAU).sin() * 5.0).collect();
         assert!(wavy(&slope) > 3.0);
     }
     #[test]
