@@ -14,41 +14,93 @@ const netOf = (e: Ev): string => e.data?.net ?? 'aprs';
 const roomOf = (e: Ev) => `${netOf(e)}|${e.data?.channel ?? ''}`;
 const room = signal('');
 const net = signal('');
+/** Rooms the user put away, such as bot channels; kept in this browser. */
+const hidden = signal<string[]>(JSON.parse(localStorage.getItem('chatHidden') ?? '[]'));
+const showHidden = signal(false);
 const PAGE = 200;
 const day = (t: number) => new Date(t).toLocaleDateString(lang.value, { weekday: 'long', day: 'numeric', month: 'long' });
+const clock = (t: number) => new Date(t).toLocaleTimeString(lang.value, { hour: '2-digit', minute: '2-digit' });
 /** The same sender always has the same colour. */
 const colour = (s: string) => `hsl(${[...s].reduce((a, c) => (a * 31 + c.codePointAt(0)!) % 360, 7)} 60% 60%)`;
+/** Two letters for the round sign of a sender: the first letters of its words, emoji left out. */
+function initials(s: string) {
+  const w = s.replace(/[^\p{L}\p{N}\s_-]/gu, '').split(/[\s_-]+/).filter(Boolean);
+  return ((w.length > 1 ? w[0][0] + w[1][0] : w[0]?.slice(0, 2)) ?? '?').toUpperCase();
+}
+function hide(k: string) {
+  hidden.value = hidden.value.includes(k) ? hidden.value.filter((x) => x !== k) : [...hidden.value, k];
+  localStorage.setItem('chatHidden', JSON.stringify(hidden.value));
+}
 
 function roomName(key: string) {
   const [n, c] = key.split('|');
   return c === '*' ? tr('toAll') : c || (n === 'aprs' ? tr('aprsMessages') : tr('toOne'));
 }
+/** Names after @ stand out; MeshCore writes them as @[name]. */
+function Text({ text }: { text: string }) {
+  const parts = text.split(/(@\[[^\]]+\]|@[\p{L}\p{N}_/.-]{2,})/u);
+  return <p>{parts.map((x, i) => (i % 2 ? <mark key={i} class="mention" style={{ '--who': colour(x.replace(/^@\[?|\]$/g, '')) }}>{x.replace(/^@\[(.*)\]$/, '@$1')}</mark> : x))}</p>;
+}
+/** One bubble per message; the same text from the same sender shortly after counts as a repeat. */
+interface Said { e: Ev; times: number }
+function said(list: Ev[]): Said[] {
+  const out: Said[] = [];
+  for (const e of list) {
+    const last = out.at(-1);
+    if (last && last.e.source === e.source && last.e.data.message === e.data.message && e.time - last.e.time < 300_000) last.times++;
+    else out.push({ e, times: 1 });
+  }
+  return out;
+}
+
 export function Chat() {
-  const [list, setList] = useState<Ev[] | null>(null), [end, setEnd] = useState(false), bottom = useRef<HTMLDivElement>(null);
+  const [list, setList] = useState<Ev[] | null>(null), [end, setEnd] = useState(false), [q, setQ] = useState(''), bottom = useRef<HTMLDivElement>(null), stuck = useRef(true);
   const load = (before?: number) => api<Ev[]>('GET', `/events?chat=true&limit=${PAGE}${before ? `&before=${before}` : ''}`).then((v) => { setList((o) => (before ? [...(o ?? []), ...v] : v)); setEnd(v.length < PAGE); }).catch((e) => { say(e.message); setList((o) => o ?? []); });
   useEffect(() => void load(), []);
   const known = new Set(list?.map((e) => e.id));
   const all = [...events.value.filter((e) => e.data?.message && !known.has(e.id) && (!list?.length || e.time >= list[0].time)), ...(list ?? [])];
   const rooms = new Map<string, Ev[]>();
   for (const e of all) { const k = roomOf(e), l = rooms.get(k); if (l) l.push(e); else rooms.set(k, [e]); }
-  const open = rooms.has(room.value) ? room.value : [...rooms.keys()][0] ?? '';
-  const shown = [...(rooms.get(open) ?? [])].reverse();
-  useEffect(() => { bottom.current?.scrollTo(0, bottom.current.scrollHeight); }, [open, shown.length]);
+  const s = q.trim().toLowerCase(), hit = (e: Ev) => !s || `${e.name ?? ''} ${e.source ?? ''} ${e.data.message}`.toLowerCase().includes(s);
+  const keys = [...rooms.keys()].filter((k) => (showHidden.value || !hidden.value.includes(k)) && (!s || roomName(k).toLowerCase().includes(s) || rooms.get(k)!.some(hit)));
+  const open = keys.includes(room.value) ? room.value : keys[0] ?? '';
+  const inRoom = rooms.get(open) ?? [], matching = roomName(open).toLowerCase().includes(s) ? inRoom : inRoom.filter(hit);
+  const shown = said([...matching].reverse());
+  // Follow new messages only while the reader is at the bottom.
+  useEffect(() => { const b = bottom.current; if (b && stuck.current) b.scrollTo(0, b.scrollHeight); }, [open, shown.length]);
+  useEffect(() => { stuck.current = true; }, [open]);
   if (!list) return <p class="muted">{tr('loading')}</p>;
   if (!all.length) return <div class="panel"><p>{tr('chatNone')}</p><Tuning /></div>;
+  const byNet = new Map<string, string[]>();
+  for (const k of keys) { const n = k.split('|')[0], l = byNet.get(n); if (l) l.push(k); else byNet.set(n, [k]); }
+  const n = NETS[open.split('|')[0]] ?? NETS.aprs, people = new Set(inRoom.map((e) => e.source)).size, put = hidden.value.filter((k) => rooms.has(k)).length;
   return (
     <div class="chat">
-      <ul class="rooms">{[...rooms].map(([k, v]) => { const n = NETS[k.split('|')[0]] ?? NETS.aprs; return (
-        <li key={k}><button aria-pressed={k === open} onClick={() => (room.value = k)} style={{ '--hue': n.hue }}><b>{roomName(k)}</b><time>{ago(v[0].time)}</time><small><Icon of={n.symbol} /> {n.name} · {v[0].name ?? v[0].source}: {v[0].data.message}</small></button></li>); })}</ul>
-      <div class="talk" ref={bottom}>
-        {!end && <button class="link" onClick={() => void load(list.at(-1)?.id)}>{tr('more')}</button>}
-        {shown.map((e, i) => { const who = e.name ?? e.source ?? '?', same = i > 0 && shown[i - 1].source === e.source && e.time - shown[i - 1].time < 600_000; return <>
-          {(!i || day(shown[i - 1].time) !== day(e.time)) && <p key={`d${e.id}`} class="date">{day(e.time)}</p>}
-          <div key={e.id} class={`bubble ${same ? 'same' : ''}`}>
-            {!same && <b style={{ color: colour(who) }}>{who}{e.data.to && <span class="muted"> → {e.data.to}</span>}</b>}
-            <p>{e.data.message}</p>
-            <small class="muted" title={e.data.path ? `${tr('via')} ${Array.isArray(e.data.path) ? e.data.path.join(' → ') : e.data.path}` : undefined}>{e.data.hops != null && (e.data.hops ? `${e.data.hops} ${tr('hops')} · ` : `${tr('heardDirect')} · `)}{new Date(e.time).toLocaleTimeString(lang.value, { hour: '2-digit', minute: '2-digit' })}</small>
-          </div></>; })}
+      <aside class="channels">
+        <input type="search" placeholder={tr('chatSearch')} aria-label={tr('chatSearch')} value={q} onInput={(e) => setQ(e.currentTarget.value)} />
+        {[...byNet].map(([nn, ks]) => { const m = NETS[nn] ?? NETS.aprs; return <section key={nn} style={{ '--hue': m.hue }}>
+          <h3><Icon of={m.symbol} /> {m.name}</h3>
+          <ul class="rooms">{ks.map((k) => { const v = rooms.get(k)!; return (
+            <li key={k} class={hidden.value.includes(k) ? 'put' : ''}><button aria-pressed={k === open} onClick={() => (room.value = k)}><b>{roomName(k)}</b><time>{ago(v[0].time)}</time><small>{v[0].name ?? v[0].source}: {v[0].data.message}</small><span class="count">{v.length}</span></button></li>); })}</ul>
+        </section>; })}
+        {put > 0 && <button class="link" onClick={() => (showHidden.value = !showHidden.value)}>{tr(showHidden.value ? 'chatHideAgain' : 'chatShowHidden')} ({put})</button>}
+      </aside>
+      <div class="chatroom" style={{ '--hue': n.hue }}>
+        <div class="head"><div><b>{roomName(open)}</b><small class="muted"><Icon of={n.symbol} /> {n.name} · {inRoom.length} {tr('chatMessages')} · {people} {tr('chatPeople')}{inRoom[0]?.freq ? ` · ${freqText(inRoom[0].freq)}` : ''}</small></div>
+          <button class="chip quiet" onClick={() => hide(open)} title={tr('chatHideHint')}>{tr(hidden.value.includes(open) ? 'chatUnhide' : 'chatHide')}</button></div>
+        <div class="talk" ref={bottom} onScroll={(e) => { const b = e.currentTarget; stuck.current = b.scrollHeight - b.scrollTop - b.clientHeight < 60; }}>
+          {!end && <button class="link" onClick={() => void load(list.at(-1)?.id)}>{tr('more')}</button>}
+          {shown.map(({ e, times }, i) => { const who = e.name ?? e.source ?? '?', prev = shown[i - 1]?.e, same = !!prev && prev.source === e.source && e.time - prev.time < 600_000, path = Array.isArray(e.data.path) ? e.data.path.join(' → ') : e.data.path; return <>
+            {(!prev || day(prev.time) !== day(e.time)) && <p key={`d${e.id}`} class="date">{day(e.time)}</p>}
+            <div key={e.id} class={`line ${same ? 'same' : ''}`}>
+              {same ? <span class="face" /> : <span class="face" style={{ background: colour(who) }} aria-hidden="true">{initials(who)}</span>}
+              <div class="bubble">
+                {!same && <b style={{ color: colour(who) }}>{who}{e.data.to && <span class="muted"> → {e.data.to}</span>}</b>}
+                <Text text={e.data.message} />
+                <small class="muted" title={path ? `${tr('via')} ${path}` : undefined}>{times > 1 && <span class="times">{times}×</span>}{e.data.hops != null && (e.data.hops ? `${e.data.hops} ${tr('hops')}` : tr('heardDirect'))}{e.snr != null && ` · ${Math.round(e.snr) || 0} dB`} · {clock(e.time)}</small>
+              </div>
+            </div></>; })}
+        </div>
       </div>
       <p class="muted">{tr('chatHint')}</p>
     </div>
