@@ -94,6 +94,32 @@ class Mesh(unittest.TestCase):
         v = self.read("fanet")
         self.assertEqual((v[0]["data"]["role"], v[0]["alt"], v[0]["data"]["speed"], v[1]["name"]), ("Paraglider", 1500, 35, "Pilot"))
 
+    def test_reticulum(self):
+        key = Ed25519PrivateKey.generate()
+        x = os.urandom(32)
+        pub = x + key.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
+        name = hashlib.sha256(b"lxmf.delivery").digest()[:10]
+        dest = hashlib.sha256(name + hashlib.sha256(pub).digest()[:16]).digest()[:16]
+        rnd, app = os.urandom(10), bytes([0x92, 0xA4]) + b"Anna" + bytes([0xC0])
+        sign = key.sign(dest + pub + name + rnd + app)
+        announce = bytes([0x01, 3]) + dest + b"\0" + pub + name + rnd + sign + app
+        frame = lambda p: {"crc": 1, "net": 0x12, "sf": 8, "payload": base64.b64encode(p).decode()}
+        e = mesh.handle(frame(bytes([0x50]) + announce), "reticulum")
+        self.assertEqual((e["source"], e["name"], e["data"]["role"], e["data"]["hops"]), (dest.hex(), "Anna", "messenger", 3))
+        self.assertEqual(e["text"], "Reticulum Anna: messenger")
+        # A changed name breaks the signature.
+        self.assertIsNone(mesh.handle(frame(bytes([0x60]) + announce.replace(b"Anna", b"Bert")), "reticulum"))
+        # Too long for one frame: two frames with the same header byte.
+        app2 = app + b"x" * 200
+        long = bytes([0x01, 3]) + dest + b"\0" + pub + name + rnd + key.sign(dest + pub + name + rnd + app2) + app2
+        self.assertIsNone(mesh.handle(frame(bytes([0x71]) + long[:200]), "reticulum"))
+        self.assertEqual(mesh.handle(frame(bytes([0x71]) + long[200:]), "reticulum")["source"], dest.hex())
+        data = mesh.handle(frame(bytes([0x80, 0x00, 1]) + os.urandom(16) + b"\0" + b"geheim" * 5), "reticulum")
+        self.assertEqual((data["source"], data["text"]), (None, "Reticulum: encrypted data, 1 hops"))
+        for n in range(0, len(long), 7):
+            for q in (long[:n], long[:n] + b"\xff" + long[n + 1:]):
+                mesh.handle(frame(bytes([0x20]) + q), "reticulum")
+
     def test_damage(self):
         for net, (frames, sf, _, sync) in ALL.items():
             for p in frames:

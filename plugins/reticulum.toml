@@ -1,0 +1,16 @@
+# Reticulum through RNode: announces of nodes, their names and kind; everything else is encrypted and only counted.
+# 869.462 MHz with 125 kHz and SF 8 is common in Germany; change the frequency to the one of the network nearby.
+id = "reticulum"
+name = "Reticulum (RNode)"
+category = "mesh"
+class = "public"
+command = ["python3", "{plugins}/helpers/mesh.py", "reticulum", "250000"]
+needs = ["/usr/bin/lorarx", "/usr/lib/python3/dist-packages/cryptography"]
+parser = "json"
+frequencies = [869462000]
+[input]
+kind = "iq"
+rate = 250000
+format = "f32"
+low = -65000
+high = 65000

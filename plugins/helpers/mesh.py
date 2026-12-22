@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""LoRa networks: Meshtastic, MeshCore, MeshCom, LoRa APRS and FANET.
+"""LoRa networks: Meshtastic, MeshCore, MeshCom, LoRa APRS, FANET and Reticulum over RNode.
 
 Reads IQ samples (float32) from standard input, lets lorarx demodulate them and writes one JSON event per line.
 Only public channels are read: those with the well-known keys of the networks and those whose key the
@@ -7,7 +7,8 @@ administrator entered (SDRDECK_MESH_KEYS names a file with lines "name=key").
 Messages to single persons stay closed.
 
 Formats: meshtastic/protobufs and meshtastic/firmware, meshcore-dev/MeshCore docs/packet_format.md and payloads.md,
-DK5EN/MeshCom-Firmware docs/architecture/11-wire-format.md, FANET protocol description of 3s1d."""
+DK5EN/MeshCom-Firmware docs/architecture/11-wire-format.md, FANET protocol description of 3s1d,
+markqvist/Reticulum RNS/Packet.py and RNS/Identity.py, markqvist/RNode_Firmware (one header byte per frame)."""
 import base64
 import hashlib
 import hmac
@@ -26,6 +27,8 @@ RADIO = {
     "meshcom": (8, (11,), {0x2B}),
     "lora-aprs": (7, (12,), None),
     "fanet": (8, (7,), {0xF1}),
+    # Common in Europe: 125 kHz, SF 8. The sync word is not checked, the header byte and the signature are.
+    "reticulum": (7, (8,), None),
 }
 
 
@@ -392,10 +395,87 @@ def fanet(p):
     return dict(e, kind="heard")
 
 
+# ---- Reticulum through RNode
+
+# Announces carry the hash of what a destination is; these are the common ones.
+ASPECTS = {hashlib.sha256(n.encode()).digest()[:10]: n for n in ("lxmf.delivery", "lxmf.propagation", "nomadnetwork.node", "rnstransport.remote.management", "rnstransport.probe")}
+PURPOSE = {"lxmf.delivery": "messenger", "lxmf.propagation": "message store", "nomadnetwork.node": "Nomad Network node", "rnstransport.remote.management": "transport node", "rnstransport.probe": "transport node"}
+KINDS = {0: "data", 2: "link request", 3: "proof"}
+halves = {}
+
+
+def unpack_name(b):
+    """The display name of LXMF: either the bytes themselves or the first item of a small msgpack list."""
+    if not b:
+        return None
+    if 0x91 <= b[0] <= 0x9F and len(b) > 1:
+        t, i = b[1], 2
+        if 0xA0 <= t <= 0xBF:
+            n = t & 31
+        elif t in (0xC4, 0xD9) and len(b) > 2:
+            n, i = b[2], 3
+        elif t == 0xC0:
+            return None
+        else:
+            return None
+        return printable(b[i:i + n]) or None
+    return printable(b) or None
+
+
+def reticulum(p, now=None):
+    from cryptography.exceptions import InvalidSignature
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    # RNode puts one byte in front: a random number in the upper half, bit 0 when the packet needs two frames.
+    if len(p) < 2 or p[0] & 0x0E:
+        return None
+    now = now or time.time()
+    for k in [k for k, (_, t) in halves.items() if now - t > 10]:
+        del halves[k]
+    if p[0] & 1:
+        old = halves.pop(p[0], None)
+        if not old or now - old[1] > 10:
+            halves[p[0]] = (p[1:], now)
+            return None
+        p = bytes([p[0]]) + old[0] + p[1:]
+    p = p[1:]
+    flags = p[0]
+    packet = hashlib.sha256(p[2:]).hexdigest()[:16]
+    if flags & 0x80:
+        # Networks with an access code mask everything.
+        return {"net": "reticulum", "id": "closed network", "packet": packet, "kind": "traffic", "what": "closed network"}
+    two, ratchet, kind = flags >> 6 & 1, flags >> 5 & 1, flags & 3
+    i = 2 + 16 * (1 + two)
+    if len(p) < i + 1:
+        return None
+    dest, body, hops = p[i - 16:i], p[i + 1:], p[1]
+    if kind != 1:
+        return {"net": "reticulum", "id": KINDS[kind], "packet": packet, "kind": "traffic", "what": KINDS[kind], "hops": hops}
+    k = 64 + 10 + 10 + 32 * ratchet
+    if len(body) < k + 64:
+        return None
+    pub, name, rnd = body[:64], body[64:74], body[74:84]
+    sign, app = body[k:k + 64], body[k + 64:]
+    identity = hashlib.sha256(pub).digest()[:16]
+    if hashlib.sha256(name + identity).digest()[:16] != dest:
+        return None
+    try:
+        Ed25519PublicKey.from_public_bytes(pub[32:]).verify(sign, dest + pub + name + rnd + body[84:k] + app)
+    except (InvalidSignature, ValueError):
+        return None
+    aspect = ASPECTS.get(name)
+    e = {"net": "reticulum", "id": dest.hex(), "packet": packet, "kind": "node", "role": PURPOSE.get(aspect, "destination"), "hops": hops}
+    if aspect in ("lxmf.delivery", "nomadnetwork.node"):
+        try:
+            e["name"] = unpack_name(app)
+        except UnicodeDecodeError:
+            pass
+    return e
+
+
 # ---- events
 
-READ = {"meshtastic": meshtastic, "meshcore": meshcore, "meshcom": meshcom, "lora-aprs": lora_aprs, "fanet": fanet}
-NAMES = {"meshtastic": "Meshtastic", "meshcore": "MeshCore", "meshcom": "MeshCom", "fanet": "FANET"}
+READ = {"meshtastic": meshtastic, "meshcore": meshcore, "meshcom": meshcom, "lora-aprs": lora_aprs, "fanet": fanet, "reticulum": reticulum}
+NAMES = {"meshtastic": "Meshtastic", "meshcore": "MeshCore", "meshcom": "MeshCom", "fanet": "FANET", "reticulum": "Reticulum"}
 UNITS = {"battery": ("", " %"), "temperature": ("", " °C"), "humidity": ("", " % rH"), "pressure": ("", " hPa"), "wind_speed": ("wind ", " m/s"), "voltage": ("", " V")}
 
 
@@ -403,6 +483,8 @@ def sentence(e):
     """One readable line for the log."""
     who = e.get("name") or e["id"]
     k, where = e["kind"], f"{NAMES[e['net']]}"
+    if k == "traffic":
+        return f"{where}: {parts_traffic(e)}"
     if k == "chat":
         return f"[{e['channel'] if 'channel' in e else '→ ' + e.get('to', '')}] {who}: {e['message']}"
     values = ", ".join(f"{UNITS[n][0]}{v:g}{UNITS[n][1]}" for n, v in (e.get("values") or {}).items() if n in UNITS)
@@ -411,6 +493,10 @@ def sentence(e):
 
 
 seen = {}
+
+
+def parts_traffic(e):
+    return "network with access code" if e.get("what") == "closed network" else f"encrypted {e.get('what')}" + (f", {e['hops']} hops" if e.get("hops") else "")
 
 
 def handle(frame, net, now=None):
@@ -442,7 +528,7 @@ def handle(frame, net, now=None):
     text = sentence(dict(e, alt=alt))
     e["sf"] = frame.get("sf")
     data = {k: v for k, v in e.items() if v not in (None, "", {}) and k not in ("id", "name", "packet")}
-    return {"category": "mesh", "source": None if e["kind"] == "unknown" else e["id"], "name": e.get("name") or None, "lat": lat, "lon": lon, "alt": alt, "snr": frame.get("snr"), "valid": True, "text": text, "data": data}
+    return {"category": "mesh", "source": None if e["kind"] in ("unknown", "traffic") else e["id"], "name": e.get("name") or None, "lat": lat, "lon": lon, "alt": alt, "snr": frame.get("snr"), "valid": True, "text": text, "data": data}
 
 
 def main():

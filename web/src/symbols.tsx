@@ -37,7 +37,7 @@ const CATEGORY: Record<string, Symbol> = { aircraft: 'aircraft', ship: 'ship', a
 const APRS: Record<string, Symbol> = { '>': 'car', 'P': 'car', 'j': 'car', 'v': 'car', 'R': 'truck', 'k': 'truck', 'u': 'truck', 'U': 'truck', 'f': 'truck', 'a': 'truck', 'b': 'bike', '<': 'bike', '[': 'person', '-': 'house', 'y': 'house', 'h': 'house', '_': 'cloud', 'W': 'cloud', '#': 'tower', 'r': 'tower', 'n': 'tower', '&': 'gate', 'I': 'gate', 'O': 'balloon', "'": 'aircraft', '^': 'aircraft', 'X': 'aircraft', 'g': 'aircraft', 's': 'ship', 'Y': 'ship', 'C': 'ship', 'S': 'satellite', '`': 'antenna' };
 /** LoRa networks, and APRS as far as it carries messages. */
 export const NETS: Record<string, { name: string; hue: string; symbol: Symbol }> = {
-  meshtastic: { name: 'Meshtastic', hue: '#67c98a', symbol: 'meshtastic' }, meshcore: { name: 'MeshCore', hue: '#ff7a90', symbol: 'meshcore' }, meshcom: { name: 'MeshCom', hue: '#f2b34e', symbol: 'meshcom' }, fanet: { name: 'FANET', hue: '#d78bff', symbol: 'fanet' }, aprs: { name: 'APRS', hue: '#f0883e', symbol: 'pin' },
+  meshtastic: { name: 'Meshtastic', hue: '#67c98a', symbol: 'meshtastic' }, meshcore: { name: 'MeshCore', hue: '#ff7a90', symbol: 'meshcore' }, meshcom: { name: 'MeshCom', hue: '#f2b34e', symbol: 'meshcom' }, fanet: { name: 'FANET', hue: '#d78bff', symbol: 'fanet' }, reticulum: { name: 'Reticulum', hue: '#5fb4e8', symbol: 'mesh' }, aprs: { name: 'APRS', hue: '#f0883e', symbol: 'pin' },
 };
 export function symbolOf(category: string, symbol?: string | null, net?: string | null): Symbol {
   return (category === 'mesh' && net && NETS[net]?.symbol) || (category === 'aprs' && symbol && APRS[symbol[1]]) || CATEGORY[category] || 'pin';
