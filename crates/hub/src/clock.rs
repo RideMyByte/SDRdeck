@@ -48,9 +48,11 @@ pub fn parse(tracking: &str) -> Option<(String, bool, f64)> {
         n if n.parse::<std::net::IpAddr>().is_ok() || n.contains('.') => "internet",
         _ => "other",
     };
-    // System time offset plus root dispersion and half the root delay is chrony's own bound.
+    // Fields: reference, name, stratum, reference time, system time offset, last offset, RMS offset, frequency,
+    // residual frequency, skew, root delay, root dispersion, update interval, leap status.
+    // Offset plus root dispersion and half the root delay is chrony's own bound of the error.
     let num = |i: usize| f[i].parse::<f64>().unwrap_or(0.0).abs();
-    Some((source.into(), synced, num(4) + num(10) + num(9) / 2.0))
+    Some((source.into(), synced, num(4) + num(11) + num(10) / 2.0))
 }
 
 async fn ask() -> Option<(String, bool, f64)> {
@@ -116,7 +118,7 @@ mod tests {
 
     #[test]
     fn chrony_tells_where_the_time_comes_from() {
-        let net = "83BC03DC,131.188.3.220,2,1797932758.274546711,-0.000045939,0.000113355,0.000113355,5.820,-6.657,1000000.000,0.010474848,2.790751219,1.8,Normal";
+        let net = "83BC03DC,131.188.3.220,2,1797932758.274546711,-0.000045939,0.000113355,0.000113355,5.820,-6.657,0.120,0.010474848,0.000790751,64.2,Normal";
         let (s, ok, e) = parse(net).unwrap();
         assert_eq!((s.as_str(), ok), ("internet", true));
         assert!(e > 0.004 && e < 0.01, "{e}");

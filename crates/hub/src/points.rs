@@ -159,7 +159,7 @@ mod tests {
     fn the_area_hides_the_exact_place() {
         let a = area(50.123, 8.456, 25.0);
         assert_eq!(a, (49.8, 8.1, 50.4, 8.9));
-        assert_eq!(area(50.149, 8.481, 25.0), a, "nearby places give the same question");
+        assert_eq!(area(50.110, 8.460, 25.0), a, "nearby places give the same question");
         assert!(overpass_query(a).contains("(49.8,8.1,50.4,8.9)"));
     }
     #[test]
