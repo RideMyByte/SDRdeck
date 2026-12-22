@@ -3,18 +3,18 @@ import { serverNow } from './clock';
 import { signal } from '@preact/signals';
 import { useEffect, useState } from 'preact/hooks';
 import { About, country, loadSites, sitesAt, whereText } from './about';
-import { bandAt, identify, isDigital, programMode, type Mode } from './bands';
+import { bandAt, identify, isDigital, programMode, SCANS, type Mode } from './bands';
 import { DabSearch, dabName, loadDab, store } from './dab';
 import { FmSearch } from './fm';
-import { freqText } from './format';
+import { ago, freqText } from './format';
 import { genre, lang, tr, type Key } from './i18n';
 import { CHANNELS } from './labels';
 import { markerAt, useStations, type Station } from './markers';
 import { loadRadio, near, nowPlaying, programsAt, radio, radioAt, useSchedule, type Program } from './onair';
-import { api, dab, digital, freq, hear, hearDab, info, meter, mode, play, playing, recording, scan, setVolume, signals, skipScan, soundBlocked, span, startScan, stayHere, stop, visitor, volume } from './state';
+import { api, dab, digital, freq, heard, hear, hearDab, info, meter, mode, play, playing, recording, scan, setVolume, signals, skipScan, soundBlocked, span, startScan, stayHere, stop, visitor, volume } from './state';
 import { Icon, type Symbol } from './symbols';
 
-type Kind = 'fm' | 'dab' | 'world' | 'cb' | 'pmr' | 'freenet' | 'ham2' | 'ham70' | 'hamfar';
+type Kind = 'scan' | 'fm' | 'dab' | 'world' | 'cb' | 'pmr' | 'freenet' | 'ham2' | 'ham70' | 'hamfar';
 interface Tile { id: Kind; title: Key; hint: Key; icon: Symbol; /** Ranges the search for conversations looks through. */ scan?: string[] }
 const TILES: [Key, Tile[]][] = [
   ['sRadio', [
@@ -23,6 +23,7 @@ const TILES: [Key, Tile[]][] = [
     { id: 'world', title: 'sWorld', hint: 'sWorldHint', icon: 'globe' },
   ]],
   ['sTalk', [
+    { id: 'scan', title: 'sScanAll', hint: 'sScanAllHint', icon: 'alarm' },
     { id: 'cb', title: 'sCb', hint: 'sCbHint', icon: 'truck', scan: ['cb'] },
     { id: 'pmr', title: 'sPmr', hint: 'sPmrHint', icon: 'voice', scan: ['pmr'] },
     { id: 'freenet', title: 'sFreenet', hint: 'sFreenetHint', icon: 'person', scan: ['freenet'] },
@@ -34,6 +35,10 @@ const TILES: [Key, Tile[]][] = [
 /** Passing on these conversations is not allowed everywhere, so they are not part of the public entrance. */
 const PRIVATE: Kind[] = ['cb', 'pmr', 'freenet'];
 const open = signal<Kind | null>(null);
+/** Who may move the receiver around: not guests and not visitors of the public entrance. */
+const mayScan = () => !visitor.value && info.value?.user?.role !== 'guest';
+/** The ranges the search over everything looks through; all voice ranges at first. */
+const everywhere = signal<string[]>(SCANS.map((r) => r.id));
 
 /** One thing to listen to. */
 interface Item { key: string; name: string; note?: string; freq: number; mode: Mode; sid?: number }
@@ -104,23 +109,38 @@ function Talk({ t }: { t: Tile }) {
     ? CHANNELS.filter((c) => c.label.startsWith(prefix) && !(prefix === 'CB' && Number(c.label.slice(3)) > 40)).map((c) => ({ key: c.label, name: `${tr('sChannel')} ${c.label.split(' ')[1]}`, note: c.label === 'CB 9' ? tr('sCb9') : undefined, freq: c.freq, mode: 'nfm' }))
     : [{ key: 'call', name: tr('sCalling'), note: tr('sCallingHint'), freq: t.id === 'ham2' ? 145.5e6 : 433.5e6, mode: 'nfm' }, ...rep.slice(0, 24).map((s): Item => ({ key: `${s.name}${s.freq}${s.system}`, name: s.place || s.name, note: `${s.name} · ${s.km} km`, freq: s.freq, mode: 'nfm' }))];
   return <>
-    <Search t={t} />
+    <Search ids={t.scan} />
     <h3>{tr(ham ? 'sRelays' : 'sChannels')}</h3>
     {ham && <p>{tr('sRelaysHint')}</p>}
     <Items items={items} wide={ham} />
   </>;
 }
-function Search({ t }: { t: Tile }) {
-  if (visitor.value || info.value?.user?.role === 'guest') return null;
+function Search({ ids }: { ids?: string[] }) {
+  if (!mayScan() || !ids?.length) return null;
   const s = scan.value;
   return (
     <div class="search">
-      {!s ? <button class="primary" onClick={() => startScan(t.scan)}>{tr('sSearch')}</button>
+      {!s ? <button class="primary" onClick={() => startScan(ids)}>{tr('sSearch')}</button>
         : <p role="status"><i class={`lamp ${s.state === 'hold' ? 'on' : ''}`} /> {tr(s.state === 'hold' ? 'sFound' : 'sSearching')}</p>}
       {s && <div class="chips"><button disabled={s.state !== 'hold'} onClick={() => skipScan(false)}>{tr('scanNext')}</button><button disabled={s.state !== 'hold'} onClick={stayHere}>{tr('scanStay')}</button><button onClick={stop}>{tr('scanStop')}</button></div>}
       {!s && <p class="muted">{tr('sSearchHint')}</p>}
     </div>
   );
+}
+/** One search over all voice ranges, for when it matters who is on the air nearby at all. */
+function Everywhere() {
+  const ids = everywhere.value, l = lang.value, s = scan.value;
+  const toggle = (id: string) => { everywhere.value = ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]; if (s) stop(); };
+  const name = (f: number) => markerAt(f)?.label || CHANNELS.find((c) => c.freq === f)?.label || bandAt(f)?.name[l] || '';
+  return <>
+    <h3>{tr('sScanWhere')}</h3>
+    <div class="chips" role="group" aria-label={tr('sScanWhere')}>{SCANS.map((r) => <button key={r.id} class="chip" aria-pressed={ids.includes(r.id)} onClick={() => toggle(r.id)}>{r.name[l]}</button>)}</div>
+    <Search ids={ids} />
+    {heard.value.length > 0 && <>
+      <h3>{tr('sScanHeard')}</h3>
+      <Items items={heard.value.slice(0, 24).map((h) => ({ key: `${h.freq}`, name: name(h.freq) || freqText(h.freq), note: `${freqText(h.freq)} · ${ago(h.last)} · ${h.times}×`, freq: h.freq, mode: h.mode }))} wide />
+    </>}
+  </>;
 }
 /** Short wave has no channels: first choose a band, then one of the voices found in it. */
 function Far() {
@@ -183,11 +203,11 @@ export function Simple() {
     <div class="simple">
       <Player />
       <div class="choose">
-        {!t ? TILES.map(([k, v]) => <section key={k}><h2>{tr(k)}</h2><div class="tiles">{v.filter((x) => !(visitor.value && PRIVATE.includes(x.id))).map((x) => (
-          <button key={x.id} class={x.scan || x.id === 'hamfar' ? 'people' : ''} onClick={() => (open.value = x.id)}><Icon of={x.icon} /><b>{tr(x.title)}</b><small>{tr(x.hint)}</small></button>))}</div></section>)
+        {!t ? TILES.map(([k, v]) => <section key={k}><h2>{tr(k)}</h2><div class="tiles">{v.filter((x) => !(visitor.value && PRIVATE.includes(x.id)) && (x.id !== 'scan' || mayScan())).map((x) => (
+          <button key={x.id} class={x.scan || x.id === 'hamfar' || x.id === 'scan' ? 'people' : ''} onClick={() => (open.value = x.id)}><Icon of={x.icon} /><b>{tr(x.title)}</b><small>{tr(x.hint)}</small></button>))}</div></section>)
           : <section>
             <div class="back"><button onClick={() => (open.value = null)}>‹ {tr('sBack')}</button><h2>{tr(t.title)}</h2></div>
-            {t.id === 'fm' ? <Fm /> : t.id === 'dab' ? <Dab /> : t.id === 'world' ? <World /> : t.id === 'hamfar' ? <Far /> : <Talk t={t} />}
+            {t.id === 'scan' ? <Everywhere /> : t.id === 'fm' ? <Fm /> : t.id === 'dab' ? <Dab /> : t.id === 'world' ? <World /> : t.id === 'hamfar' ? <Far /> : <Talk t={t} />}
           </section>}
         {playing.value && !scan.value && <About />}
       </div>
