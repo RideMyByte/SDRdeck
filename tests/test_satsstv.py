@@ -1,5 +1,5 @@
 """Sends a picture in Robot 36 over FM with noise and looks whether it comes back."""
-import json, subprocess, sys, tempfile, unittest
+import importlib.util, json, subprocess, sys, tempfile, unittest
 from pathlib import Path
 import numpy as np
 
@@ -37,6 +37,7 @@ def signal(rgb, snr, seed=1):
     return (out * 4000).clip(-32768, 32767).astype("<i2").tobytes()
 
 
+@unittest.skipUnless(importlib.util.find_spec("pycsdr"), "python3-csdr is not here")
 class Pictures(unittest.TestCase):
     def picture(self, snr):
         rgb = np.zeros((240, 320, 3), "u1")
