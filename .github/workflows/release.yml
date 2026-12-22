@@ -31,7 +31,9 @@ jobs:
           cp -r plugins packaging LICENSE README.md README.de.md $d/
           tar czf $d.tar.gz $d
       - uses: actions/upload-artifact@v4
-        with: { name: sdrdeck-${{ matrix.arch }}, path: sdrdeck-${{ matrix.arch }}.tar.gz }
+        with:
+          name: sdrdeck-${{ matrix.arch }}
+          path: sdrdeck-${{ matrix.arch }}.tar.gz
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: programs
@@ -40,4 +42,5 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { merge-multiple: true }
       - run: gh release create "$GITHUB_REF_NAME" sdrdeck-*.tar.gz --repo "$GITHUB_REPOSITORY" --generate-notes
-        env: { GH_TOKEN: '${{ github.token }}' }
+        env:
+          GH_TOKEN: ${{ github.token }}
