@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 (globalThis as any).localStorage = { getItem: () => 'en', setItem() {} };
 (globalThis as any).document = { documentElement: {} };
 const { parseFreq, freqText, km, wav, compass } = await import('../src/format');
-const { BANDS, BLOCKS, PRESETS, SCANS, bandAt, dataMode, fromLink, identify, linkTo, programMode, snap, square, usualMode } = await import('../src/bands');
+const { BANDS, BLOCKS, PRESETS, SCANS, bandAt, dataMode, fromLink, identify, linkTo, programMode, snap, square, together, usualMode } = await import('../src/bands');
 
 test('frequency input', () => {
   const cases: [string, number | null][] = [
@@ -171,4 +171,9 @@ test('weather reports are put together, the newest first, and a lost heading doe
   assert.deepEqual(steps('MO 21. 12Z: SW 2-3 0 M\nI PMT M\nDO 24. 00Z: S 5 1 M\nDO 24. 12Z: W 4 0.5 M'), [21], 'heading lost, ahead');
   assert.deepEqual(steps('DO 24. 12Z: W 4 0.5 M\nMO 21. 12Z: S 5 1 M\nDI 22. 00Z: W 4 0.5 M'), [24], 'heading lost, back');
   assert.deepEqual(steps('MO 21. 12Z: S 5 1 M\nDI 29. 00Z: W 4 0.5 M\nDI 22. 12Z: W 4 0.5 M\nMI 23. 00Z: W 4 0.5 M'), [21, 22, 23], 'only the day is damaged');
+});
+test('neighbours share a button', () => {
+  assert.deepEqual(together([136.975e6, 136.65e6, 136.7e6, 136.825e6], 1.536e6), [[136.65e6, 136.7e6, 136.825e6, 136.975e6]]);
+  assert.deepEqual(together([5.508e6, 6.532e6, 6.535e6, 8.942e6], 1.536e6), [[5.508e6], [6.532e6, 6.535e6], [8.942e6]]);
+  assert.deepEqual(together([131.1e6, 131.6e6], 0).length, 2);
 });

@@ -71,7 +71,7 @@ impl Places {
 mod tests {
     use super::*;
     fn signal(center: f64, width: f64, snr: f32) -> Signal {
-        Signal { id: 0, active: true, seen: 9, low: center - width / 2.0, high: center + width / 2.0, peak: center, center, snr, since: 0, last: 0 }
+        Signal { id: 0, active: true, noise: false, seen: 9, low: center - width / 2.0, high: center + width / 2.0, peak: center, center, snr, since: 0, last: 0 }
     }
     fn hunt() -> Hunt {
         Hunt { ranges: vec![(400.05e6, 406e6)], width: (1500.0, 30e3), most: 2 }

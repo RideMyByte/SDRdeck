@@ -13,6 +13,8 @@ pub struct Signal {
     pub id: u64,
     /// Heard at this moment; otherwise in a pause or gone for a short while.
     pub active: bool,
+    /// Only a line of interference from electronics nearby.
+    pub noise: bool,
     /// Number of measurements that contained it.
     #[serde(skip)]
     pub seen: u32,
@@ -190,7 +192,7 @@ pub fn detect(db: &[f32], center: f64, span: f64, now: i64) -> Vec<Signal> {
         if (peak - center).abs() < 2.0 * hz.max(500.0) && width < 4.0 * hz.max(1000.0) {
             return;
         }
-        out.push(Signal { id: 0, active: true, seen: 1, low: at(r.0 as f64) - hz / 2.0, high: at(r.1 as f64) + hz / 2.0, peak, center: at(pos / sum), snr: db[best] - floor[best], since: now, last: now });
+        out.push(Signal { id: 0, active: true, noise: false, seen: 1, low: at(r.0 as f64) - hz / 2.0, high: at(r.1 as f64) + hz / 2.0, peak, center: at(pos / sum), snr: db[best] - floor[best], since: now, last: now });
     };
     for i in 0..db.len() {
         if db[i] - floor[i] < THRESHOLD {
@@ -286,10 +288,11 @@ pub fn start(app: Arc<App>) -> watch::Receiver<Report> {
             let mut view = app.edge.view(c, span, bins, 4.0);
             let (mut mean, mut n) = (Vec::<f32>::new(), 0);
             let mut humps: Option<Ripple> = None;
+            let mut watch = crate::interference::Watch::default();
             let mut tracker = Tracker { next: now_ms() as u64, ..Default::default() };
             while let Ok(Some(f)) = tokio::time::timeout(Duration::from_secs(3), view.rx.recv()).await {
                 let d = app.edge.status().borrow().device.clone();
-                if d.tuning.center != Some(c) || d.usable_bandwidth != span {
+                if d.tuning.center != Some(c) || d.usable_bandwidth != span || d.tuning.antenna != st.device.tuning.antenna {
                     break;
                 }
                 if f.center != c || f.bins.len() != bins as usize {
@@ -309,15 +312,21 @@ pub fn start(app: Arc<App>) -> watch::Receiver<Report> {
                     }
                     let now = now_ms();
                     tracker.update(detect(&mean, c, span, now), now);
-                    app.decoders.found(&tracker.confirmed(), now);
                     if let Some(r) = ripple(&mean, span).filter(|_| level_floor_expected(c)) {
                         let db = humps.as_ref().map_or(r.db, |h| h.db + (r.db - h.db) * 0.3);
                         humps = Some(Ripple { db, ..r });
                     }
+                    let ripple = humps.clone().filter(|h| h.db >= RIPPLE_DB);
+                    let mut signals = tracker.confirmed();
+                    if let Some(comb) = watch.look(&mean, c, span, ripple.as_ref()) {
+                        signals.iter_mut().for_each(|s| s.noise = comb.covers(s.center));
+                    }
+                    watch.save(&app.db, d.tuning.antenna.clone(), c, span);
+                    app.decoders.found(&signals.iter().filter(|s| !s.noise).cloned().collect::<Vec<_>>(), now);
                     let level = noise(&mean);
                     let fm = crate::survey::stations(&mean, &level, c, span);
                     let floor = Floor { low: c - span / 2.0, step: span / bins as f64, db: level };
-                    tx.send_replace(Report { floor, fm, signals: tracker.confirmed(), ripple: humps.clone().filter(|h| h.db >= RIPPLE_DB) });
+                    tx.send_replace(Report { floor, fm, signals, ripple });
                 }
             }
             tx.send_replace(Report::default());

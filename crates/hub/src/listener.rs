@@ -328,7 +328,7 @@ pub async fn run(app: Shared, user: User, token: Option<String>, mut ws: WebSock
                 s.follow_noise();
                 let mut v = v;
                 if public {
-                    v.signals.retain(|x| web::public::open(x.center));
+                    v.signals.retain(|x| !x.noise && web::public::open(x.center));
                     v.ripple = None;
                 }
                 vec![text(json!({"type": "signals", "signals": v.signals, "ripple": v.ripple, "fm": v.fm, "fm_left": app.survey_left.load(Ordering::Relaxed)}))]

@@ -151,7 +151,7 @@ function Far() {
     { key: '20', name: tr('sFarAway'), note: tr(day ? 'sGoodNow' : 'sDaytime'), freq: 14.2e6, mode: 'usb' },
   ];
   const b = bandAt(freq.value), here = b && b.group === 'amateur' && freq.value < 30e6;
-  const voices = !here ? [] : signals.value.filter((s) => s.active && s.center >= b.from && s.center <= b.to).map(identify).filter((g) => g.kind === 'ssb').sort((x, y) => x.freq - y.freq);
+  const voices = !here ? [] : signals.value.filter((s) => s.active && !s.noise && s.center >= b.from && s.center <= b.to).map(identify).filter((g) => g.kind === 'ssb').sort((x, y) => x.freq - y.freq);
   return <>
     <h3>1. {tr('sWhere')}</h3>
     <div class="items">{bands.map((i) => <button key={i.key} aria-pressed={bandAt(i.freq) === b} onClick={() => start(i)}><b>{i.name}</b><small>{i.note}</small></button>)}</div>

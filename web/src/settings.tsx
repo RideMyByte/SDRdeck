@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Features } from './features';
+import { Interference } from './interference';
 import { Coverage } from './probe';
 import { bandAt } from './bands';
 import { HUE } from './events';
@@ -156,6 +157,7 @@ function StationSettings({ part }: { part: Part }) {
         </fieldset>)}
         <button class="chip" onClick={() => void save({ ...s, antennas: [...antennas, { port: t?.antenna ?? ports[0] ?? '', name: '', setup: '', from: band?.from ?? 0, to: band?.to ?? 0 }] })}>+ {tr('addAntenna')}</button>
       </section>}
+      {part === 'device' && <Interference />}
       {part === 'device' && <Coverage s={s} save={save} />}
       {part === 'device' && <details class="panel">
         <summary><h2>{tr('rules')}</h2></summary>

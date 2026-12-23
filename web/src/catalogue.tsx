@@ -2,11 +2,11 @@
 import { serverNow } from './clock';
 import { signal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
-import { dataMode } from './bands';
+import { dataMode, together } from './bands';
 import { places, way } from './services';
 import { freqText } from './format';
 import { category, decoderName, lang, tr } from './i18n';
-import { decoders, freq, hear, loadDecoders } from './state';
+import { decoders, freq, hear, loadDecoders, span } from './state';
 import { Icon, symbolOf } from './symbols';
 
 const open = signal<string | null>(null);
@@ -28,12 +28,23 @@ export function Catalogue() {
             return <li key={d.id}><b>{active.some((a) => a.decoder === d.id && !a.paused) && <i class="lamp on inl" />}{decoderName(d)}</b>
               {w && <small class="muted">{tr(w)} {w === 'catPlan' && <a href="#/plan">{tr('plan')}</a>}</small>}
               {d.hours?.length > 0 && <small class="muted">{tr('catHours')}: {d.hours.map((h) => h.map(local).join('–')).join(', ')}</small>}
-              <span class="chips">{places(d).map((f) => <button key={f} class="chip" aria-pressed={freq.value === f} onClick={() => hear(f, dataMode(f, d.id))}>{freqText(f)}</button>)}</span></li>;
+              <span class="chips">{together(places(d), span.value.usable).map((g) => <Places key={g[0]} list={g} id={d.id} />)}</span></li>;
           })}</ul>}
         </div>;
       })}
     </div>
   );
+}
+/** Neighbours share one button, because all of them are received at once. The single ones appear when it is chosen. */
+function Places({ list, id }: { list: number[]; id: string }) {
+  const here = list.includes(freq.value), first = freqText(list[0]), last = freqText(list[list.length - 1]);
+  const go = (f: number) => hear(f, dataMode(f, id));
+  if (list.length === 1) return <button class="chip" aria-pressed={here} onClick={() => go(list[0])}>{first}</button>;
+  const same = first.split(' ')[1] === last.split(' ')[1];
+  return <>
+    <button class="chip" aria-pressed={here} onClick={() => !here && go(list[0])}>{same ? first.split(' ')[0] : first} – {last} <small>{list.length} {tr('catChannels')}</small></button>
+    {here && <span class="singles">{tr('catListen')}: {list.map((f) => <button key={f} class="link" aria-pressed={freq.value === f} onClick={() => go(f)}>{freqText(f)}</button>)}</span>}
+  </>;
 }
 /** "22:30" UTC as local time. */
 function local(t: string) {

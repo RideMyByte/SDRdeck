@@ -243,3 +243,4 @@ table.coverage tr.gap td { background: color-mix(in srgb, var(--accent) 8%, tran
 .pstates .verified, .pstate.verified { color: var(--live); } .pstates .unsure, .pstate.unsure { color: var(--accent); } .pstates .later, .pstate.later { color: var(--muted); }
 table.probe .won { font-weight: 600; color: var(--live); }
 details.panel > summary { cursor: pointer; list-style: revert; } details.panel > summary h2 { display: inline; }
+.catalogue .singles { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: .2rem .7rem; font-size: .85rem; } .catalogue .singles [aria-pressed='true'] { font-weight: 700; text-decoration: none; }

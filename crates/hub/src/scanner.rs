@@ -2,7 +2,7 @@
 //!
 //! The whole received span is watched at once, so a band that fits into it needs no retuning at all.
 //! This file only decides; the session in `listener.rs` moves the receiver and plays the sound.
-use crate::signals::{detect, Signal};
+use crate::{interference::{comb, Comb}, signals::{detect, Signal}};
 use serde::Deserialize;
 
 #[derive(Clone, Debug, Deserialize)]
@@ -41,6 +41,8 @@ const MIN_WIDTH: f64 = 1500.0;
 const FRAMES: u32 = 3;
 const LOOKS: u32 = 2;
 const SNOOZE_MS: i64 = 15_000;
+/// Lines of electronics are remembered for a moment, because they are not recognised in every look.
+const COMB_MS: i64 = 6000;
 
 pub struct Scanner {
     ranges: Vec<Range>,
@@ -59,6 +61,8 @@ pub struct Scanner {
     mean: Vec<f32>,
     frames: u32,
     looks: u32,
+    /// Interference in the window received now, and when it was recognised.
+    comb: Option<(Comb, i64)>,
 }
 
 /// Cover all ranges with as few positions of the receiver as a simple sweep finds.
@@ -89,7 +93,7 @@ impl Scanner {
             return Err("ranges");
         }
         let hang_ms = (hang_s.clamp(0.5, 30.0) * 1000.0) as i64;
-        Ok(Self { ranges, hang_ms, locked, snoozed: vec![], dull: vec![], usable, windows: w, at: 0, state: State::Search, after: 0.0, mean: vec![], frames: 0, looks: 0 })
+        Ok(Self { ranges, hang_ms, locked, snoozed: vec![], dull: vec![], usable, windows: w, at: 0, state: State::Search, after: 0.0, mean: vec![], frames: 0, looks: 0, comb: None })
     }
     pub fn center(&self) -> f64 {
         self.windows[self.at]
@@ -112,6 +116,7 @@ impl Scanner {
     /// Forget what was measured, after the receiver moved.
     pub fn reset(&mut self) {
         self.mean.clear();
+        self.comb = None;
         self.frames = 0;
         self.looks = 0;
     }
@@ -140,6 +145,16 @@ impl Scanner {
         self.looks = 0;
         Action::Search
     }
+    /// Lines of a power supply are as wide as speech and wander from channel to channel.
+    fn electronics(&mut self, center: f64, span: f64, now: i64) {
+        match comb(&self.mean, center, span) {
+            Some(c) => self.comb = Some((c, now)),
+            None => self.comb = self.comb.take().filter(|c| now - c.1 < COMB_MS),
+        }
+    }
+    fn covered(&self, f: f64) -> bool {
+        self.comb.as_ref().is_some_and(|c| c.0.covers(f))
+    }
     fn candidate(&self, s: &Signal) -> Option<(f64, &str)> {
         let r = self.ranges.iter().find(|r| s.center >= r.from - r.step / 2.0 && s.center <= r.to + r.step / 2.0)?;
         let (f, w) = (r.channel(s.center), s.high - s.low);
@@ -156,11 +171,14 @@ impl Scanner {
             self.mean.iter_mut().zip(db).for_each(|(m, v)| *m += (v - *m) * 0.5);
         }
         self.frames += 1;
+        if self.frames % FRAMES == 0 {
+            self.electronics(center, span, now);
+        }
         match &mut self.state {
             State::Hold { freq, last } => {
                 let f = *freq;
                 // Pauses between words make the signal thin, but it is still there.
-                if detect(&self.mean, center, span, now).iter().any(|s| s.low < f + 4e3 && s.high > f - 4e3) {
+                if detect(&self.mean, center, span, now).iter().any(|s| s.low < f + 4e3 && s.high > f - 4e3) && !self.comb.as_ref().is_some_and(|c| c.0.covers(f)) {
                     *last = now;
                 }
                 (now - *last > self.hang_ms).then(|| self.search(f))
@@ -170,7 +188,7 @@ impl Scanner {
                     return None;
                 }
                 self.frames = 0;
-                let mut found: Vec<(f64, String)> = detect(&self.mean, center, span, now).iter().filter_map(|s| self.candidate(s)).map(|(f, m)| (f, m.to_string())).collect();
+                let mut found: Vec<(f64, String)> = detect(&self.mean, center, span, now).iter().filter(|s| !self.covered(s.center)).filter_map(|s| self.candidate(s)).map(|(f, m)| (f, m.to_string())).collect();
                 found.sort_by(|a, b| a.0.total_cmp(&b.0));
                 if let Some((freq, mode)) = found.iter().find(|f| f.0 > self.after + 1.0).or(found.first()).cloned() {
                     self.state = State::Hold { freq, last: now };
@@ -265,6 +283,27 @@ mod tests {
             assert_eq!(run(&mut s, &[145.3e6], &[], &mut t), None, "{pause}");
             t += 30_000;
         }
+    }
+    #[test]
+    fn passes_over_the_lines_of_a_power_supply() {
+        use crate::interference::tests::{spectrum, supply};
+        let cb = Range { from: 26.565e6, to: 27.405e6, step: 1e4, base: 26.565e6, mode: "nfm".into() };
+        let mut s = Scanner::new(vec![cb], 2.0, vec![], 1.536e6).unwrap();
+        let (c, mut t) = (s.center(), 0);
+        let mut run = |s: &mut Scanner, voice: Option<f64>, n: u64| {
+            (0..n).find_map(|_| {
+                t += 125;
+                let mut l = supply((t as f64 / 5000.0).sin() * 1000.0);
+                l.extend(voice.map(|f| (f, 7000.0, 22.0)));
+                s.frame(&spectrum(t as u64, c, &l), c, 1.536e6, t)
+            })
+        };
+        assert_eq!(run(&mut s, None, 100), None);
+        // Somebody speaks right on a line, then only the line is left.
+        assert!(matches!(run(&mut s, Some(27.165e6), 20), Some(Action::Hold { freq, .. }) if (freq - 27.165e6).abs() < 1.0));
+        assert_eq!(run(&mut s, Some(27.165e6), 40), None);
+        assert_eq!(run(&mut s, None, 40), Some(Action::Search));
+        assert_eq!(run(&mut s, None, 60), None);
     }
     #[test]
     fn hops_between_windows() {

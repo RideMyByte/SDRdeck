@@ -76,6 +76,7 @@ pub fn router(app: Shared, web: &std::path::Path) -> Router {
         .route("/compare", get(comparison).post(compare))
         .route("/probe", get(probe_state).post(probe_start).delete(probe_stop))
         .route("/coverage", get(coverage))
+        .route("/interference", get(interference).delete(forget_interference))
         .route("/decoders/run", post(run_decoder))
         .route("/decoders/stop", post(stop_decoder))
         .route("/events", get(query))
@@ -258,6 +259,15 @@ async fn probe_stop(State(a): State<Shared>, h: HeaderMap) -> Result {
 async fn coverage(State(a): State<Shared>, h: HeaderMap) -> Result<Json<Vec<crate::probe::Segment>>> {
     user(&a, &h, Role::Admin)?;
     Ok(Json(crate::probe::coverage(&a)))
+}
+async fn interference(State(a): State<Shared>, h: HeaderMap) -> Result<Json<Vec<crate::interference::Source>>> {
+    user(&a, &h, Role::Admin)?;
+    Ok(Json(crate::interference::known(&a.db)))
+}
+async fn forget_interference(State(a): State<Shared>, h: HeaderMap) -> Result {
+    user(&a, &h, Role::Admin)?;
+    crate::interference::forget(&a.db)?;
+    Ok(Json(json!({"ok": true})))
 }
 async fn comparison(State(a): State<Shared>, h: HeaderMap) -> Result<Json<crate::compare::Run>> {
     user(&a, &h, Role::Admin)?;

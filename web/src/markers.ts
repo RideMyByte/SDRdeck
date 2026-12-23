@@ -37,7 +37,7 @@ export const markers = computed<Marker[]>(() => {
   const { center, full } = span.value, low = center - full / 2, high = center + full / 2;
   if (!full) return [];
   const de = lang.value, inside = (x: { freq: number }) => x.freq >= low && x.freq <= high;
-  const live = signals.value.filter((s) => s.active);
+  const live = signals.value.filter((s) => s.active && !s.noise);
   const lit = (f: number, tolerance: number) => live.some((s) => Math.abs(s.center - f) < tolerance || Math.abs(s.peak - f) < tolerance);
   const on = new Set(fm.value.map(([f]) => Math.round(f / 1e3)));
   // The label of the block says the same as a bookmark for it.

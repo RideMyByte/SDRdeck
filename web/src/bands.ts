@@ -110,14 +110,27 @@ export const snapStep = (f: number) => bandAt(f)?.step ?? 100;
 /** Where the server recognises digital voice (DMR, D-Star, C4FM and others): amateur bands, PMR, 149 MHz. Same as `digital::expected` in the hub. */
 export const voiceBand = (f: number) => ([[28e6, 29.7e6], [50e6, 54e6], [144e6, 148e6], [420e6, 450e6], [1240e6, 1300e6], [446e6, 446.2e6], [149e6, 149.12e6]] as const).some(([a, b]) => f >= a && f <= b);
 export const isDigital = (m: Mode) => m === 'dab' || m === 'drm' || m === 'rade';
-export interface Found { id: number; active: boolean; low: number; high: number; peak: number; center: number; snr: number; since: number; last: number }
+export interface Found { id: number; active: boolean; low: number; high: number; peak: number; center: number; snr: number; since: number; last: number; /** Only a line of interference. */ noise?: boolean }
 /** Parts of the amateur short wave bands by usage (IARU Region 1), in kHz: start, end of Morse, end of digital modes. */
 const SEGMENTS: [number, number, number][] = [[1810, 1838, 1843], [3500, 3570, 3600], [5351.5, 5354, 5354], [7000, 7040, 7060], [10100, 10130, 10150], [14000, 14070, 14112], [18068, 18095, 18111], [21000, 21070, 21151], [24890, 24915, 24931], [28000, 28070, 28225]];
 export type Kind = 'broadcast' | 'fm' | 'ssb' | 'cw' | 'digital' | 'carrier' | 'unknown';
 export interface Guess { freq: number; mode: Mode; kind: Kind; width: number; band?: Band }
 
+/**
+ * Frequencies that one position of the receiver covers, so that they need only one button. The receiver
+ * puts the chosen one off the centre and keeps 30 % of its span above it.
+ */
+export function together(list: number[], usable: number): number[][] {
+  const room = Math.min(usable || 1.5e6, 1.5e6) * 0.28, out: number[][] = [];
+  for (const f of [...new Set(list)].sort((a, b) => a - b)) {
+    const last = out[out.length - 1];
+    if (last && f - last[0] <= room) last.push(f); else out.push([f]);
+  }
+  return out;
+}
+
 /** Thin lines in FM bands are interference from nearby electronics rather than stations. */
-export const isSpur = (s: Found) => { const m = bandAt(s.center)?.mode, w = s.high - s.low; return (m === 'wfm' && w < 30e3) || (m === 'nfm' && w < 1500); };
+export const isSpur = (s: Found) => { const m = bandAt(s.center)?.mode, w = s.high - s.low; return !!s.noise || (m === 'wfm' && w < 30e3) || (m === 'nfm' && w < 1500); };
 
 /**
  * What a detected signal probably is and how to listen to it. The spectrum only tells position and
