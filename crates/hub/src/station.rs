@@ -53,6 +53,7 @@ pub struct Settings {
     pub enabled_other: Vec<String>,
     /// Offer aircraft messages to feeder programs on this computer.
     pub share_aircraft: bool,
+    pub fr24: crate::feed::Fr24,
     /// Fetch orbital data from CelesTrak to predict satellite passes.
     pub satellites: bool,
     /// Fetch the public directory of radio numbers (RadioID.net) to name stations and their towns.
@@ -107,6 +108,7 @@ impl Default for Settings {
             disabled: vec![],
             enabled_other: vec![],
             share_aircraft: false,
+            fr24: Default::default(),
             satellites: false,
             lookup: false,
             schedules: false,

@@ -65,7 +65,7 @@ async fn main() -> Result<()> {
     let _ = app.signals.set(signals::start(app.clone()));
     sdrdeck_hub::survey::start(app.clone());
     sdrdeck_hub::rounds::start(app.clone());
-    sdrdeck_hub::feed::start(app.clone(), a.beast_listen);
+    sdrdeck_hub::feed::start(app.clone(), a.beast_listen, std::path::absolute(&a.data)?, a.plugins.clone());
     let l = tokio::net::TcpListener::bind(&a.listen).await.with_context(|| format!("listening on {}", a.listen))?;
     tracing::info!("web interface on http://{}", l.local_addr()?);
     if let Some(code) = app.auth.setup_code() {

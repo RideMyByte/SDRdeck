@@ -310,7 +310,8 @@ impl Watch {
         if half(self.ethernet) {
             out.push(make(Kind::Ethernet, Some(ETHERNET), false, self.lines as f32));
         }
-        if let Some(r) = self.ripple.as_ref().filter(|_| half(self.humps)) {
+        // Without a regular distance it may as well be busy traffic or the edge of a filter.
+        if let Some(r) = self.ripple.as_ref().filter(|r| r.every.is_some() && half(self.humps)) {
             out.push(make(Kind::Humps, r.every, false, r.db));
         }
         out

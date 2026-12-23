@@ -107,6 +107,7 @@ pub fn router(app: Shared, web: &std::path::Path) -> Router {
         .route("/planner/{id}", delete(remove_plan).put(change_plan))
         .route("/planner/order", post(order_plans))
         .route("/feed", get(feed))
+        .route("/feed/signup", post(feed_signup))
         .route("/planner/skip", post(skip_job))
         .route("/recordings/{id}", delete(remove_recording).post(decode_again).put(keep_recording))
         .route("/receptions", get(receptions))
@@ -654,6 +655,10 @@ async fn order_plans(State(a): State<Shared>, h: HeaderMap, Json(keys): Json<Vec
 async fn feed(State(a): State<Shared>, h: HeaderMap) -> Result<Json<crate::feed::State>> {
     user(&a, &h, Role::Admin)?;
     Ok(Json(crate::feed::state()))
+}
+async fn feed_signup(State(a): State<Shared>, h: HeaderMap) -> Result {
+    user(&a, &h, Role::Admin)?;
+    Ok(Json(json!({"radar": crate::feed::signup(&a).await?})))
 }
 async fn remove_plan(State(a): State<Shared>, h: HeaderMap, Path(id): Path<i64>) -> Result {
     user(&a, &h, Role::Admin)?;

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Features } from './features';
-import { Feed } from './feed';
+import { Feed, type Fr24 } from './feed';
 import { Interference } from './interference';
 import { Coverage } from './probe';
 import { bandAt } from './bands';
@@ -20,7 +20,7 @@ interface Antenna { port: string; name: string; setup: string; from: number; to:
 const CHANNEL = 100e3;
 interface AlertRule { name: string; category: string | null; text: string | null; chat: boolean; within_km: number | null }
 interface Broker { host: string; port: number | null; user: string; password: string; topic: string; all: boolean }
-interface Station { share_aircraft: boolean; alerts: AlertRule[]; mqtt: Broker; backups: number; name: string; lat: number | null; lon: number | null; guests: boolean; auto_decode: boolean; keep: Record<string, number>; keep_default: number; public_name: string; rules: Rule[]; antennas: Antenna[]; disabled: string[]; enabled_other: string[]; lookup: boolean; schedules: boolean; repeaters: boolean; mesh_channels: { name: string; key: string }[]; propagation: boolean; satellites: boolean }
+interface Station { share_aircraft: boolean; fr24: Fr24; alerts: AlertRule[]; mqtt: Broker; backups: number; name: string; lat: number | null; lon: number | null; guests: boolean; auto_decode: boolean; keep: Record<string, number>; keep_default: number; public_name: string; rules: Rule[]; antennas: Antenna[]; disabled: string[]; enabled_other: string[]; lookup: boolean; schedules: boolean; repeaters: boolean; mesh_channels: { name: string; key: string }[]; propagation: boolean; satellites: boolean }
 
 function Display() {
   return (
@@ -177,7 +177,7 @@ function StationSettings({ part }: { part: Part }) {
         </form>
       </details>}
       {part === 'alerts' && <Alerts s={s} save={save} />}
-      {part === 'alerts' && <Feed on={s.share_aircraft} set={(on) => void save({ ...s, share_aircraft: on })} />}
+      {part === 'alerts' && <Feed s={s} save={(n) => save({ ...s, ...n })} reload={() => void api('GET', '/settings').then(set).catch(() => {})} />}
       {part === 'storage' && <Backups s={s} save={save} />}
       {part === 'storage' && <section class="panel">
         <h2>{tr('storage')}</h2>
