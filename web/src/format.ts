@@ -60,3 +60,14 @@ export const steps = (high: number) => { const s = high <= 10 ? 5 : 10; return A
 const LOST_MS = 10 * 60_000;
 /** What a weather balloon is doing. The top only counts as the end of the climb when it fell clearly below it. */
 export const phase = (s: { last: number; alt: number | null; top: number; climb: number | null }, now: number) => (now - s.last > LOST_MS ? 'gone' : (s.climb ?? 0) < -1 || s.top - (s.alt ?? 0) > 300 ? 'down' : 'up');
+/** A list with one entry at another place. */
+export function moved<T>(list: T[], from: number, to: number): T[] {
+  const v = [...list], [x] = v.splice(from, 1);
+  v.splice(to, 0, x);
+  return v;
+}
+/** The beginning of a text in one line. */
+export function brief(text: string, max = 110): string {
+  const t = text.replace(/\s+/g, ' ').trim();
+  return t.length <= max ? t : `${t.slice(0, max).replace(/\s+\S*$/, '')} …`;
+}

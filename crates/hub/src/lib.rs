@@ -16,6 +16,7 @@ pub mod digital;
 pub mod edge;
 pub mod events;
 pub mod listener;
+pub mod feed;
 pub mod interference;
 pub mod mesh;
 pub mod planner;

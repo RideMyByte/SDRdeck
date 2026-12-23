@@ -18,7 +18,11 @@ pub enum Repeat {
     Once,
     Daily,
     Weekly,
+    /// Every so many minutes.
+    Interval,
 }
+/// Instead of a mode: only bring the receiver there, so that the decoders work. Nothing is recorded.
+pub const DECODE: &str = "decode";
 /// A recording at a fixed time.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Plan {
@@ -32,6 +36,9 @@ pub struct Plan {
     pub minutes: i64,
     #[serde(default)]
     pub repeat: Repeat,
+    /// Minutes from one run to the next, for `Interval`.
+    #[serde(default)]
+    pub every: i64,
 }
 /// One concrete run of a plan or satellite pass.
 #[derive(Clone, Debug, Serialize)]
@@ -42,7 +49,7 @@ pub struct Job {
     pub mode: String,
     pub start: i64,
     pub end: i64,
-    /// "audio" or a decoder id.
+    /// "audio", "decode" or a decoder id.
     pub record: String,
     pub pass: Option<Pass>,
     pub satellite: Option<u32>,
@@ -51,8 +58,12 @@ pub struct Job {
     pub plan: Option<i64>,
     /// Will be recorded without further action.
     pub auto: bool,
-    /// The repeating plan this pass is left out for.
+    /// What this one is left out for.
     pub yields: Option<String>,
+    /// Only while nobody uses the receiver; whoever wants it gets it at once.
+    pub soft: bool,
+    /// The end without anything more important.
+    pub whole: i64,
 }
 #[derive(Clone, Debug, Serialize)]
 pub struct Recording {
@@ -111,18 +122,97 @@ impl Plan {
             Repeat::Once => return (self.start + len > now).then_some((self.start, self.start + len)),
             Repeat::Daily => DAY_MS,
             Repeat::Weekly => 7 * DAY_MS,
+            Repeat::Interval => self.every.max(self.minutes).max(1) * 60_000,
         };
         let n = ((now - len - self.start).div_euclid(every) + 1).max(0);
         let s = self.start + n * every;
         Some((s, s + len))
     }
-    /// Does a repeating plan need the receiver between `from` and `to`? Runs that are left out do not count.
+    fn key(&self) -> String {
+        format!("plan-{}", self.id)
+    }
+    fn check(&self) -> Result<()> {
+        ensure!(!self.name.trim().is_empty() && self.name.chars().count() <= 80, "a name is required");
+        ensure!(self.freq.is_finite() && self.freq > 0.0 && (self.mode == DECODE || Mode::parse(&self.mode).is_some()), "frequency and mode are required");
+        ensure!((1..=720).contains(&self.minutes), "the length must be 1 to 720 minutes");
+        ensure!(self.repeat != Repeat::Interval || (self.minutes.max(5)..=1440).contains(&self.every), "the interval must be 5 to 1440 minutes and not shorter than one run");
+        ensure!(self.next(now_ms()).is_some(), "the time is in the past");
+        Ok(())
+    }
+    /// Does a plan need the receiver between `from` and `to`? Runs that are left out do not count.
     fn claims(&self, from: i64, to: i64, skipped: &HashMap<String, i64>) -> bool {
-        self.repeat != Repeat::Once && self.next(from).is_some_and(|(s, _)| s < to && !skipped.contains_key(&format!("plan-{}-{s}", self.id)))
+        self.next(from).is_some_and(|(s, _)| s < to && !skipped.contains_key(&format!("plan-{}-{s}", self.id)))
     }
 }
 
+pub const SATELLITES: &str = "satellites";
+pub const LISTENERS: &str = "listeners";
+/// Shorter than this is not worth moving the receiver.
+const SHORTEST_MS: i64 = 120_000;
+/// How long nobody may have touched the receiver before something soft takes it.
+const CALM_MS: i64 = 60_000;
+
+/// The usual place: what has a fixed time, then satellites, people, and at last what comes back all day.
+fn usual(key: &str, plans: &[Plan]) -> u8 {
+    match plans.iter().find(|p| p.key() == key).map(|p| p.repeat) {
+        Some(Repeat::Once) => 0,
+        Some(Repeat::Daily | Repeat::Weekly) => 1,
+        None if key == SATELLITES => 2,
+        None => 3,
+        Some(Repeat::Interval) => 4,
+    }
+}
+/// The stored order without what is gone, with what is new at its usual place.
+fn ranking(stored: &[String], plans: &[Plan]) -> Vec<String> {
+    let mut all: Vec<String> = plans.iter().map(Plan::key).chain([SATELLITES.into(), LISTENERS.into()]).collect();
+    let mut v: Vec<String> = vec![];
+    stored.iter().filter(|k| all.contains(k)).for_each(|k| if !v.contains(k) { v.push(k.clone()) });
+    all.retain(|k| !v.contains(k));
+    all.sort_by_key(|k| usual(k, plans));
+    for k in all {
+        let at = v.iter().position(|o| usual(o, plans) > usual(&k, plans)).unwrap_or(v.len());
+        v.insert(at, k);
+    }
+    v
+}
+/// The first part of `from` to `to` that is long enough and free of `taken`.
+fn gap(from: i64, to: i64, taken: &[(i64, i64)]) -> Option<(i64, i64)> {
+    let mut t: Vec<_> = taken.iter().filter(|x| x.0 < to && x.1 > from).copied().collect();
+    t.sort();
+    let mut at = from;
+    for (a, b) in t {
+        if a - at >= SHORTEST_MS.min(to - from) {
+            return Some((at, a));
+        }
+        at = at.max(b);
+    }
+    (to - at >= SHORTEST_MS.min(to - from) && to > at).then_some((at, to))
+}
+
+/// One line of the list of priorities.
+#[derive(Serialize)]
+pub struct Rank {
+    pub key: String,
+    /// Empty for satellites and listeners.
+    pub name: String,
+}
+
 impl Planner {
+    /// Is something running that people have to wait for?
+    pub fn occupied(&self) -> bool {
+        self.busy.borrow().as_ref().is_some_and(|j| !j.soft)
+    }
+    /// Most important first.
+    pub fn order(&self, app: &App) -> Result<Vec<Rank>> {
+        let plans = self.plans(app)?;
+        let plans: Vec<Plan> = plans.into_iter().filter(|p| p.next(now_ms()).is_some()).collect();
+        let name = |k: &str| plans.iter().find(|p| p.key() == k).map(|p| p.name.clone()).unwrap_or_default();
+        Ok(ranking(&self.db.get::<Vec<String>>("priorities").unwrap_or_default(), &plans).into_iter().map(|key| Rank { name: name(&key), key }).collect())
+    }
+    pub fn set_order(&self, app: &App, keys: &[String]) -> Result<()> {
+        ensure!(keys.len() <= 1000, "too many entries");
+        self.db.set("priorities", &ranking(keys, &self.plans(app)?))
+    }
     pub fn new(data: &Path, plugins: &Path, db: Db) -> Result<Self> {
         Ok(Self {
             dir: data.to_path_buf(),
@@ -158,25 +248,31 @@ impl Planner {
         self.busy.send_if_modified(|b| b.as_ref().is_some_and(|j| j.key == key).then(|| *b = None).is_some());
     }
     pub fn add(&self, app: &App, p: &Plan) -> Result<i64> {
-        ensure!(!p.name.trim().is_empty() && p.name.chars().count() <= 80, "a name is required");
-        ensure!(p.freq.is_finite() && p.freq > 0.0 && Mode::parse(&p.mode).is_some(), "frequency and mode are required");
-        ensure!((1..=720).contains(&p.minutes), "the length must be 1 to 720 minutes");
-        ensure!(p.next(now_ms()).is_some(), "the time is in the past");
+        p.check()?;
         let c = app.db.conn();
         c.execute(
-            "INSERT INTO plans(name,freq,mode,start,minutes,repeat) VALUES (?,?,?,?,?,?)",
-            params![p.name.trim(), p.freq, p.mode, p.start, p.minutes, serde_json::to_value(p.repeat)?.as_str()],
+            "INSERT INTO plans(name,freq,mode,start,minutes,repeat,every) VALUES (?,?,?,?,?,?,?)",
+            params![p.name.trim(), p.freq, p.mode, p.start, p.minutes, serde_json::to_value(p.repeat)?.as_str(), p.every],
         )?;
         Ok(c.last_insert_rowid())
     }
+    pub fn change(&self, app: &App, id: i64, p: &Plan) -> Result<()> {
+        p.check()?;
+        let n = app.db.conn().execute(
+            "UPDATE plans SET name=?, freq=?, mode=?, start=?, minutes=?, repeat=?, every=? WHERE id=?",
+            params![p.name.trim(), p.freq, p.mode, p.start, p.minutes, serde_json::to_value(p.repeat)?.as_str(), p.every, id],
+        )?;
+        ensure!(n == 1, "there is no such plan");
+        Ok(())
+    }
     pub fn plans(&self, app: &App) -> Result<Vec<Plan>> {
         let c = app.db.conn();
-        let mut s = c.prepare("SELECT id,name,freq,mode,start,minutes,repeat FROM plans ORDER BY start")?;
+        let mut s = c.prepare("SELECT id,name,freq,mode,start,minutes,repeat,every FROM plans ORDER BY start")?;
         let v = s
             .query_map([], |r| {
                 Ok(Plan {
                     id: r.get(0)?, name: r.get(1)?, freq: r.get(2)?, mode: r.get(3)?, start: r.get(4)?, minutes: r.get(5)?,
-                    repeat: serde_json::from_value(r.get::<_, String>(6)?.into()).unwrap_or_default(),
+                    repeat: serde_json::from_value(r.get::<_, String>(6)?.into()).unwrap_or_default(), every: r.get(7)?,
                 })
             })?
             .collect::<Result<_, _>>()?;
@@ -188,7 +284,10 @@ impl Planner {
         let s = Settings::load(&app.db);
         let skipped = self.skipped.lock().unwrap().clone();
         let plans = self.plans(app)?;
-        let regular: Vec<Plan> = plans.iter().filter(|p| p.repeat != Repeat::Once).cloned().collect();
+        let order = ranking(&self.db.get::<Vec<String>>("priorities").unwrap_or_default(), &plans);
+        let rank = |k: &str| order.iter().position(|o| o == k).unwrap_or(usize::MAX);
+        let (people, sky) = (rank(LISTENERS), rank(SATELLITES));
+        let before_sky: Vec<Plan> = plans.iter().filter(|p| rank(&p.key()) < sky).cloned().collect();
         let mut v: Vec<Job> = plans
             .into_iter()
             .filter_map(|p| {
@@ -197,20 +296,42 @@ impl Planner {
                 if skipped.contains_key(&format!("plan-{}-{start}", p.id)) {
                     (start, end) = p.next(end)?;
                 }
-                Some(Job { key: format!("plan-{}-{start}", p.id), name: p.name, freq: p.freq, mode: p.mode, start, end, record: "audio".into(), pass: None, satellite: None, small: false, plan: Some(p.id), auto: true, yields: None })
+                let (key, soft) = (format!("plan-{}-{start}", p.id), rank(&p.key()) > people);
+                let record = if p.mode == DECODE { DECODE } else { "audio" }.into();
+                Some(Job { key, name: p.name, freq: p.freq, mode: p.mode, start, end, record, pass: None, satellite: None, small: false, plan: Some(p.id), auto: true, yields: None, soft, whole: end })
             })
             .filter(|j| !skipped.contains_key(&j.key))
             .collect();
         for (sat, p) in self.passes.lock().unwrap().iter().filter(|(_, p)| p.end > now) {
             let key = format!("pass-{}-{}-{:.0}", sat.id, p.start / 60_000, sat.freq / 1e3);
             let wanted = s.auto_satellites.contains(&sat.id) && p.elevation >= s.min_elevation && !skipped.contains_key(&key);
-            // What was asked for every day or week goes before satellites, which come again.
-            let yields = regular.iter().find(|r| wanted && r.claims(p.start, p.end, &skipped)).map(|r| r.name.clone());
+            // Half a pass is worth little, so it is left out as a whole.
+            let yields = before_sky.iter().find(|r| wanted && r.claims(p.start, p.end, &skipped)).map(|r| r.name.clone());
             let auto = wanted && yields.is_none();
             v.push(Job {
                 key, name: sat.name.clone(), freq: sat.freq, mode: sat.mode.clone(), start: p.start, end: p.end, record: sat.record.clone(),
-                pass: Some(p.clone()), satellite: Some(sat.id), small: sat.small, plan: None, auto, yields,
+                pass: Some(p.clone()), satellite: Some(sat.id), small: sat.small, plan: None, auto, yields, soft: sky > people, whole: p.end,
             });
+        }
+        // Plans use what more important ones leave free, also in several parts.
+        let running = self.busy.borrow().as_ref().map(|j| j.key.clone());
+        let level = |j: &Job| j.plan.map_or(sky, |id| rank(&format!("plan-{id}")));
+        let mut turns: Vec<usize> = (0..v.len()).filter(|&i| v[i].plan.is_some()).collect();
+        turns.sort_by_key(|&i| level(&v[i]));
+        for i in turns {
+            let j = &v[i];
+            if running.as_ref() == Some(&j.key) {
+                continue;
+            }
+            let above: Vec<&Job> = v.iter().filter(|o| o.auto && level(o) < level(j) && o.start < j.end && o.end > j.start).collect();
+            let free = gap(j.start.max(now.min(j.end - 1)), j.end, &above.iter().map(|o| (o.start, o.end)).collect::<Vec<_>>());
+            let by = above.first().map(|o| o.name.clone());
+            let j = &mut v[i];
+            match free {
+                Some((a, b)) if by.is_some() => (j.start, j.end) = (a, b),
+                Some(_) => {}
+                None => (j.auto, j.yields) = (false, by),
+            }
         }
         v.sort_by_key(|j| j.start);
         Ok(v)
@@ -396,6 +517,8 @@ pub fn start(app: Arc<App>) {
         let mut warned: HashSet<String> = HashSet::new();
         let (mut predicted, mut basis) = (0, (None, None, false));
         let (mut announced, mut cleaned) = (None, 0);
+        // Where the receiver was, and when somebody last used it.
+        let (mut center, mut used) = (None, 0);
         loop {
             tokio::time::sleep(Duration::from_secs(1)).await;
             let now = now_ms();
@@ -420,20 +543,27 @@ pub fn start(app: Arc<App>) {
                     continue;
                 }
             };
-            let next = jobs.iter().find(|j| j.auto).map(|j| (j.start, j.end));
+            let here = app.edge.status().borrow().device.tuning.center;
+            if here != center || app.decoders.anybody() || listener::searching() || crate::compare::BUSY.load(std::sync::atomic::Ordering::Relaxed) {
+                (center, used) = (here, now);
+            }
+            let next = jobs.iter().find(|j| j.auto && !j.soft).map(|j| (j.start, j.end));
             if announced != Some(next) {
                 app.planner.announce(next);
                 announced = Some(next);
             }
             for j in jobs.into_iter().filter(|j| j.auto && j.start - now < WARN_MS) {
                 let retune = !inside(&app, &j);
+                if j.soft && (j.start > now || j.end - now < SHORTEST_MS.min(j.whole - j.start) || now - used < CALM_MS) {
+                    continue;
+                }
                 if j.start > now {
                     if warned.insert(j.key.clone()) {
                         let _ = app.planner.notices.send(Notice { phase: "soon", job: j, retune });
                     }
                     continue;
                 }
-                run(&app, j, retune).await;
+                if j.record == DECODE { visit(&app, j, retune).await } else { run(&app, j, retune).await }
                 // Whatever overlapped is looked at again with a fresh clock.
                 break;
             }
@@ -443,7 +573,7 @@ pub fn start(app: Arc<App>) {
 
 fn inside(app: &App, j: &Job) -> bool {
     let st = app.edge.status().borrow().clone();
-    let half = if j.record == "audio" { Mode::parse(&j.mode).map_or(0.0, |m| m.passband().1.abs().max(m.passband().0.abs())) } else { 75_000.0 };
+    let half = if j.record == DECODE { 50_000.0 } else if j.record == "audio" { Mode::parse(&j.mode).map_or(0.0, |m| m.passband().1.abs().max(m.passband().0.abs())) } else { 75_000.0 };
     (j.freq - st.device.tuning.center.unwrap_or(0.0)).abs() + half <= st.device.usable_bandwidth / 2.0
 }
 
@@ -461,7 +591,9 @@ async fn run(app: &Arc<App>, j: Job, retune: bool) {
         c.last_insert_rowid()
     };
     app.planner.busy.send_replace(Some(j.clone()));
-    let _ = app.planner.notices.send(Notice { phase: "start", job: j.clone(), retune });
+    if !j.soft {
+        let _ = app.planner.notices.send(Notice { phase: "start", job: j.clone(), retune });
+    }
     if retune {
         let st = app.edge.status().borrow().device.clone();
         app.edge.tune(station::plan(&Settings::load(&app.db), &st, j.freq));
@@ -475,7 +607,6 @@ async fn run(app: &Arc<App>, j: Job, retune: bool) {
     .await;
     // The entry is cleared early when somebody stops the recording.
     let stopped = app.planner.busy.send_replace(None).is_none();
-    app.planner.skip(&j.key);
     let status = match &r {
         Err(e) => {
             tracing::warn!("recording '{}': {e:#}", j.name);
@@ -492,11 +623,53 @@ async fn run(app: &Arc<App>, j: Job, retune: bool) {
             tracing::warn!("recording '{}': {e:#}", j.name);
         }
     }
+    finish(app, j, retune, before, stopped || r.is_err());
+}
+
+/// Bring the receiver to a frequency for a while, so that its decoders work.
+async fn visit(app: &Arc<App>, j: Job, retune: bool) {
+    tracing::info!("decoding '{}' on {} Hz", j.name, j.freq);
+    let before = app.edge.status().borrow().device.tuning.clone();
+    app.planner.busy.send_replace(Some(j.clone()));
+    if !j.soft {
+        let _ = app.planner.notices.send(Notice { phase: "start", job: j.clone(), retune });
+    }
     if retune {
-        // Give the receiver back the way it was.
+        let st = app.edge.status().borrow().device.clone();
+        app.edge.tune(station::plan(&Settings::load(&app.db), &st, j.freq));
+    }
+    over(app, &j).await;
+    let stopped = app.planner.busy.send_replace(None).is_none();
+    finish(app, j, retune, before, stopped);
+}
+/// Give the receiver back the way it was, unless a person has it by now.
+fn finish(app: &App, j: Job, retune: bool, before: Tuning, done: bool) {
+    // What more important things interrupt goes on afterwards.
+    if done || now_ms() > j.whole - SHORTEST_MS {
+        app.planner.skip(&j.key);
+    }
+    if retune && !(j.soft && (app.decoders.anybody() || listener::searching() || !inside(app, &j))) {
         app.edge.tune(Tuning { options: None, ..before });
     }
-    let _ = app.planner.notices.send(Notice { phase: "end", job: j, retune });
+    if !j.soft {
+        let _ = app.planner.notices.send(Notice { phase: "end", job: j, retune });
+    }
+}
+/// For soft jobs: resolves when somebody has moved the receiver away.
+async fn displaced(app: &App, j: &Job) {
+    if !j.soft {
+        return std::future::pending().await;
+    }
+    let (mut there, mut waited) = (false, 0);
+    loop {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        let here = inside(app, j);
+        waited += 1;
+        if !here && (there || waited > 20) {
+            return;
+        }
+        there |= here;
+    }
 }
 
 /// Resolves when the recording time is over or somebody stopped it.
@@ -506,6 +679,7 @@ async fn over(app: &App, j: &Job) {
     tokio::select! {
         _ = tokio::time::sleep(left) => {}
         _ = b.wait_for(|b| b.is_none()) => {}
+        _ = displaced(app, j) => {}
     }
 }
 
@@ -649,7 +823,7 @@ impl OggOpus {
 mod tests {
     use super::*;
     fn plan(repeat: Repeat) -> Plan {
-        Plan { id: 1, name: "x".into(), freq: 1e6, mode: "am".into(), start: 1_000_000, minutes: 10, repeat }
+        Plan { id: 1, name: "x".into(), freq: 1e6, mode: "am".into(), start: 1_000_000, minutes: 10, repeat, every: 0 }
     }
     #[test]
     fn next_run() {
@@ -674,7 +848,32 @@ mod tests {
         }
         let left_out = HashMap::from([(format!("plan-1-{}", 1_000_000 + DAY_MS), 0)]);
         assert!(!d.claims(1_000_000 + DAY_MS, 1_000_000 + DAY_MS + len, &left_out) && d.claims(1_000_000, 1_000_000 + len, &left_out));
-        assert!(!plan(Repeat::Once).claims(1_000_000, 1_000_000 + len, &none));
+        assert!(plan(Repeat::Once).claims(1_000_000, 1_000_000 + len, &none) && !plan(Repeat::Once).claims(1_000_000 + DAY_MS, 1_000_000 + DAY_MS + len, &none));
+    }
+    #[test]
+    fn plans_all_day_long() {
+        let p = Plan { every: 60, ..plan(Repeat::Interval) };
+        assert_eq!(p.next(1_000_000 + 600_000), Some((4_600_000, 5_200_000)));
+        assert!(p.check().is_ok() && Plan { mode: DECODE.into(), ..p.clone() }.check().is_ok());
+        assert!(Plan { every: 5, ..p.clone() }.check().is_err() && Plan { every: 0, ..p }.check().is_err());
+    }
+    #[test]
+    fn order_of_importance() {
+        let mk = |id, repeat| Plan { id, every: 60, ..plan(repeat) };
+        let plans = [mk(1, Repeat::Interval), mk(2, Repeat::Daily), mk(3, Repeat::Once)];
+        let r = |v: &[&str]| ranking(&v.iter().map(|s| s.to_string()).collect::<Vec<_>>(), &plans);
+        assert_eq!(r(&[]), ["plan-3", "plan-2", SATELLITES, LISTENERS, "plan-1"]);
+        // The chosen order stays; new entries come to their usual place, deleted ones go.
+        assert_eq!(r(&["plan-1", LISTENERS, "plan-9", "plan-1", "plan-2"]), ["plan-3", SATELLITES, "plan-1", LISTENERS, "plan-2"]);
+    }
+    #[test]
+    fn room_between_more_important_things() {
+        let m = 60_000;
+        assert_eq!(gap(0, 30 * m, &[]), Some((0, 30 * m)));
+        assert_eq!(gap(0, 30 * m, &[(10 * m, 20 * m)]), Some((0, 10 * m)));
+        assert_eq!(gap(0, 30 * m, &[(m, 20 * m), (5 * m, 21 * m)]), Some((21 * m, 30 * m)), "one minute is too short");
+        assert_eq!(gap(0, 30 * m, &[(-m, 29 * m)]), None);
+        assert_eq!(gap(0, m, &[]), Some((0, m)), "short ones by themselves are fine");
     }
     #[test]
     fn what_counts_as_a_result() {

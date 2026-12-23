@@ -10,6 +10,9 @@ use std::sync::Arc;
 struct Args {
     #[arg(long, env = "SDRDECK_LISTEN", default_value = "127.0.0.1:8080")]
     listen: String,
+    /// Where feeder programs (Flightradar24 and others) fetch aircraft messages, once this is switched on.
+    #[arg(long, env = "SDRDECK_BEAST_LISTEN", default_value = "127.0.0.1:30005")]
+    beast_listen: String,
     /// Directory for the database and recordings.
     #[arg(long, env = "SDRDECK_DATA", default_value = "data")]
     data: PathBuf,
@@ -62,6 +65,7 @@ async fn main() -> Result<()> {
     let _ = app.signals.set(signals::start(app.clone()));
     sdrdeck_hub::survey::start(app.clone());
     sdrdeck_hub::rounds::start(app.clone());
+    sdrdeck_hub::feed::start(app.clone(), a.beast_listen);
     let l = tokio::net::TcpListener::bind(&a.listen).await.with_context(|| format!("listening on {}", a.listen))?;
     tracing::info!("web interface on http://{}", l.local_addr()?);
     if let Some(code) = app.auth.setup_code() {

@@ -216,7 +216,7 @@ pub fn start(app: &Shared, open_only: bool) -> Result<()> {
     let d = app.edge.status().borrow().device.clone();
     ensure!(d.running, "the receiver does not run");
     ensure!(d.info.antennas.len() > 1, "this receiver has only one antenna input");
-    ensure!(app.planner.busy.borrow().is_none(), "a recording is running");
+    ensure!(!app.planner.occupied(), "a recording is running");
     let old = stored(app);
     let mut list = targets(app);
     if open_only {
@@ -251,8 +251,8 @@ async fn run(app: &App, groups: Vec<Vec<Found>>, usable: f64, rate: u32) -> Resu
     let mut changed = 0;
     for g in groups {
         ensure!(!app.probe.stop.load(Ordering::SeqCst), "stopped");
-        ensure!(app.planner.busy.borrow().is_none(), "a recording has started");
-        ensure!(app.planner.upcoming(app)?.iter().find(|j| j.auto).is_none_or(|j| j.start - now_ms() > 120_000), "a recording starts soon");
+        ensure!(!app.planner.occupied(), "a recording has started");
+        ensure!(app.planner.upcoming(app)?.iter().find(|j| j.auto && !j.soft).is_none_or(|j| j.start - now_ms() > 120_000), "a recording starts soon");
         let center = centre(&g, usable);
         let s = Settings::load(&app.db);
         let d = app.edge.status().borrow().device.clone();

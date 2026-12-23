@@ -51,6 +51,8 @@ pub struct Settings {
     pub disabled: Vec<String>,
     /// Decoders outside the public and amateur classes that were explicitly enabled.
     pub enabled_other: Vec<String>,
+    /// Offer aircraft messages to feeder programs on this computer.
+    pub share_aircraft: bool,
     /// Fetch orbital data from CelesTrak to predict satellite passes.
     pub satellites: bool,
     /// Fetch the public directory of radio numbers (RadioID.net) to name stations and their towns.
@@ -104,6 +106,7 @@ impl Default for Settings {
             antennas: vec![],
             disabled: vec![],
             enabled_other: vec![],
+            share_aircraft: false,
             satellites: false,
             lookup: false,
             schedules: false,

@@ -154,7 +154,7 @@ pub async fn capture(app: &App, t: &Tuning, seconds: f64) -> Result<Capture> {
     }).await;
     // Automatic gain needs a moment longer to find its level.
     tokio::time::sleep(Duration::from_millis(if t.agc == Some(true) { 1200 } else { 700 })).await;
-    ensure!(app.planner.busy.borrow().is_none(), "a recording has started");
+    ensure!(!app.planner.occupied(), "a recording has started");
     let d = status.borrow().device.clone();
     let (center, span) = (d.tuning.center.context("the receiver does not run")?, d.usable_bandwidth);
     // Somebody else has changed the band.
@@ -196,8 +196,8 @@ fn reading(antenna: &str, gain: (String, f64), m: Measured) -> Reading {
 pub fn start(app: &Shared, w: Wish) -> Result<()> {
     let d = app.edge.status().borrow().device.clone();
     ensure!(d.running, "the receiver does not run");
-    ensure!(app.planner.busy.borrow().is_none(), "a recording is running");
-    ensure!(app.planner.upcoming(app)?.iter().find(|j| j.auto).is_none_or(|j| j.start - now_ms() > 180_000), "a recording starts soon");
+    ensure!(!app.planner.occupied(), "a recording is running");
+    ensure!(app.planner.upcoming(app)?.iter().find(|j| j.auto && !j.soft).is_none_or(|j| j.start - now_ms() > 180_000), "a recording starts soon");
     let center = d.tuning.center.unwrap_or(0.0);
     ensure!(w.low < w.high && (w.freq + w.low - center).abs().max((w.freq + w.high - center).abs()) < d.usable_bandwidth / 2.0, "outside the received range");
     let (gain, values) = values(&d).context("this receiver has no gain setting")?;

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { freqText } from './format';
 import { lang, tr, type Key } from './i18n';
 import { Curve, verdict, type Reception } from './passes';
-import { Report } from './report';
+import { gist, Report } from './report';
 import { admin, api, events, info, planned, say, type Ev } from './state';
 import { forecast, pieces } from './weather';
 
@@ -49,6 +49,34 @@ function Viewer({ list, at, close }: { list: { url: string; item: Item }[]; at: 
   );
 }
 
+/** A short entry; everything else appears when it is opened. */
+function Entry({ i, show, hold, remove, load }: { i: Item; show: () => void; hold: () => void; remove: () => void; load: () => void }) {
+  const [open, setOpen] = useState(false);
+  const hint = i.pass && !i.pass.picture ? verdict(i.pass) : i.text ? gist(i.text, i.time) : '';
+  return (
+          <article class={`panel ${open && i.text ? (forecast(i.text, i.time).length ? 'text full' : 'text') : ''}`}>
+            {i.images.length > 0 && <button class="shot" onClick={show}><img src={i.images[0]} alt={i.title} loading="lazy" />{i.images.length > 1 && <span>{i.images.length}</span>}</button>}
+            <h3>{i.keep && <span title={tr('keptHint')}>★ </span>}{i.title}</h3>
+            <p><small class="muted">{new Date(i.time).toLocaleTimeString(lang.value, { hour: '2-digit', minute: '2-digit' })}{i.freq != null && ` · ${freqText(i.freq)}`}</small> {i.status && i.status !== 'done' && <Status s={i.status} />}</p>
+            {hint && <p class="gist">{hint}</p>}
+            {!open && i.sound && <p class="gist muted">♪ {tr('mediaSound')}</p>}
+            <button class="link" aria-expanded={open} onClick={() => setOpen(!open)}>{tr(open ? 'less' : 'details')}</button>
+            {open && <>
+            {i.pass && <Curve r={i.pass} />}
+            {!!i.noise?.length && <details><summary class="muted">{i.noise.length} {tr('noiseShots')}</summary><div class="noise">{i.noise.slice(0, 12).map((u) => <a key={u} href={u} target="_blank" rel="noreferrer"><img src={u} alt="" loading="lazy" /></a>)}</div></details>}
+            {i.data && <p><a href={i.data} target="_blank" rel="noreferrer">{tr('passShowData')}</a></p>}
+            {i.working && <p class="muted">{tr('decodingAgain')}</p>}
+            {admin.value && i.again && !i.images.length && <button class="link" title={tr('decodeAgainHint')} onClick={() => void i.again!().then(load).catch((e) => say((e as Error).message))}>{tr('decodeAgain')}</button>}
+            {i.text && <Report text={i.text} time={i.time} />}
+            {i.sound && <audio controls preload="none" src={i.sound} />}
+            {i.expires != null && <p><small class="muted">{tr('expires')} {new Date(i.expires).toLocaleDateString(lang.value, { day: 'numeric', month: 'long' })}</small></p>}
+            {admin.value && i.hold && <button class="link" title={tr('keptHint')} onClick={hold}>{i.keep ? tr('keepNot') : tr('keepGood')}</button>}
+            {admin.value && i.remove && <button class="link" onClick={remove}>{tr('remove')}</button>}
+            </>}
+          </article>
+  );
+}
+
 export function MediaPage() {
   const [ev, setEv] = useState<Ev[] | null>(null), [rec, setRec] = useState<Recording[]>([]), [passes, setPasses] = useState<Reception[]>([]), [more, setMore] = useState(false), [open, setOpen] = useState<number | null>(null);
   const guest = info.value?.user?.role === 'guest';
@@ -82,22 +110,7 @@ export function MediaPage() {
       {list.length === 0 && <p class="muted">{tr('mediaNone')}</p>}
       {[...days].map(([day, items]) => (
         <section key={day}><h2>{day}</h2><div class="gallery">{items.map((i) => (
-          <article key={i.key} class={`panel ${i.text ? (forecast(i.text, i.time).length ? 'text full' : 'text') : ''}`}>
-            {i.images.length > 0 && <button class="shot" onClick={() => setOpen(pictures.findIndex((p) => p.url === i.images[0]))}><img src={i.images[0]} alt={i.title} loading="lazy" />{i.images.length > 1 && <span>{i.images.length}</span>}</button>}
-            <h3>{i.keep && <span title={tr('keptHint')}>★ </span>}{i.title}</h3>
-            <p><small class="muted">{new Date(i.time).toLocaleTimeString(lang.value, { hour: '2-digit', minute: '2-digit' })}{i.freq != null && ` · ${freqText(i.freq)}`}</small> {i.status && i.status !== 'done' && <Status s={i.status} />}</p>
-            {i.pass && !i.pass.picture && <p>{verdict(i.pass)}</p>}
-            {i.pass && <Curve r={i.pass} />}
-            {!!i.noise?.length && <details><summary class="muted">{i.noise.length} {tr('noiseShots')}</summary><div class="noise">{i.noise.slice(0, 12).map((u) => <a key={u} href={u} target="_blank" rel="noreferrer"><img src={u} alt="" loading="lazy" /></a>)}</div></details>}
-            {i.data && <p><a href={i.data} target="_blank" rel="noreferrer">{tr('passShowData')}</a></p>}
-            {i.working && <p class="muted">{tr('decodingAgain')}</p>}
-            {admin.value && i.again && !i.images.length && <button class="link" title={tr('decodeAgainHint')} onClick={() => void i.again!().then(() => load()).catch((e) => say((e as Error).message))}>{tr('decodeAgain')}</button>}
-            {i.text && <Report text={i.text} time={i.time} />}
-            {i.sound && <audio controls preload="none" src={i.sound} />}
-            {i.expires != null && <p><small class="muted">{tr('expires')} {new Date(i.expires).toLocaleDateString(lang.value, { day: 'numeric', month: 'long' })}</small></p>}
-            {admin.value && i.hold && <button class="link" title={tr('keptHint')} onClick={() => void hold(i)}>{i.keep ? tr('keepNot') : tr('keepGood')}</button>}
-            {admin.value && i.remove && <button class="link" onClick={() => void remove(i)}>{tr('remove')}</button>}
-          </article>))}</div></section>))}
+          <Entry key={i.key} i={i} show={() => setOpen(pictures.findIndex((p) => p.url === i.images[0]))} hold={() => void hold(i)} remove={() => void remove(i)} load={() => void load()} />))}</div></section>))}
       {more && oldest && <button class="more" onClick={() => void load(oldest)}>{tr('more')}</button>}
       {open !== null && pictures[open] && <Viewer list={pictures} at={open} close={() => setOpen(null)} />}
     </div>

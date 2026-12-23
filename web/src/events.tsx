@@ -1,5 +1,6 @@
 import { dataMode } from './bands';
-import { ago, freqText, km, kmText } from './format';
+import { useState } from 'preact/hooks';
+import { ago, brief, freqText, km, kmText } from './format';
 import { Icon, NETS, symbolOf } from './symbols';
 import { category, lang, tr } from './i18n';
 import { hear, hearDab, info, type Ev } from './state';
@@ -15,12 +16,15 @@ export function distanceTo(e: { lat: number | null; lon: number | null }) {
 }
 /** Signs of WSJT and the like are cryptic, so the sender gets a name if one is known. */
 export function EventRow({ e, full }: { e: Ev; full?: boolean }) {
+  const [open, setOpen] = useState(false);
   const d = distanceTo(e), time = new Date(e.time);
   return (
     <li class={`event ${full ? 'full' : ''}`} style={{ '--hue': hueOf(e.category, e.data?.net) }}>
       <span class="sign" title={(e.category === 'mesh' && NETS[e.data?.net]?.name) || category(e.category)}><Icon of={symbolOf(e.category, e.data?.symbol, e.data?.net)} /></span>
-      <div class="what"><p>{e.text}</p>
-        {e.data?.image && <a href={`/api/pictures/${e.data.image}`} target="_blank" rel="noreferrer"><img class="received" src={`/api/pictures/${e.data.image}`} alt={e.text} loading="lazy" /></a>}
+      <div class="what"><button class="brief" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? tr('less') : brief(e.text)}{!open && e.data?.image && ' 🖼'}</button>
+        {open && <><p class="whole">{e.text}</p>
+          <small class="muted">{[time.toLocaleString(lang.value), e.decoder, e.name && e.name !== e.source ? `${e.source ?? ''} ${e.name}`.trim() : e.source, e.alt != null && `${Math.round(e.alt)} m`].filter(Boolean).join(' · ')}</small></>}
+        {open && e.data?.image && <a href={`/api/pictures/${e.data.image}`} target="_blank" rel="noreferrer"><img class="received" src={`/api/pictures/${e.data.image}`} alt={e.text} loading="lazy" /></a>}
         <div class="meta">
           {e.freq != null && <button class="link" title={tr('tune')} onClick={() => { if (e.decoder === 'dab') hearDab(e.freq!, null); else hear(e.freq!, e.category === 'radio' ? 'wfm' : dataMode(e.freq!, e.decoder)); location.hash = '#/listen'; }}>{freqText(e.freq)}</button>}
           {e.lat != null && e.lon != null && <button class="link" title={tr('showMap')} aria-label={tr('showMap')} onClick={() => { focus.value = [e.lat!, e.lon!]; location.hash = '#/map'; }}><Icon of="pin" />{d != null ? kmText(d) : tr('map')}</button>}

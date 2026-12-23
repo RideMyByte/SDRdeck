@@ -71,6 +71,9 @@ ALTER TABLE recordings ADD COLUMN keep INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE users ADD COLUMN signed_in INTEGER;
 ALTER TABLE users ADD COLUMN seen INTEGER;
 UPDATE users SET signed_in=(SELECT max(expires)-5184000000 FROM sessions WHERE sessions.user=users.id);
+", "
+-- Minutes between the runs of a plan that comes back all day.
+ALTER TABLE plans ADD COLUMN every INTEGER NOT NULL DEFAULT 0;
 "];
 
 impl Db {

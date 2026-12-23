@@ -109,6 +109,9 @@ fn spawn(args: &[String], input: bool) -> Result<Child> {
 
 fn publish(m: &Manifest, freq: f64, p: &mut parse::Parser, line: &str, events: &Events, health: &SharedHealth) {
     tracing::debug!(decoder = m.id, freq, line, "output");
+    if m.parser == "adsb" {
+        crate::feed::line(line);
+    }
     let found = p.line(line);
     let mut h = health.lock().unwrap();
     h.lines += 1;

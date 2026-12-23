@@ -1,4 +1,5 @@
 // A weather report: an overview of what could be read, and below it the text exactly as it was received.
+import { brief } from './format';
 import { lang, tr } from './i18n';
 import { forecast, sections, seaName, strongest, type Area, type Step } from './weather';
 
@@ -28,6 +29,13 @@ export function Seas({ areas }: { areas: Area[] }) {
       <tbody>{areas.map((a, i) => <tr key={i}><th scope="row">{seaName(a, lang.value)}{a.water !== null && <small>{tr('wxWater')} {a.water} °C</small>}</th>{times.map((t) => <Cell key={t} s={a.steps.find((s) => s.time === t)} />)}</tr>)}</tbody>
     </table></div>
   );
+}
+/** One line that says what a report is about. */
+export function gist(text: string, time: number): string {
+  const areas = forecast(text, time), top = strongest(areas);
+  if (top) return `${tr('wxStrongest')}: ${seaName(top.area, lang.value)}, ${day(top.step.time)} ${hour(top.step.time)}, ${tr('wxForce')} ${span(top.step.force)}`;
+  const s = areas.length ? [] : sections(text).filter((p) => p.body);
+  return brief(s.length > 1 ? s.map((p) => (p.head ? `${p.head}: ${p.body}` : p.body)).join(' ') : text);
 }
 export function Report({ text, time }: { text: string; time: number }) {
   const areas = forecast(text, time), top = strongest(areas), parts = areas.length ? [] : sections(text);

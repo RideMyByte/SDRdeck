@@ -105,7 +105,25 @@ impl Speech {
     }
 }
 
+static SCANS: AtomicUsize = AtomicUsize::new(0);
+/// Is somebody searching at the moment?
+pub fn searching() -> bool {
+    SCANS.load(Ordering::Relaxed) > 0
+}
+struct Searching;
+impl Searching {
+    fn begin() -> Self {
+        SCANS.fetch_add(1, Ordering::Relaxed);
+        Self
+    }
+}
+impl Drop for Searching {
+    fn drop(&mut self) {
+        SCANS.fetch_sub(1, Ordering::Relaxed);
+    }
+}
 struct Scan {
+    _on: Searching,
     core: Scanner,
     view: View,
     sound: Sound,
@@ -314,14 +332,14 @@ pub async fn run(app: Shared, user: User, token: Option<String>, mut ws: WebSock
                 last_status = Instant::now();
                 let mut st = status.borrow_and_update().clone();
                 if public {
-                    let until = app.planner.busy.borrow().as_ref().map(|j| json!({"name": "", "freq": 0, "end": j.end}));
+                    let until = app.planner.busy.borrow().as_ref().filter(|j| !j.soft).map(|j| json!({"name": "", "freq": 0, "end": j.end}));
                     vec![text(json!({"type": "status", "edge": outline(&st), "host": null, "same_host": false, "recording": until, "listeners": 0}))]
                 } else {
                 let mut own = reference::host();
                 // The browser only needs to know whether both are the same machine.
                 let same = st.host.as_ref().zip(own.as_ref()).is_some_and(|(a, b)| !a.boot.is_empty() && a.boot == b.boot);
                 st.host.iter_mut().chain(own.iter_mut()).for_each(|h| h.boot.clear());
-                vec![text(json!({"type": "status", "edge": st, "host": own, "same_host": same, "clock": crate::clock::current(), "recording": app.planner.busy.borrow().as_ref().map(|j| json!({"name": j.name, "freq": j.freq, "end": j.end})), "listeners": app.listeners.load(Ordering::Relaxed), "online": if s.user.role > Role::Guest { json!(online().into_keys().collect::<Vec<_>>()) } else { Value::Null }}))]
+                vec![text(json!({"type": "status", "edge": st, "host": own, "same_host": same, "clock": crate::clock::current(), "recording": app.planner.busy.borrow().as_ref().filter(|j| !j.soft).map(|j| json!({"name": j.name, "freq": j.freq, "end": j.end})), "listeners": app.listeners.load(Ordering::Relaxed), "online": if s.user.role > Role::Guest { json!(online().into_keys().collect::<Vec<_>>()) } else { Value::Null }}))]
                 }
             }
             Some(v) = next_signals(&mut signals) => {
@@ -467,7 +485,7 @@ impl Session {
 
     /// A running recording keeps the receiver; an administrator can stop it first.
     fn reserved(&self) -> Option<Message> {
-        self.app.planner.busy.borrow().as_ref().map(|j| text(json!({"type": "notice", "code": "recording", "detail": if self.user.role == Role::Public { "" } else { &j.name }, "until": j.end})))
+        self.app.planner.busy.borrow().as_ref().filter(|j| !j.soft).map(|j| text(json!({"type": "notice", "code": "recording", "detail": if self.user.role == Role::Public { "" } else { &j.name }, "until": j.end})))
     }
 
     /// Why this person may not move the receiver now. Administrators have priority over accounts, those over visitors.
@@ -507,7 +525,7 @@ impl Session {
         let c = core.center();
         // A view needs a place from the start; `hop` moves it.
         let view = self.app.edge.view(c, d.usable_bandwidth, 512, 8.0);
-        self.scan = Some(Scan { core, view, sound, moved: Instant::now(), settled: None });
+        self.scan = Some(Scan { _on: Searching::begin(), core, view, sound, moved: Instant::now(), settled: None });
         self.hop(c)
     }
     fn end_scan(&mut self, reason: &str) -> Vec<Message> {
@@ -558,7 +576,7 @@ impl Session {
         out
     }
     fn scanned(&mut self, f: sdrdeck_proto::SpectrumFrame) -> Vec<Message> {
-        if self.app.planner.busy.borrow().is_some() {
+        if self.app.planner.occupied() {
             let mut out = self.end_scan("recording");
             out.extend(self.reserved());
             return out;

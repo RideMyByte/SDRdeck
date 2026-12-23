@@ -6,11 +6,12 @@ import { lang, tr, type Key } from './i18n';
 import { programMode, bandAt, type Mode } from './bands';
 import { langName, listenTo, near, type Program } from './onair';
 import { runs, SERVICES, type Tune } from './services';
+import { Order, type Rank } from './order';
 import { Passes } from './passes';
 import { admin, api, freq, info, mode, planned, say, type Job } from './state';
 
-interface Plan { id: number; name: string; freq: number; mode: string; start: number; minutes: number; repeat: 'once' | 'daily' | 'weekly' }
-interface Data { upcoming: Job[]; plans: Plan[]; busy: Job | null; orbits: number | null }
+interface Plan { id: number; name: string; freq: number; mode: string; start: number; minutes: number; repeat: 'once' | 'daily' | 'weekly' | 'interval'; every: number }
+interface Data { order: Rank[]; upcoming: Job[]; plans: Plan[]; busy: Job | null; orbits: number | null }
 const data = signal<Data | null>(null);
 const load = () => api<Data>('GET', '/planner').then((d) => (data.value = d)).catch((e) => say(e.message));
 const when = (ms: number) => new Date(ms).toLocaleString(lang.value, { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -43,7 +44,7 @@ function together(v: Happening[]): Happening[] {
 function happenings(jobs: Job[], now: number): Happening[] {
   const l = lang.value, until = now + AHEAD;
   return [
-    ...jobs.filter((j) => j.auto || (j.pass?.elevation ?? 0) >= 10).map((j): Happening => ({ key: j.key, group: j.small && !j.auto ? 'small' : j.satellite ? 'sat' : 'own', name: j.name, note: j.pass ? `${tr('highest')} ${Math.round(j.pass.elevation)}° · ${j.pass.azimuth.map(compass).join(' → ')}` : '', from: j.start, to: j.end, tunes: [{ freq: j.freq, dial: j.freq, mode: j.mode as Mode }], job: j })),
+    ...jobs.filter((j) => j.auto || j.plan || (j.pass?.elevation ?? 0) >= 10).map((j): Happening => ({ key: j.key, group: j.small && !j.auto ? 'small' : j.satellite ? 'sat' : 'own', name: j.name, note: j.pass ? `${tr('highest')} ${Math.round(j.pass.elevation)}° · ${j.pass.azimuth.map(compass).join(' → ')}` : '', from: j.start, to: j.end, tunes: [{ freq: j.freq, dial: j.freq, mode: j.mode as Mode }], job: j })),
     ...SERVICES.flatMap((s) => runs(s, now, until).map((r): Happening => ({ key: `${s.name.en}${r.from}`, group: 'weather', name: s.name[l], note: s.note[l], ...r, tunes: s.tunes }))),
     // The German weather service is listed above in more detail. Data for machines and distant targets are left out.
     ...together(short.value.filter((p) => !/^DWD /.test(p.station) && !p.language.startsWith('-') && near(p) === 0).map(fromProgram)),
@@ -55,7 +56,12 @@ const span = (ms: number) => { const m = Math.max(0, Math.round(ms / 60_000)); r
 const best = (h: Happening, now: number) => { const hour = new Date(Math.max(now, h.from)).getUTCHours(); return h.tunes[h.tunes.length > 2 && hour >= 8 && hour < 16 ? 1 : 0]; };
 
 export function PlannerPage() {
-  const [max, setMax] = useState(30);
+  const [max, setMax] = useState(30), [edit, setEdit] = useState<Plan | null>(null), [repeat, setRepeat] = useState('once'), [kind, setKind] = useState('');
+  const change = (p: Plan | null) => { setEdit(p); setRepeat(p?.repeat ?? 'once'); setKind(p?.mode ?? ''); };
+  const reorder = (keys: string[]) => {
+    if (data.value) data.value = { ...data.value, order: keys.map((k) => data.value!.order.find((r) => r.key === k)!) };
+    void api('POST', '/planner/order', keys).then(load).catch((e) => { say(e.message); void load(); });
+  };
   const [settings, setSettings] = useState<any>(null);
   useEffect(() => {
     void load();
@@ -75,10 +81,12 @@ export function PlannerPage() {
   const auto = (id: number, on: boolean) => void save({ ...settings, auto_satellites: on ? [...settings.auto_satellites, id] : settings.auto_satellites.filter((x: number) => x !== id) });
   const add = async (e: SubmitEvent) => {
     e.preventDefault();
+    const id = edit?.id;
     const form = e.currentTarget as HTMLFormElement, f = new FormData(form), hz = parseFreq(String(f.get('freq')));
     if (hz === null) return say(tr('frequency'));
     try {
-      await api('POST', '/planner', { name: f.get('name'), freq: hz, mode: f.get('mode'), start: new Date(String(f.get('start'))).getTime(), minutes: Number(f.get('minutes')), repeat: f.get('repeat') });
+      await api(id ? 'PUT' : 'POST', id ? `/planner/${id}` : '/planner', { name: f.get('name'), freq: hz, mode: f.get('mode'), start: new Date(String(f.get('start'))).getTime(), minutes: Number(f.get('minutes')), repeat: f.get('repeat'), every: Number(f.get('every')) || 0 });
+      change(null);
       form.reset();
       await load();
     } catch (x) { say((x as Error).message); }
@@ -91,7 +99,7 @@ export function PlannerPage() {
     try { await api('POST', '/planner', { name: h.name.slice(0, 80), freq: t.dial, mode: t.mode, start: from, minutes: Math.max(1, Math.ceil((h.to - from) / 60_000)), repeat: 'once' }); await load(); say(`${h.name}: ${tr('recordingPlanned')}`); } catch (e) { say((e as Error).message); }
   };
   const place = settings ? settings.lat != null && settings.lon != null : true;
-  const local = new Date(serverNow() - new Date().getTimezoneOffset() * 60_000 + 300_000).toISOString().slice(0, 16);
+  const localTime = (t: number) => new Date(t - new Date(t).getTimezoneOffset() * 60_000).toISOString().slice(0, 16), local = localTime(serverNow() + 300_000);
   return (
     <div class="settings">
       {d.busy && <section class="panel now"><h2>{tr('recRunning')}: {d.busy.name}</h2><p>{freqText(d.busy.freq)} · {tr('to')} {hm(d.busy.end)}</p>{admin.value && <button onClick={() => void skip(d.busy!.key)}>{tr('stopRecording')}</button>}</section>}
@@ -125,18 +133,21 @@ export function PlannerPage() {
         </div>}
       </section>
       {admin.value && <section class="panel">
-        <h2>{tr('planRecording')}</h2>
-        <form class="grid" onSubmit={add}>
-          <label>{tr('name')}<input name="name" required maxLength={80} /></label>
-          <label>{tr('frequency')}<input name="freq" required defaultValue={freqText(freq.value)} /></label>
-          <label>{tr('mode')}<select name="mode" defaultValue={mode.value}>{['am', 'nfm', 'wfm', 'usb', 'lsb', 'cw'].map((m) => <option key={m} value={m}>{m.toUpperCase()}</option>)}</select></label>
-          <label>{tr('startTime')}<input name="start" type="datetime-local" required defaultValue={local} /></label>
-          <label>{tr('lengthMinutes')}<input name="minutes" type="number" min={1} max={720} defaultValue="30" required /></label>
-          <label>{tr('repeat')}<select name="repeat"><option value="once">{tr('once')}</option><option value="daily">{tr('daily')}</option><option value="weekly">{tr('weekly')}</option></select></label>
-          <button class="primary">{tr('add')}</button>
+        <h2>{tr(edit ? 'planChange' : 'planRecording')}</h2>
+        <form key={edit?.id ?? 0} class="grid" onSubmit={add}>
+          <label>{tr('name')}<input name="name" required maxLength={80} defaultValue={edit?.name} /></label>
+          <label>{tr('frequency')}<input name="freq" required defaultValue={freqText(edit?.freq ?? freq.value)} /></label>
+          <label>{tr('mode')}<select name="mode" value={kind || mode.value} onChange={(e) => setKind(e.currentTarget.value)}><option value="decode">{tr('decodeOnly')}</option>{['am', 'nfm', 'wfm', 'usb', 'lsb', 'cw'].map((m) => <option key={m} value={m}>{m.toUpperCase()}</option>)}</select></label>
+          <label>{tr('startTime')}<input name="start" type="datetime-local" required defaultValue={edit ? localTime(edit.start) : local} /></label>
+          <label>{tr('lengthMinutes')}<input name="minutes" type="number" min={1} max={720} defaultValue={edit?.minutes ?? 30} required /></label>
+          <label>{tr('repeat')}<select name="repeat" value={repeat} onChange={(e) => setRepeat(e.currentTarget.value)}><option value="once">{tr('once')}</option><option value="daily">{tr('daily')}</option><option value="weekly">{tr('weekly')}</option><option value="interval">{tr('interval')}</option></select></label>
+          {repeat === 'interval' && <label>{tr('everyMinutes')}<input name="every" type="number" min={5} max={1440} defaultValue={edit?.every || 60} required /></label>}
+          <button class="primary">{tr(edit ? 'save' : 'add')}</button>{edit && <button type="button" onClick={() => change(null)}>{tr('cancel')}</button>}
+          {(kind || mode.value) === 'decode' && <p class="muted">{tr('decodeOnlyHint')}</p>}
         </form>
-        {d.plans.length > 0 && <ul class="plain">{d.plans.map((p) => <li key={p.id}><span>{p.name} <small class="muted">{freqText(p.freq)} · {when(p.start)} · {p.minutes} min · {tr(p.repeat)}</small></span><button class="link" onClick={() => void api('DELETE', `/planner/${p.id}`).then(load)}>{tr('remove')}</button></li>)}</ul>}
+        {d.plans.length > 0 && <ul class="plain">{d.plans.map((p) => <li key={p.id}><span>{p.name} <small class="muted">{freqText(p.freq)} · {when(p.start)} · {p.minutes} min · {p.repeat === 'interval' ? `${tr('ifEvery')} ${p.every} min` : tr(p.repeat)}{p.mode === 'decode' && ` · ${tr('decodeOnly')}`}</small></span><button class="link" onClick={() => change(p)}>{tr('change')}</button><button class="link" onClick={() => void api('DELETE', `/planner/${p.id}`).then(load)}>{tr('remove')}</button></li>)}</ul>}
       </section>}
+      {admin.value && d.order.length > 0 && <section class="panel"><h2>{tr('orTitle')}</h2><p class="muted">{tr('orHint')}</p><Order list={d.order} save={reorder} /></section>}
       {info.value?.user?.role !== 'guest' && <Passes />}
       {info.value?.user?.role !== 'guest' && <p class="muted"><a href="#/media">{tr('recordingsThere')}</a></p>}
     </div>

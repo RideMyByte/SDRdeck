@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 (globalThis as any).localStorage = { getItem: () => 'en', setItem() {} };
 (globalThis as any).document = { documentElement: {} };
-const { parseFreq, freqText, km, wav, compass } = await import('../src/format');
+const { brief, moved, parseFreq, freqText, km, wav, compass } = await import('../src/format');
 const { BANDS, BLOCKS, PRESETS, SCANS, bandAt, dataMode, fromLink, identify, linkTo, programMode, snap, square, together, usualMode } = await import('../src/bands');
 
 test('frequency input', () => {
@@ -176,4 +176,9 @@ test('neighbours share a button', () => {
   assert.deepEqual(together([136.975e6, 136.65e6, 136.7e6, 136.825e6], 1.536e6), [[136.65e6, 136.7e6, 136.825e6, 136.975e6]]);
   assert.deepEqual(together([5.508e6, 6.532e6, 6.535e6, 8.942e6], 1.536e6), [[5.508e6], [6.532e6, 6.535e6], [8.942e6]]);
   assert.deepEqual(together([131.1e6, 131.6e6], 0).length, 2);
+});
+test('short texts and moved entries', () => {
+  assert.equal(brief('ONE\n  TWO'), 'ONE TWO');
+  assert.equal(brief('alpha beta gamma', 12), 'alpha beta …');
+  assert.deepEqual([moved([1, 2, 3], 0, 2), moved([1, 2, 3], 2, 0), moved([1, 2, 3], 1, 1)], [[2, 3, 1], [3, 1, 2], [1, 2, 3]]);
 });

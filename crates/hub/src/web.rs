@@ -104,7 +104,9 @@ pub fn router(app: Shared, web: &std::path::Path) -> Router {
         .route("/schedule", get(schedule))
         .route("/propagation", get(propagation))
         .route("/planner", get(planner).post(add_plan))
-        .route("/planner/{id}", delete(remove_plan))
+        .route("/planner/{id}", delete(remove_plan).put(change_plan))
+        .route("/planner/order", post(order_plans))
+        .route("/feed", get(feed))
         .route("/planner/skip", post(skip_job))
         .route("/recordings/{id}", delete(remove_recording).post(decode_again).put(keep_recording))
         .route("/receptions", get(receptions))
@@ -633,11 +635,25 @@ async fn planner(State(a): State<Shared>, h: HeaderMap) -> Result {
     // Recordings may contain more than guests are allowed to hear.
     let rec = if u.role > Role::Guest { a.planner.recordings(&a)? } else { vec![] };
     let busy = a.planner.busy.borrow().clone();
-    Ok(Json(json!({"upcoming": a.planner.upcoming(&a)?, "plans": a.planner.plans(&a)?, "busy": busy, "recordings": rec, "orbits": a.planner.epoch()})))
+    Ok(Json(json!({"upcoming": a.planner.upcoming(&a)?, "plans": a.planner.plans(&a)?, "busy": busy, "order": a.planner.order(&a)?, "recordings": rec, "orbits": a.planner.epoch()})))
 }
 async fn add_plan(State(a): State<Shared>, h: HeaderMap, Json(p): Json<crate::planner::Plan>) -> Result {
     user(&a, &h, Role::Admin)?;
     Ok(Json(json!({"id": a.planner.add(&a, &p)?})))
+}
+async fn change_plan(State(a): State<Shared>, h: HeaderMap, Path(id): Path<i64>, Json(p): Json<crate::planner::Plan>) -> Result {
+    user(&a, &h, Role::Admin)?;
+    a.planner.change(&a, id, &p)?;
+    Ok(Json(json!({"ok": true})))
+}
+async fn order_plans(State(a): State<Shared>, h: HeaderMap, Json(keys): Json<Vec<String>>) -> Result {
+    user(&a, &h, Role::Admin)?;
+    a.planner.set_order(&a, &keys)?;
+    Ok(Json(json!({"ok": true})))
+}
+async fn feed(State(a): State<Shared>, h: HeaderMap) -> Result<Json<crate::feed::State>> {
+    user(&a, &h, Role::Admin)?;
+    Ok(Json(crate::feed::state()))
 }
 async fn remove_plan(State(a): State<Shared>, h: HeaderMap, Path(id): Path<i64>) -> Result {
     user(&a, &h, Role::Admin)?;
