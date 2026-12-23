@@ -139,10 +139,46 @@ impl Plan {
         ensure!(self.next(now_ms()).is_some(), "the time is in the past");
         Ok(())
     }
-    /// Does a plan need the receiver between `from` and `to`? Runs that are left out do not count.
-    fn claims(&self, from: i64, to: i64, skipped: &HashMap<String, i64>) -> bool {
-        self.next(from).is_some_and(|(s, _)| s < to && !skipped.contains_key(&format!("plan-{}-{s}", self.id)))
+    /// When a plan needs the receiver between `from` and `to`. Runs that are left out do not count.
+    fn runs(&self, from: i64, to: i64, skipped: &HashMap<String, i64>) -> Vec<(i64, i64)> {
+        let (mut v, mut at) = (vec![], from);
+        while let Some((s, e)) = self.next(at).filter(|r| r.0 < to) {
+            v.extend(used(&format!("plan-{}-{s}", self.id), s, e, skipped).filter(|u| u.1 > from));
+            at = e;
+        }
+        v
     }
+}
+/// The time something really takes. What is over is in the list of what is left out as well, but after its start.
+fn used(key: &str, start: i64, end: i64, skipped: &HashMap<String, i64>) -> Option<(i64, i64)> {
+    match skipped.get(key) {
+        None => Some((start, end)),
+        Some(t) => (*t > start).then_some((start, end.min(*t))),
+    }
+}
+/// What more important things leave of a pass. It has to be most of it, with the highest point.
+fn enough(p: &Pass, taken: &[(i64, i64, String)]) -> Option<(i64, i64)> {
+    let (mut a, mut b) = (p.start, p.end);
+    for t in taken.iter().filter(|t| t.0 < p.end && t.1 > p.start) {
+        if t.1 <= p.top { a = a.max(t.1) } else if t.0 > p.top { b = b.min(t.0) } else { return None }
+    }
+    ((b - a) * 4 >= (p.end - p.start) * 3).then_some((a, b))
+}
+/// A line of the order for some satellites from a height on: "sat:meteor:55", "sat:small:70" or "sat:59051:40".
+fn sky_line(key: &str) -> Option<(&str, u8)> {
+    let (who, from) = key.strip_prefix("sat:")?.split_once(':')?;
+    let known = matches!(who, "meteor" | "small") || who.parse::<u32>().is_ok_and(|n| n.to_string() == who);
+    let deg = from.parse::<u8>().ok().filter(|d| *d <= 90 && d.to_string() == from)?;
+    known.then_some((who, deg))
+}
+/// Does a pass belong to this line? All other satellites that are recorded share one line.
+fn fits(key: &str, sat: &Satellite, elevation: f64, min: f64) -> bool {
+    if key == SATELLITES {
+        return elevation >= min;
+    }
+    sky_line(key).is_some_and(|(who, from)| {
+        elevation >= from as f64 && match who { "meteor" => sat.name.starts_with("Meteor"), "small" => sat.small, id => id == sat.id.to_string() }
+    })
 }
 
 pub const SATELLITES: &str = "satellites";
@@ -157,7 +193,7 @@ fn usual(key: &str, plans: &[Plan]) -> u8 {
     match plans.iter().find(|p| p.key() == key).map(|p| p.repeat) {
         Some(Repeat::Once) => 0,
         Some(Repeat::Daily | Repeat::Weekly) => 1,
-        None if key == SATELLITES => 2,
+        None if key == SATELLITES || sky_line(key).is_some() => 2,
         None => 3,
         Some(Repeat::Interval) => 4,
     }
@@ -166,7 +202,7 @@ fn usual(key: &str, plans: &[Plan]) -> u8 {
 fn ranking(stored: &[String], plans: &[Plan]) -> Vec<String> {
     let mut all: Vec<String> = plans.iter().map(Plan::key).chain([SATELLITES.into(), LISTENERS.into()]).collect();
     let mut v: Vec<String> = vec![];
-    stored.iter().filter(|k| all.contains(k)).for_each(|k| if !v.contains(k) { v.push(k.clone()) });
+    stored.iter().filter(|k| all.contains(k) || sky_line(k).is_some()).for_each(|k| if !v.contains(k) { v.push(k.clone()) });
     all.retain(|k| !v.contains(k));
     all.sort_by_key(|k| usual(k, plans));
     for k in all {
@@ -193,8 +229,11 @@ fn gap(from: i64, to: i64, taken: &[(i64, i64)]) -> Option<(i64, i64)> {
 #[derive(Serialize)]
 pub struct Rank {
     pub key: String,
-    /// Empty for satellites and listeners.
+    /// Empty for groups of satellites and listeners.
     pub name: String,
+    /// Which satellites, and from which height in degrees.
+    pub who: Option<String>,
+    pub from: Option<f64>,
 }
 
 impl Planner {
@@ -207,7 +246,12 @@ impl Planner {
         let plans = self.plans(app)?;
         let plans: Vec<Plan> = plans.into_iter().filter(|p| p.next(now_ms()).is_some()).collect();
         let name = |k: &str| plans.iter().find(|p| p.key() == k).map(|p| p.name.clone()).unwrap_or_default();
-        Ok(ranking(&self.db.get::<Vec<String>>("priorities").unwrap_or_default(), &plans).into_iter().map(|key| Rank { name: name(&key), key }).collect())
+        Ok(ranking(&self.db.get::<Vec<String>>("priorities").unwrap_or_default(), &plans).into_iter().map(|key| {
+            let line = sky_line(&key).map(|(w, d)| (w.to_string(), d as f64));
+            let sat = line.as_ref().and_then(|(w, _)| self.satellites.iter().find(|s| s.id.to_string() == *w)).map(|s| s.name.clone());
+            let from = if key == SATELLITES { Some(Settings::load(&app.db).min_elevation) } else { line.as_ref().map(|l| l.1) };
+            Rank { name: sat.unwrap_or_else(|| name(&key)), who: line.map(|l| l.0), from, key }
+        }).collect())
     }
     pub fn set_order(&self, app: &App, keys: &[String]) -> Result<()> {
         ensure!(keys.len() <= 1000, "too many entries");
@@ -286,53 +330,73 @@ impl Planner {
         let plans = self.plans(app)?;
         let order = ranking(&self.db.get::<Vec<String>>("priorities").unwrap_or_default(), &plans);
         let rank = |k: &str| order.iter().position(|o| o == k).unwrap_or(usize::MAX);
-        let (people, sky) = (rank(LISTENERS), rank(SATELLITES));
-        let before_sky: Vec<Plan> = plans.iter().filter(|p| rank(&p.key()) < sky).cloned().collect();
-        let mut v: Vec<Job> = plans
-            .into_iter()
+        let people = rank(LISTENERS);
+        // Every job with its place in the order.
+        let mut v: Vec<(usize, Job)> = plans
+            .iter()
             .filter_map(|p| {
                 let (mut start, mut end) = p.next(now)?;
                 // A skipped run of a repeating plan must not hide the next one.
                 if skipped.contains_key(&format!("plan-{}-{start}", p.id)) {
                     (start, end) = p.next(end)?;
                 }
-                let (key, soft) = (format!("plan-{}-{start}", p.id), rank(&p.key()) > people);
+                let (key, level) = (format!("plan-{}-{start}", p.id), rank(&p.key()));
                 let record = if p.mode == DECODE { DECODE } else { "audio" }.into();
-                Some(Job { key, name: p.name, freq: p.freq, mode: p.mode, start, end, record, pass: None, satellite: None, small: false, plan: Some(p.id), auto: true, yields: None, soft, whole: end })
+                Some((level, Job { key, name: p.name.clone(), freq: p.freq, mode: p.mode.clone(), start, end, record, pass: None, satellite: None, small: false, plan: Some(p.id), auto: true, yields: None, soft: level > people, whole: end }))
             })
-            .filter(|j| !skipped.contains_key(&j.key))
+            .filter(|(_, j)| !skipped.contains_key(&j.key))
             .collect();
-        for (sat, p) in self.passes.lock().unwrap().iter().filter(|(_, p)| p.end > now) {
-            let key = format!("pass-{}-{}-{:.0}", sat.id, p.start / 60_000, sat.freq / 1e3);
-            let wanted = s.auto_satellites.contains(&sat.id) && p.elevation >= s.min_elevation && !skipped.contains_key(&key);
-            // Half a pass is worth little, so it is left out as a whole.
-            let yields = before_sky.iter().find(|r| wanted && r.claims(p.start, p.end, &skipped)).map(|r| r.name.clone());
-            let auto = wanted && yields.is_none();
-            v.push(Job {
-                key, name: sat.name.clone(), freq: sat.freq, mode: sat.mode.clone(), start: p.start, end: p.end, record: sat.record.clone(),
-                pass: Some(p.clone()), satellite: Some(sat.id), small: sat.small, plan: None, auto, yields, soft: sky > people, whole: p.end,
-            });
+        // Passes: the first line of the order that fits counts, and within a line the higher one.
+        let mut sky: Vec<(usize, String, Satellite, Pass)> = self.passes.lock().unwrap().iter().map(|(sat, p)| {
+            let level = if s.auto_satellites.contains(&sat.id) { order.iter().position(|k| fits(k, sat, p.elevation, s.min_elevation)) } else { None };
+            (level.unwrap_or(usize::MAX), format!("pass-{}-{}-{:.0}", sat.id, p.start / 60_000, sat.freq / 1e3), sat.clone(), p.clone())
+        }).collect();
+        sky.sort_by(|a, b| a.0.cmp(&b.0).then(b.3.elevation.total_cmp(&a.3.elevation)).then(a.3.start.cmp(&b.3.start)));
+        let mut taken: Vec<(i64, i64, String)> = vec![];
+        for (level, key, sat, p) in sky {
+            // Also passes that are over by now took their time from others.
+            let used = if level == usize::MAX { None } else { used(&key, p.start, p.end, &skipped) };
+            let mut above = taken.clone();
+            if used.is_some() {
+                for r in plans.iter().filter(|r| rank(&r.key()) < level) {
+                    above.extend(r.runs(p.start, p.end, &skipped).into_iter().map(|(a, b)| (a, b, r.name.clone())));
+                }
+            }
+            above.retain(|t| t.0 < p.end && t.1 > p.start);
+            let part = used.and_then(|_| enough(&p, &above));
+            let yields = (used.is_some() && part.is_none()).then(|| above.first().map(|t| t.2.clone())).flatten();
+            if let (Some((a, b)), Some(u)) = (part, used) {
+                taken.push((a, b.min(u.1), sat.name.clone()));
+            }
+            if p.end > now {
+                let (start, end) = part.unwrap_or((p.start, p.end));
+                let auto = part.is_some() && end > now && !skipped.contains_key(&key);
+                v.push((level, Job {
+                    key, name: sat.name, freq: sat.freq, mode: sat.mode, start, end, record: sat.record, satellite: Some(sat.id), small: sat.small,
+                    plan: None, auto, yields, soft: level != usize::MAX && level > people, whole: end, pass: Some(p),
+                }));
+            }
         }
         // Plans use what more important ones leave free, also in several parts.
         let running = self.busy.borrow().as_ref().map(|j| j.key.clone());
-        let level = |j: &Job| j.plan.map_or(sky, |id| rank(&format!("plan-{id}")));
-        let mut turns: Vec<usize> = (0..v.len()).filter(|&i| v[i].plan.is_some()).collect();
-        turns.sort_by_key(|&i| level(&v[i]));
+        let mut turns: Vec<usize> = (0..v.len()).filter(|&i| v[i].1.plan.is_some()).collect();
+        turns.sort_by_key(|&i| v[i].0);
         for i in turns {
-            let j = &v[i];
+            let (level, j) = &v[i];
             if running.as_ref() == Some(&j.key) {
                 continue;
             }
-            let above: Vec<&Job> = v.iter().filter(|o| o.auto && level(o) < level(j) && o.start < j.end && o.end > j.start).collect();
+            let above: Vec<&Job> = v.iter().filter(|(l, o)| o.auto && l < level && o.start < j.end && o.end > j.start).map(|o| &o.1).collect();
             let free = gap(j.start.max(now.min(j.end - 1)), j.end, &above.iter().map(|o| (o.start, o.end)).collect::<Vec<_>>());
             let by = above.first().map(|o| o.name.clone());
-            let j = &mut v[i];
+            let j = &mut v[i].1;
             match free {
                 Some((a, b)) if by.is_some() => (j.start, j.end) = (a, b),
                 Some(_) => {}
                 None => (j.auto, j.yields) = (false, by),
             }
         }
+        let mut v: Vec<Job> = v.into_iter().map(|j| j.1).collect();
         v.sort_by_key(|j| j.start);
         Ok(v)
     }
@@ -837,18 +901,45 @@ mod tests {
         assert_eq!(plan(Repeat::Weekly).next(1_000_000 + DAY_MS).unwrap().0, 1_000_000 + 7 * DAY_MS);
     }
     #[test]
-    fn regular_plans_go_before_satellites() {
+    fn time_a_plan_takes() {
         let (len, none) = (600_000, HashMap::new());
         let d = plan(Repeat::Daily);
         for day in 0..3 {
             let s = 1_000_000 + day * DAY_MS;
-            assert!(d.claims(s - 60_000, s + 1, &none), "the end of the pass overlaps");
-            assert!(d.claims(s + len - 1, s + len + 60_000, &none), "the beginning of the pass overlaps");
-            assert!(!d.claims(s - 60_000, s, &none) && !d.claims(s + len, s + len + 60_000, &none), "only touching");
+            assert_eq!(d.runs(s - 60_000, s + 1, &none), [(s, s + len)], "the end of the pass overlaps");
+            assert_eq!(d.runs(s + len - 1, s + len + 60_000, &none), [(s, s + len)], "the beginning of the pass overlaps");
+            assert!(d.runs(s - 60_000, s, &none).is_empty() && d.runs(s + len, s + len + 60_000, &none).is_empty(), "only touching");
         }
-        let left_out = HashMap::from([(format!("plan-1-{}", 1_000_000 + DAY_MS), 0)]);
-        assert!(!d.claims(1_000_000 + DAY_MS, 1_000_000 + DAY_MS + len, &left_out) && d.claims(1_000_000, 1_000_000 + len, &left_out));
-        assert!(plan(Repeat::Once).claims(1_000_000, 1_000_000 + len, &none) && !plan(Repeat::Once).claims(1_000_000 + DAY_MS, 1_000_000 + DAY_MS + len, &none));
+        let s = 1_000_000 + DAY_MS;
+        let left_out = HashMap::from([(format!("plan-1-{s}"), 0)]);
+        assert!(d.runs(s, s + len, &left_out).is_empty() && !d.runs(1_000_000, 1_000_000 + len, &left_out).is_empty());
+        let stopped = HashMap::from([(format!("plan-1-{s}"), s + 60_000)]);
+        assert_eq!(d.runs(s, s + len, &stopped), [(s, s + 60_000)], "what ran counts until it ended");
+        let p = Plan { every: 20, ..plan(Repeat::Interval) };
+        assert_eq!(p.runs(1_000_000, 1_000_000 + 3 * len, &none).len(), 2);
+    }
+    #[test]
+    fn lines_for_satellites() {
+        let sat = |id, name: &str, small| Satellite { id, name: name.into(), freq: 1e8, mode: "nfm".into(), record: "audio".into(), small };
+        let (m, c) = (sat(59051, "Meteor-M2-4", false), sat(43880, "UWE-4", true));
+        assert!(fits("sat:meteor:55", &m, 55.0, 20.0) && !fits("sat:meteor:55", &m, 54.9, 20.0) && !fits("sat:meteor:55", &c, 80.0, 20.0));
+        assert!(fits("sat:small:70", &c, 71.0, 20.0) && fits("sat:43880:10", &c, 11.0, 20.0) && !fits("sat:43880:10", &m, 11.0, 20.0));
+        assert!(fits(SATELLITES, &c, 20.0, 20.0) && !fits(SATELLITES, &c, 19.0, 20.0));
+        for bad in ["sat:meteor:91", "sat:meteor:-1", "sat:x:5", "sat:meteor", "sat:meteor:05", "sat:+5:5"] {
+            assert_eq!(sky_line(bad), None, "{bad}");
+        }
+        let r = ranking(&["sat:meteor:55".into(), "sat:x:1".into(), LISTENERS.into(), "sat:small:20".into()], &[]);
+        assert_eq!(r, ["sat:meteor:55", SATELLITES, LISTENERS, "sat:small:20"]);
+    }
+    #[test]
+    fn most_of_a_pass() {
+        let p = Pass { start: 0, end: 1000, top: 500, elevation: 50.0, azimuth: [0.0; 3] };
+        let t = |v: &[(i64, i64)]| enough(&p, &v.iter().map(|x| (x.0, x.1, String::new())).collect::<Vec<_>>());
+        assert_eq!(t(&[]), Some((0, 1000)));
+        assert_eq!(t(&[(-500, 100), (900, 1500)]), Some((100, 900)));
+        assert_eq!(t(&[(-500, 300)]), None, "too little is left");
+        assert_eq!(t(&[(450, 550)]), None, "the highest point is missing");
+        assert_eq!(t(&[(1000, 2000), (-5, 0)]), Some((0, 1000)), "only touching");
     }
     #[test]
     fn plans_all_day_long() {

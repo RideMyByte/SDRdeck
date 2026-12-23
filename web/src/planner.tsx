@@ -59,7 +59,8 @@ export function PlannerPage() {
   const [max, setMax] = useState(30), [edit, setEdit] = useState<Plan | null>(null), [repeat, setRepeat] = useState('once'), [kind, setKind] = useState('');
   const change = (p: Plan | null) => { setEdit(p); setRepeat(p?.repeat ?? 'once'); setKind(p?.mode ?? ''); };
   const reorder = (keys: string[]) => {
-    if (data.value) data.value = { ...data.value, order: keys.map((k) => data.value!.order.find((r) => r.key === k)!) };
+    const old = data.value?.order ?? [];
+    if (data.value && keys.every((k) => old.some((r) => r.key === k))) data.value = { ...data.value, order: keys.map((k) => old.find((r) => r.key === k)!) };
     void api('POST', '/planner/order', keys).then(load).catch((e) => { say(e.message); void load(); });
   };
   const [settings, setSettings] = useState<any>(null);
@@ -128,7 +129,6 @@ export function PlannerPage() {
         <p class="muted">{tr('eventsHint')}</p>
         {admin.value && settings && <div class="grid"><label>{tr('emptyDays')}<input type="number" min={0} max={365} value={settings.empty_days} onChange={(e) => void save({ ...settings, empty_days: Math.max(0, Math.min(365, Math.round(Number(e.currentTarget.value) || 0))) })} /><small class="muted">{tr('emptyDaysHint')}</small></label></div>}
         {admin.value && settings?.auto_satellites.length > 0 && <div class="grid">
-          <label>{tr('minElevation')}<input type="number" min={0} max={90} value={settings.min_elevation} onChange={(e) => void save({ ...settings, min_elevation: Number(e.currentTarget.value) || 0 })} /></label>
           {[...new Map(d.upcoming.filter((j) => j.satellite).map((j) => [j.satellite!, j.name]))].filter(([id]) => settings.auto_satellites.includes(id)).map(([id, name]) => <button key={id} onClick={() => auto(id, false)}>{name}: {tr('noLongerRecord')}</button>)}
         </div>}
       </section>
@@ -147,7 +147,7 @@ export function PlannerPage() {
         </form>
         {d.plans.length > 0 && <ul class="plain">{d.plans.map((p) => <li key={p.id}><span>{p.name} <small class="muted">{freqText(p.freq)} · {when(p.start)} · {p.minutes} min · {p.repeat === 'interval' ? `${tr('ifEvery')} ${p.every} min` : tr(p.repeat)}{p.mode === 'decode' && ` · ${tr('decodeOnly')}`}</small></span><button class="link" onClick={() => change(p)}>{tr('change')}</button><button class="link" onClick={() => void api('DELETE', `/planner/${p.id}`).then(load)}>{tr('remove')}</button></li>)}</ul>}
       </section>}
-      {admin.value && d.order.length > 0 && <section class="panel"><h2>{tr('orTitle')}</h2><p class="muted">{tr('orHint')}</p><Order list={d.order} save={reorder} /></section>}
+      {admin.value && d.order.length > 0 && <section class="panel"><h2>{tr('orTitle')}</h2><p class="muted">{tr('orHint')}</p><Order list={d.order} save={reorder} rest={(min_elevation) => settings && void save({ ...settings, min_elevation })} own={[...new Map(d.upcoming.filter((j) => j.satellite && settings?.auto_satellites.includes(j.satellite)).map((j) => [j.satellite!, j.name]))]} /></section>}
       {info.value?.user?.role !== 'guest' && <Passes />}
       {info.value?.user?.role !== 'guest' && <p class="muted"><a href="#/media">{tr('recordingsThere')}</a></p>}
     </div>
