@@ -53,6 +53,8 @@ pub struct Settings {
     pub enabled_other: Vec<String>,
     /// Offer aircraft messages to feeder programs on this computer.
     pub share_aircraft: bool,
+    /// Days to keep one position a minute of aircraft and ships that are not stored otherwise; 0 keeps none.
+    pub trail_days: u32,
     pub fr24: crate::feed::Fr24,
     /// Fetch orbital data from CelesTrak to predict satellite passes.
     pub satellites: bool,
@@ -108,6 +110,7 @@ impl Default for Settings {
             disabled: vec![],
             enabled_other: vec![],
             share_aircraft: false,
+            trail_days: 0,
             fr24: Default::default(),
             satellites: false,
             lookup: false,

@@ -8,12 +8,17 @@ import { useEffect, useRef } from 'preact/hooks';
 import { distanceTo, HUE, hueOf } from './events';
 import { dataMode, square, type Mode } from './bands';
 import type { Call } from './calls';
-import { focus, mapMinutes as minutes } from './focus';
+import { focus, mapMinutes as minutes, mapUntil as until, timeline } from './focus';
+import { SPANS, spanName, Timeline } from './timeline';
 import { ago, freqText, kmText } from './format';
 import { category, lang, tr } from './i18n';
 import { api, events, hear, info, tiles } from './state';
 
-interface Pos { category: string; source: string; name: string | null; lat: number; lon: number; alt: number | null; time: number; freq: number | null; text: string; locator?: string | null; course?: number | null; speed?: number | null; symbol?: string | null; net?: string | null; decoder?: string; track: [number, number][] }
+interface Pos { category: string; source: string; name: string | null; lat: number; lon: number; alt: number | null; time: number; freq: number | null; text: string; locator?: string | null; course?: number | null; speed?: number | null; symbol?: string | null; net?: string | null; decoder?: string; /** Newest first, each with its time. */ track: [number, number, number][] }
+/** Lines of a track; a longer silence, such as between two flights, and jumps from wrong positions are not bridged. */
+const legs = (t: Pos['track']) => t.reduce<L.LatLngTuple[][]>((v, p, i) => { if (i && t[i - 1][2] - p[2] < 30 * 60_000 && Math.hypot(t[i - 1][0] - p[0], t[i - 1][1] - p[1]) < 5) v.at(-1)!.push([p[0], p[1]]); else v.push([[p[0], p[1]]]); return v; }, []);
+/** Above this number, older ones become plain dots, which are drawn much faster. */
+const MANY = 600;
 type Site = Station & { lat: number; lon: number };
 /** What is drawn for one thing; `item` is what it shows. */
 interface Shape { item: unknown; layers: L.Layer[]; list?: Pos[] }
@@ -171,15 +176,16 @@ export function MapPage() {
 
   useEffect(() => {
     let on = true;
-    const load = () => api<Pos[]>('GET', `/positions?minutes=${minutes.value}`).then((v) => { if (on) places.value = new Map(v.map((p) => {
+    const load = () => api<Pos[]>('GET', until.value === null ? `/positions?minutes=${minutes.value}` : `/positions?minutes=${minutes.value}&until=${Math.round(until.value)}`).then((v) => { if (on) places.value = new Map(v.map((p) => {
       // Keep what did not change, so that it is not touched on the map.
       const key = `${p.category}|${p.source}`, old = places.peek().get(key);
-      return [key, old && old.time >= p.time ? old : p];
+      return [key, old && old.time === p.time && old.track.length >= p.track.length && until.peek() === null ? old : p];
     })); }).catch(() => {});
     void load();
-    const t = setInterval(load, 60_000);
+    // The past stays as it is, and a long time is a lot of data.
+    const t = until.value === null ? setInterval(load, minutes.value > 1440 ? 300_000 : 60_000) : 0;
     return () => { on = false; clearInterval(t); };
-  }, [minutes.value]);
+  }, [minutes.value, until.value]);
 
   useEffect(() => { if (book.value) void api<Call[]>('GET', '/calls?limit=5000').then((v) => (people.value = v.filter((c) => c.lat != null && c.place !== 'country'))).catch(() => {}); }, [book.value]);
 
@@ -188,10 +194,10 @@ export function MapPage() {
   // Live updates between the full reloads.
   useEffect(() => events.subscribe((v) => {
     const e = v[0];
-    if (!e || e.lat == null || e.lon == null || !e.source || !e.valid) return;
+    if (until.peek() !== null || !e || e.lat == null || e.lon == null || !e.source || !e.valid) return;
     const key = `${e.category}|${e.source}`, old = places.peek().get(key);
     if (old && old.time >= e.time) return;
-    const track: [number, number][] = [[e.lat, e.lon], ...(old?.track ?? [])].slice(0, e.category === 'sonde' ? 2000 : 200) as [number, number][];
+    const track: Pos['track'] = [[e.lat, e.lon, e.time], ...(old?.track ?? [])].slice(0, e.category === 'sonde' ? 2000 : 500) as Pos['track'];
     places.value = new Map(places.peek()).set(key, { ...e, locator: e.data?.locator, course: e.data?.course ?? e.data?.track, speed: e.data?.speed, symbol: e.data?.symbol ?? old?.symbol, net: e.data?.net ?? old?.net, source: e.source, lat: e.lat, lon: e.lon, track });
   }), []);
 
@@ -242,21 +248,22 @@ export function MapPage() {
         // Squares that came later must not cover a smaller one.
         if (name.length > 4) (shapes.current.get(key)!.layers[0] as L.Rectangle).bringToFront();
       }
+      const end = until.value ?? serverNow(), many = all.filter((p) => !p.locator && !hide.has(kindOf(p))).length > MANY;
       for (const p of all) {
         if (hide.has(kindOf(p)) || p.locator) continue;
-        const key = `p${kindOf(p)}|${p.source}`, color = hueOf(p.category, p.net);
+        const dot = many && end - p.time > 3600e3, key = `p${kindOf(p)}|${p.source}${dot ? '|dot' : ''}`, color = hueOf(p.category, p.net);
         put(key, p, () => {
-          const m = window_(L.marker([p.lat, p.lon], { icon: icon(p) }), (d) => details(d, (shapes.current.get(key)?.item ?? p) as Pos));
+          const m = window_<L.Marker | L.CircleMarker>(dot ? L.circleMarker([p.lat, p.lon], { radius: 5, color, weight: 1, fillOpacity: 0.55 }) : L.marker([p.lat, p.lon], { icon: icon(p) }), (d) => details(d, (shapes.current.get(key)?.item ?? p) as Pos));
           m.bindTooltip(p.name ?? p.source, { direction: 'top', offset: [0, -14] });
-          return [L.polyline(p.track, { color, weight: 2, opacity: 0.55, interactive: false }), m];
+          return [L.polyline(legs(p.track), { color, weight: 2, opacity: 0.55, interactive: false }), m];
         }, ({ layers: [track, m] }) => {
-          (track as L.Polyline).setLatLngs(p.track);
+          (track as L.Polyline).setLatLngs(legs(p.track));
           (m as L.Marker).setLatLng([p.lat, p.lon]);
           turn(m as L.Marker, p);
         });
-        const e = (shapes.current.get(key)!.layers[1] as L.Marker).getElement();
+        const e = dot ? null : (shapes.current.get(key)!.layers[1] as L.Marker).getElement();
         // What was not heard for a while fades.
-        if (e) e.style.opacity = String(1 - 0.6 * Math.min(1, (serverNow() - p.time) / oldest));
+        if (e) e.style.opacity = String(1 - 0.6 * Math.min(1, Math.max(0, end - p.time) / oldest));
       }
       if (fixed.value) for (const s of sites.value) {
         put(`s${s.source}${s.name}${s.freq}`, 0, () => [window_(L.marker([s.lat, s.lon], { icon: badge(s.source === 'repeater' ? 'tower' : 'beacon', s.source === 'repeater' ? HUE.voice : HUE.beacon, 1, 'small'), zIndexOffset: -500 }), (d) => {
@@ -271,16 +278,18 @@ export function MapPage() {
       for (const l of x.layers) l.remove();
       shapes.current.delete(key);
     }
-  }, [places.value, hiddenCats.value, book.value, people.value, fixed.value, sites.value, lang.value]);
+  }, [places.value, hiddenCats.value, book.value, people.value, fixed.value, sites.value, lang.value, until.value]);
 
   const cats = [...new Set(all.map(kindOf))].sort();
   return (
     <div class="mapwrap">
       <div class="map" ref={box} />
       <div class="maptools">
-        <select aria-label={tr('lastMinutes')} title={tr('lastMinutes')} disabled={book.value} value={minutes.value} onChange={(e) => (minutes.value = Number(e.currentTarget.value))}>
-          {[15, 60, 360, 1440].map((m) => <option key={m} value={m}>{m < 60 ? `${m} ${tr('minutes')}` : `${m / 60} ${tr('hours')}`}</option>)}
+        <select aria-label={tr('lastMinutes')} title={tr('lastMinutes')} disabled={book.value} value={until.value === null ? minutes.value : 0} onChange={(e) => { const m = Number(e.currentTarget.value); if (m) { until.value = null; minutes.value = m; } }}>
+          {(until.value !== null || !SPANS.includes(minutes.value)) && <option value={until.value === null ? minutes.value : 0}>{until.value === null ? spanName(minutes.value) : tr('tlPast')}</option>}
+          {SPANS.map((m) => <option key={m} value={m}>{spanName(m)}</option>)}
         </select>
+        {!book.value && <button class="chip" aria-pressed={timeline.value} style={{ '--hue': 'var(--accent)' }} onClick={() => (timeline.value = !timeline.value)}><Icon of="clock" />{tr('tlTitle')}</button>}
         {!book.value && cats.map((c) => (
           <button key={c} class="chip" aria-pressed={!hiddenCats.value.has(c)} style={{ '--hue': hueOf(...(c.split(':') as [string, string?])) }} onClick={() => { const s = new Set(hiddenCats.value); if (!s.delete(c)) s.add(c); hiddenCats.value = s; }}>
             <Icon of={symbolOf(c.split(':')[0], null, c.split(':')[1])} />{kindName(c)} <small>{all.filter((p) => kindOf(p) === c).length}</small>
@@ -288,6 +297,7 @@ export function MapPage() {
         {!book.value && <button class="chip" aria-pressed={fixed.value} style={{ '--hue': HUE.voice }} onClick={() => (fixed.value = !fixed.value)}><Icon of="tower" />{tr('mapFixed')}</button>}
         {info.value?.user?.role !== 'guest' && <button class="chip" aria-pressed={book.value} style={{ '--hue': HUE.spot }} onClick={() => (book.value = !book.value)}><Icon of="house" />{tr('bookOnMap')}</button>}
       </div>
+      {timeline.value && !book.value && <Timeline hidden={hiddenCats.value} />}
     </div>
   );
 }

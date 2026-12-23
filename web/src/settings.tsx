@@ -20,7 +20,7 @@ interface Antenna { port: string; name: string; setup: string; from: number; to:
 const CHANNEL = 100e3;
 interface AlertRule { name: string; category: string | null; text: string | null; chat: boolean; within_km: number | null }
 interface Broker { host: string; port: number | null; user: string; password: string; topic: string; all: boolean }
-interface Station { share_aircraft: boolean; fr24: Fr24; alerts: AlertRule[]; mqtt: Broker; backups: number; name: string; lat: number | null; lon: number | null; guests: boolean; auto_decode: boolean; keep: Record<string, number>; keep_default: number; public_name: string; rules: Rule[]; antennas: Antenna[]; disabled: string[]; enabled_other: string[]; lookup: boolean; schedules: boolean; repeaters: boolean; mesh_channels: { name: string; key: string }[]; propagation: boolean; satellites: boolean }
+interface Station { share_aircraft: boolean; trail_days: number; fr24: Fr24; alerts: AlertRule[]; mqtt: Broker; backups: number; name: string; lat: number | null; lon: number | null; guests: boolean; auto_decode: boolean; keep: Record<string, number>; keep_default: number; public_name: string; rules: Rule[]; antennas: Antenna[]; disabled: string[]; enabled_other: string[]; lookup: boolean; schedules: boolean; repeaters: boolean; mesh_channels: { name: string; key: string }[]; propagation: boolean; satellites: boolean }
 
 function Display() {
   return (
@@ -183,6 +183,7 @@ function StationSettings({ part }: { part: Part }) {
         <h2>{tr('storage')}</h2>
         <p class="muted">{tr('keepHint')}</p>
         <div class="grid">{Object.keys(HUE).map((c) => <label key={c}>{category(c)}<input type="number" min={0} max={3650} value={s.keep[c] ?? (NOT_STORED.includes(c) ? 0 : Math.max(s.keep_default, c === 'picture' || c === 'weather' || c === 'mesh' ? 730 : 0))} onChange={(e) => void save({ ...s, keep: { ...s.keep, [c]: Math.max(0, Math.round(Number(e.currentTarget.value) || 0)) } })} /></label>)}</div>
+        <div class="grid"><label>{tr('trailDays')}<input type="number" min={0} max={31} value={s.trail_days} onChange={(e) => void save({ ...s, trail_days: Math.max(0, Math.min(31, Math.round(Number(e.currentTarget.value) || 0))) })} /><small class="muted">{tr('trailHint')}</small></label></div>
       </section>}
     </>
   );

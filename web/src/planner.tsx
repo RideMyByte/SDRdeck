@@ -12,6 +12,12 @@ import { admin, api, freq, info, mode, planned, say, type Job } from './state';
 
 interface Plan { id: number; name: string; freq: number; mode: string; start: number; minutes: number; repeat: 'once' | 'daily' | 'weekly' | 'interval'; every: number }
 interface Data { order: Rank[]; upcoming: Job[]; plans: Plan[]; busy: Job | null; orbits: number | null }
+/** Common things to decode. Balloons start shortly before midnight and noon UTC. */
+const TEMPLATES: { name: Key; freq: number; minutes: number; every: number; at?: [number, number] }[] = [
+  { name: 'c_sonde', freq: 404.5e6, minutes: 60, every: 0, at: [22, 50] }, { name: 'c_aircraft', freq: 1090e6, minutes: 5, every: 45 }, { name: 'c_ship', freq: 162e6, minutes: 5, every: 60 }, { name: 'c_mesh', freq: 869.525e6, minutes: 10, every: 60 },
+];
+/** The next time of day in UTC. */
+const next = (h: number, m: number) => { const d = new Date(serverNow()); d.setUTCHours(h, m, 0, 0); return +d + (+d < serverNow() ? 86400e3 : 0); };
 const data = signal<Data | null>(null);
 const load = () => api<Data>('GET', '/planner').then((d) => (data.value = d)).catch((e) => say(e.message));
 const when = (ms: number) => new Date(ms).toLocaleString(lang.value, { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -133,8 +139,9 @@ export function PlannerPage() {
         </div>}
       </section>
       {admin.value && <section class="panel">
-        <h2>{tr(edit ? 'planChange' : 'planRecording')}</h2>
-        <form key={edit?.id ?? 0} class="grid" onSubmit={add}>
+        <h2>{tr(edit?.id ? 'planChange' : 'planRecording')}</h2>
+        {!edit?.id && <div class="chips"><small class="muted">{tr('templates')}</small>{TEMPLATES.map((t) => <button key={t.name} class="chip" onClick={() => change({ id: 0, name: tr(t.name), freq: t.freq, mode: 'decode', start: t.at ? next(...t.at) : serverNow() + 300_000, minutes: t.minutes, repeat: t.every ? 'interval' : 'daily', every: t.every })}>{tr(t.name)}</button>)}</div>}
+        <form key={`${edit?.id ?? 0}${edit?.name ?? ''}`} class="grid" onSubmit={add}>
           <label>{tr('name')}<input name="name" required maxLength={80} defaultValue={edit?.name} /></label>
           <label>{tr('frequency')}<input name="freq" required defaultValue={freqText(edit?.freq ?? freq.value)} /></label>
           <label>{tr('mode')}<select name="mode" value={kind || mode.value} onChange={(e) => setKind(e.currentTarget.value)}><option value="decode">{tr('decodeOnly')}</option>{['am', 'nfm', 'wfm', 'usb', 'lsb', 'cw'].map((m) => <option key={m} value={m}>{m.toUpperCase()}</option>)}</select></label>
@@ -142,7 +149,7 @@ export function PlannerPage() {
           <label>{tr('lengthMinutes')}<input name="minutes" type="number" min={1} max={720} defaultValue={edit?.minutes ?? 30} required /></label>
           <label>{tr('repeat')}<select name="repeat" value={repeat} onChange={(e) => setRepeat(e.currentTarget.value)}><option value="once">{tr('once')}</option><option value="daily">{tr('daily')}</option><option value="weekly">{tr('weekly')}</option><option value="interval">{tr('interval')}</option></select></label>
           {repeat === 'interval' && <label>{tr('everyMinutes')}<input name="every" type="number" min={5} max={1440} defaultValue={edit?.every || 60} required /></label>}
-          <button class="primary">{tr(edit ? 'save' : 'add')}</button>{edit && <button type="button" onClick={() => change(null)}>{tr('cancel')}</button>}
+          <button class="primary">{tr(edit?.id ? 'save' : 'add')}</button>{edit && <button type="button" onClick={() => change(null)}>{tr('cancel')}</button>}
           {(kind || mode.value) === 'decode' && <p class="muted">{tr('decodeOnlyHint')}</p>}
         </form>
         {d.plans.length > 0 && <ul class="plain">{d.plans.map((p) => <li key={p.id}><span>{p.name} <small class="muted">{freqText(p.freq)} · {when(p.start)} · {p.minutes} min · {p.repeat === 'interval' ? `${tr('ifEvery')} ${p.every} min` : tr(p.repeat)}{p.mode === 'decode' && ` · ${tr('decodeOnly')}`}</small></span><button class="link" onClick={() => change(p)}>{tr('change')}</button><button class="link" onClick={() => void api('DELETE', `/planner/${p.id}`).then(load)}>{tr('remove')}</button></li>)}</ul>}

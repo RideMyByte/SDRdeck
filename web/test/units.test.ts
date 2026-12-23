@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 (globalThis as any).localStorage = { getItem: () => 'en', setItem() {} };
 (globalThis as any).document = { documentElement: {} };
-const { brief, moved, parseFreq, freqText, km, wav, compass } = await import('../src/format');
+const { brief, inARow, moved, parseFreq, freqText, km, wav, compass } = await import('../src/format');
 const { BANDS, BLOCKS, PRESETS, SCANS, bandAt, dataMode, fromLink, identify, linkTo, programMode, snap, square, together, usualMode } = await import('../src/bands');
 
 test('frequency input', () => {
@@ -181,4 +181,9 @@ test('short texts and moved entries', () => {
   assert.equal(brief('ONE\n  TWO'), 'ONE TWO');
   assert.equal(brief('alpha beta gamma', 12), 'alpha beta …');
   assert.deepEqual([moved([1, 2, 3], 0, 2), moved([1, 2, 3], 2, 0), moved([1, 2, 3], 1, 1)], [[2, 3, 1], [3, 1, 2], [1, 2, 3]]);
+});
+test('messages of one sender in a row are one entry', () => {
+  const e = (id: number, source: string | null, data = {}) => ({ id, source, category: 'sonde', decoder: 'rs41', data });
+  assert.deepEqual(inARow([e(5, 'A'), e(4, 'A'), e(3, 'B'), e(2, 'A'), e(1, null), e(0, null)]).map((v) => v.map((x) => x.id)), [[5, 4], [3], [2], [1], [0]]);
+  assert.equal(inARow([e(2, 'A', { message: 'x' }), e(1, 'A', { message: 'y' })]).length, 2);
 });

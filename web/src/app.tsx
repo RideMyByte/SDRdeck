@@ -10,6 +10,7 @@ import { PlannerPage, skip } from './planner';
 import { StationsPage } from './stations';
 import { SettingsPage } from './settings';
 import { SituationPage } from './situation';
+import { Safe } from './safe';
 import { Simple } from './simple';
 import { freqText } from './format';
 import { tr, type Key } from './i18n';
@@ -115,7 +116,7 @@ export function App() {
         <ViewSwitch />
       </header>
       {notices}
-      <main class={`page-${page.value}`}>
+      <main class={`page-${page.value}`}><Safe key={page.value}>
         {page.value === 'listen' && <Listen />}
         {page.value === 'map' && <Suspense fallback={<div class="splash">{tr('loading')}</div>}><MapPage /></Suspense>}
         {page.value === 'stations' && <StationsPage />}
@@ -124,7 +125,7 @@ export function App() {
         {page.value === 'plan' && <PlannerPage />}
         {page.value === 'situation' && i.user.role !== 'guest' && <SituationPage />}
         {page.value === 'settings' && <SettingsPage />}
-      </main>
+      </Safe></main>
       {message}
     </div>
   );

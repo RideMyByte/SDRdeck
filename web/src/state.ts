@@ -412,6 +412,11 @@ export function tune(f: number, m?: Mode, station = false) {
   clearTimeout(lookTimer);
   if (!playing.value && outside(f)) lookTimer = window.setTimeout(() => { if (!playing.value && outside(freq.value)) send({ type: 'look', freq: freq.value }); }, 400);
 }
+/** Bring the receiver to a band without sound, so that its decoders work there. What was playing ends. */
+export function moveTo(f: number, m: Mode) {
+  if (playing.value) stop();
+  tune(f, m);
+}
 export function setMode(m: Mode, digital = false) {
   digitalOnly.value = digital;
   if (m !== mode.value) dab.value = null;

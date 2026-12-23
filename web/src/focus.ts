@@ -3,3 +3,7 @@ import { signal } from '@preact/signals';
 export const focus = signal<[number, number] | null>(null);
 /** The map shows what was heard in the last minutes. */
 export const mapMinutes = signal(60);
+/** End of that time; null follows the clock. */
+export const mapUntil = signal<number | null>(null);
+/** The timeline is open. */
+export const timeline = signal(false);

@@ -48,6 +48,8 @@ pub struct Query {
     pub unverified: bool,
     /// Only messages that people wrote.
     pub chat: bool,
+    /// Only messages of this network, together with `chat`.
+    pub net: Option<String>,
     /// Only what a rule of the administrator asked for.
     #[serde(skip)]
     pub alerts: bool,
@@ -55,6 +57,10 @@ pub struct Query {
 }
 
 impl Event {
+    /// Something a person wrote, in the network `net` if one is named.
+    pub fn is_chat(&self, net: Option<&str>) -> bool {
+        matches!(self.category.as_str(), "mesh" | "aprs") && self.data["message"].is_string() && net.is_none_or(|n| self.data["net"].as_str().unwrap_or("aprs") == n)
+    }
     /// Guests do not learn what the administrator looks for.
     pub fn without_alert(mut self) -> Self {
         if let Some(d) = self.data.as_object_mut() {
@@ -73,11 +79,14 @@ fn clean(text: &str) -> String {
 const POSITION_INTERVAL_MS: i64 = 10_000;
 const DUPLICATE_MS: i64 = 15_000;
 const RECENT: usize = 2000;
+const TRAIL_MS: i64 = 60_000;
 
 #[derive(Default)]
 struct Memory {
     last_text: HashMap<(String, String), i64>,
     last_position: HashMap<(String, String), i64>,
+    /// The same for what is kept for the timeline of the map.
+    last_trail: HashMap<(String, String), i64>,
     /// Rule and sender of the last alerts.
     alerted: HashMap<(String, String), i64>,
     recent: VecDeque<Event>,
@@ -143,6 +152,7 @@ impl Events {
             .execute(params![e.time, e.category, e.decoder, e.freq, e.source, e.name, e.lat, e.lon, e.alt, e.snr, e.valid, e.text, e.data.to_string()])?;
             e.id = c.last_insert_rowid();
         } else {
+            self.trail(&settings, &e)?;
             let mut m = self.mem.lock().unwrap();
             m.unsaved -= 1;
             e.id = m.unsaved;
@@ -158,6 +168,39 @@ impl Events {
         }
         let _ = self.tx.send(e);
         Ok(true)
+    }
+
+    /// One position a minute of aircraft and ships, if the administrator wants that.
+    fn trail(&self, s: &Settings, e: &Event) -> Result<()> {
+        let (Some(source), Some(lat), Some(lon)) = (&e.source, e.lat, e.lon) else { return Ok(()) };
+        if s.trail_days == 0 || !e.valid || !matches!(e.category.as_str(), "aircraft" | "ship") {
+            return Ok(());
+        }
+        {
+            let mut m = self.mem.lock().unwrap();
+            let key = (e.category.clone(), source.clone());
+            if m.last_trail.get(&key).is_some_and(|t| (e.time - t).abs() < TRAIL_MS) {
+                return Ok(());
+            }
+            m.last_trail.retain(|_, t| e.time - *t < TRAIL_MS);
+            m.last_trail.insert(key, e.time);
+        }
+        let course = e.data["course"].as_f64().or(e.data["track"].as_f64());
+        self.db.conn().prepare_cached("INSERT INTO trails(time,category,decoder,freq,source,name,lat,lon,alt,course,speed) VALUES (?,?,?,?,?,?,?,?,?,?,?)")?
+            .execute(params![e.time, e.category, e.decoder, e.freq, source, e.name, lat, lon, e.alt, course, e.data["speed"].as_f64()])?;
+        Ok(())
+    }
+    /// Hour, kind and number of positions; LoRa networks as "mesh:name".
+    pub fn position_hours(&self, since: i64, hidden: &[String]) -> Result<Vec<(i64, String, i64)>> {
+        let c = self.db.conn();
+        let mut s = c.prepare_cached(
+            "SELECT time/3600000*3600000 AS hour, CASE WHEN category='mesh' AND net IS NOT NULL THEN 'mesh:'||net ELSE category END AS kind, count(*) FROM (
+               SELECT time,category,decoder,json_extract(data,'$.net') AS net FROM events WHERE time>=?1 AND lat IS NOT NULL AND lon IS NOT NULL AND source IS NOT NULL AND valid=1
+               UNION ALL SELECT time,category,decoder,NULL FROM trails WHERE time>=?1)
+             WHERE decoder NOT IN (SELECT value FROM json_each(?2)) GROUP BY hour,kind ORDER BY hour",
+        )?;
+        let v = s.query_map(params![since, serde_json::to_string(hidden)?], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<Result<_, _>>()?;
+        Ok(v)
     }
 
     /// Digital radios often send only their number.
@@ -251,7 +294,11 @@ impl Events {
             p.extend(l.into_iter().map(|s| Sql::from(s.to_string())));
         }
         if q.chat {
-            sql.push_str(" AND json_extract(data,'$.message') IS NOT NULL");
+            if let Some(n) = &q.net {
+                sql.push_str(" AND coalesce(json_extract(data,'$.net'),'aprs')=?");
+                p.push(n.clone().into());
+            }
+            sql.push_str(" AND json_extract(data,'$.message') IS NOT NULL AND category IN ('mesh','aprs')");
         }
         if q.alerts {
             sql.push_str(" AND json_extract(data,'$.alert') IS NOT NULL");
@@ -279,16 +326,18 @@ impl Events {
         self.mem.lock().unwrap().recent.iter().filter(|e| e.id < 0).cloned().collect()
     }
 
-    /// Latest position of every sender since `since`, with a short track.
-    pub fn positions(&self, since: i64) -> Result<Vec<Value>> {
-        let mut all: Vec<Event> = self.unsaved().into_iter().filter(|e| e.time >= since && e.valid && e.lat.is_some() && e.lon.is_some() && e.source.is_some()).collect();
+    /// Latest position of every sender between two times, with a track of places and times.
+    pub fn positions(&self, since: i64, until: i64) -> Result<Vec<Value>> {
+        let mut all: Vec<Event> = self.unsaved().into_iter().filter(|e| e.time >= since && e.time < until && e.valid && e.lat.is_some() && e.lon.is_some() && e.source.is_some()).collect();
         let c = self.db.conn();
         let mut s = c.prepare_cached(
             "SELECT category,source,name,lat,lon,alt,time,freq,text,decoder,json_extract(data,'$.locator'),
                     coalesce(json_extract(data,'$.course'),json_extract(data,'$.track')),json_extract(data,'$.speed'),json_extract(data,'$.symbol'),json_extract(data,'$.net') FROM events
-             WHERE time>=? AND lat IS NOT NULL AND lon IS NOT NULL AND source IS NOT NULL AND valid=1 ORDER BY time DESC LIMIT 20000",
+             WHERE time>=?1 AND time<?2 AND lat IS NOT NULL AND lon IS NOT NULL AND source IS NOT NULL AND valid=1
+             UNION ALL SELECT category,source,name,lat,lon,alt,time,freq,coalesce(name,source),decoder,NULL,course,speed,NULL,NULL FROM trails WHERE time>=?1 AND time<?2
+             ORDER BY 7 DESC LIMIT 100000",
         )?;
-        let stored = s.query_map([since], |r| {
+        let stored = s.query_map([since, until], |r| {
             Ok(Event {
                 category: r.get(0)?, source: r.get(1)?, name: r.get(2)?, lat: r.get(3)?, lon: r.get(4)?, alt: r.get(5)?, time: r.get(6)?,
                 freq: r.get(7)?, text: r.get(8)?, decoder: r.get(9)?,
@@ -305,16 +354,16 @@ impl Events {
             let key = (e.category.clone(), e.source.clone().unwrap_or_default());
             if let Some(v) = map.get_mut(&key) {
                 // A balloon is followed for hours, everything else for a moment.
-                let most = if e.category == "sonde" { 2000 } else { 200 };
+                let most = if e.category == "sonde" { 2000 } else { 500 };
                 if let Some(t) = v["track"].as_array_mut().filter(|t| t.len() < most) {
-                    t.push(serde_json::json!([e.lat, e.lon]));
+                    t.push(serde_json::json!([e.lat, e.lon, e.time]));
                 }
                 continue;
             }
             let course = if e.data["course"].is_null() { &e.data["track"] } else { &e.data["course"] };
             map.insert(key.clone(), serde_json::json!({
                 "category": e.category, "source": e.source, "name": e.name, "lat": e.lat, "lon": e.lon, "alt": e.alt,
-                "time": e.time, "freq": e.freq, "text": e.text, "decoder": e.decoder, "locator": e.data["locator"], "course": course, "speed": e.data["speed"], "symbol": e.data["symbol"], "net": e.data["net"], "track": [[e.lat, e.lon]],
+                "time": e.time, "freq": e.freq, "text": e.text, "decoder": e.decoder, "locator": e.data["locator"], "course": course, "speed": e.data["speed"], "symbol": e.data["symbol"], "net": e.data["net"], "track": [[e.lat, e.lon, e.time]],
             }));
             order.push(key);
         }
@@ -381,6 +430,7 @@ impl Events {
         for k in cats {
             n += c.execute("DELETE FROM events WHERE category=? AND time<?", params![k, now_ms() - s.keep_days(&k) as i64 * 86_400_000])?;
         }
+        n += c.execute("DELETE FROM trails WHERE time<?", [now_ms() - s.trail_days as i64 * 86_400_000])?;
         drop(c);
         if let Some(dir) = crate::decoder::runner::PICTURES.get() {
             let keep = std::time::Duration::from_secs(s.keep_days("picture") as u64 * 86_400);
@@ -482,8 +532,41 @@ mod tests {
         assert_eq!(texts, ["four", "three", "one"], "one alert an hour for signs of life, one for every message");
         assert_eq!((s["counts"][0]["events"].as_i64(), s["counts"][0]["sources"].as_i64(), s["chat"].as_array().unwrap().len()), (Some(4), Some(1), 2));
         assert!(crate::calls::news(&db, 0).unwrap()["count"].is_i64());
+        let chat = |net: &str| v.query(&Query { chat: true, net: Some(net.into()), ..Default::default() }).unwrap().len();
+        assert_eq!((chat("aprs"), chat("meshcore")), (2, 0));
+        let m = |category: &str, data| Event { category: category.into(), data, ..Default::default() };
+        assert!(m("mesh", serde_json::json!({"message": "x", "net": "meshcom"})).is_chat(Some("meshcom")) && !m("aircraft", serde_json::json!({"message": "x"})).is_chat(None));
+        assert!(!m("mesh", Value::Null).is_chat(None) && !m("mesh", serde_json::json!({"message": 4})).is_chat(None));
         let hidden = v.summary(now - 1000, &["test".into()]).unwrap();
         assert!(hidden["counts"].as_array().unwrap().is_empty() && hidden["alerts"].as_array().unwrap().is_empty());
+    }
+    #[test]
+    fn trails_for_the_timeline() {
+        let db = Db::memory().unwrap();
+        let v = Events::new(db.clone());
+        let e = |time, lat: f64| Event { category: "aircraft".into(), data: serde_json::json!({"track": 90.0}), ..ev(time, "3C1234", &format!("at {lat}"), Some((lat, 7.0))) };
+        let now = now_ms();
+        let save = |days| Settings { trail_days: days, keep: [("aircraft".to_string(), 0)].into(), ..Default::default() }.save(&db).unwrap();
+        let stored = || db.conn().query_row("SELECT count(*) FROM trails", [], |r| r.get::<_, i64>(0)).unwrap();
+        save(0);
+        v.add(e(now - 9 * 60_000, 50.0)).unwrap();
+        assert_eq!(stored(), 0, "only on request");
+        save(7);
+        for (ago, lat) in [(8, 51.0), (5, 52.0), (1, 53.0)] {
+            v.add(e(now - ago * 60_000, lat)).unwrap();
+            v.add(e(now - ago * 60_000 + 20_000, lat + 0.1)).unwrap();
+        }
+        assert_eq!(stored(), 3, "one a minute");
+        // As after a restart, when nothing is remembered.
+        let v = Events::new(db.clone());
+        let p = v.positions(now - 6 * 60_000, now).unwrap();
+        assert_eq!((p.len(), p[0]["lat"].as_f64(), p[0]["track"].as_array().unwrap().len(), p[0]["course"].as_f64()), (1, Some(53.0), 2, Some(90.0)));
+        assert_eq!(v.positions(0, now - 7 * 60_000).unwrap()[0]["lat"].as_f64(), Some(51.0));
+        assert_eq!(v.position_hours(0, &[]).unwrap().iter().map(|h| h.2).sum::<i64>(), 3);
+        assert!(v.position_hours(0, &["test".into()]).unwrap().is_empty());
+        save(0);
+        v.cleanup().unwrap();
+        assert_eq!(stored(), 0);
     }
     #[test]
     fn reports_keep_lines() {
@@ -506,7 +589,7 @@ mod tests {
         assert!(e.add(ev(t, "C", "p1", Some((51.0, 7.0)))).unwrap());
         assert!(!e.add(ev(t + 1000, "C", "p2", Some((51.0, 7.1)))).unwrap());
         assert!(e.add(ev(t + 11_000, "C", "p3", Some((51.0, 7.2)))).unwrap());
-        let p = e.positions(0).unwrap();
+        let p = e.positions(0, i64::MAX).unwrap();
         assert_eq!(p.len(), 1);
         assert_eq!(p[0]["lon"], 7.2);
         assert_eq!(p[0]["track"].as_array().unwrap().len(), 2);
@@ -540,7 +623,7 @@ mod tests {
         assert_eq!(e.unsaved().len(), 1);
         e.add(Event { category: "ship".into(), ..ev(now_ms(), "S", "boat", Some((51.0, 7.0))) }).unwrap();
         assert!(e.query(&Query::default()).unwrap().is_empty(), "ships are not stored by default");
-        assert_eq!(e.positions(0).unwrap().len(), 1, "but they are on the map");
+        assert_eq!(e.positions(0, i64::MAX).unwrap().len(), 1, "but they are on the map");
     }
 
     #[test]

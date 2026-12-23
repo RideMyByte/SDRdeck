@@ -71,3 +71,13 @@ export function brief(text: string, max = 110): string {
   const t = text.replace(/\s+/g, ' ').trim();
   return t.length <= max ? t : `${t.slice(0, max).replace(/\s+\S*$/, '')} …`;
 }
+/** Neighbours in a list with the same sender and kind belong together. */
+export function inARow<T extends { source: string | null; category: string; decoder: string; data?: any }>(list: T[]): T[][] {
+  const out: T[][] = [];
+  for (const e of list) {
+    const o = out.at(-1), l = o?.[0];
+    // What people write stays separate.
+    if (l && e.source && l.source === e.source && l.category === e.category && l.decoder === e.decoder && !e.data?.message && !l.data?.message) o!.push(e); else out.push([e]);
+  }
+  return out;
+}

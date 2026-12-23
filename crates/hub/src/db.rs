@@ -74,6 +74,10 @@ UPDATE users SET signed_in=(SELECT max(expires)-5184000000 FROM sessions WHERE s
 ", "
 -- Minutes between the runs of a plan that comes back all day.
 ALTER TABLE plans ADD COLUMN every INTEGER NOT NULL DEFAULT 0;
+", "
+-- Where aircraft and ships were, for the timeline of the map, when their messages are not stored.
+CREATE TABLE trails (time INTEGER NOT NULL, category TEXT NOT NULL, decoder TEXT NOT NULL, freq REAL, source TEXT NOT NULL, name TEXT, lat REAL NOT NULL, lon REAL NOT NULL, alt REAL, course REAL, speed REAL);
+CREATE INDEX trails_time ON trails(time);
 "];
 
 impl Db {

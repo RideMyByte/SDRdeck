@@ -89,6 +89,7 @@ pub fn router(app: Shared, web: &std::path::Path) -> Router {
         .route("/mesh", get(mesh_nodes))
         .route("/sondes", get(sondes))
         .route("/positions", get(positions))
+        .route("/positions/hours", get(position_hours))
         .route("/bookmarks", get(bookmarks).post(add_bookmark))
         .route("/bookmarks/{id}", delete(remove_bookmark))
         .route("/calls", get(list_calls).post(add_call))
@@ -329,12 +330,12 @@ async fn query(State(a): State<Shared>, h: HeaderMap, Query(q): Query<events::Qu
     let u = user(&a, &h, Role::Guest)?;
     let live = q.before.is_none() && q.q.is_none() && q.source.is_none() && q.since.is_none() && q.until.is_none();
     let (cats, unverified, hide) = (q.category.clone().filter(|c| !c.is_empty()), q.unverified, hidden(&a, &u));
-    let guest = u.role == Role::Guest;
+    let (guest, chat, net) = (u.role == Role::Guest, q.chat, q.net.clone());
     let mut v = load(a.clone(), u, q).await?;
     if live {
         // Categories that are not stored are still shown while the hub runs.
         v.extend(a.events.unsaved().into_iter().filter(|e| {
-            cats.as_ref().is_none_or(|c| c.split(',').any(|c| c == e.category)) && (unverified || e.valid) && !hide.contains(&e.decoder)
+            cats.as_ref().is_none_or(|c| c.split(',').any(|c| c == e.category)) && (unverified || e.valid) && !hide.contains(&e.decoder) && (!chat || e.is_chat(net.as_deref()))
         }));
         v.sort_by_key(|e| -e.time);
         if guest {
@@ -416,11 +417,24 @@ async fn sondes(State(a): State<Shared>, h: HeaderMap, Query(s): Query<Since>) -
     let since = now_ms() - s.minutes.unwrap_or(10_080).clamp(1, 1_051_200) * 60_000;
     Ok(Json(blocking(move || a.events.sondes(since)).await?))
 }
-async fn positions(State(a): State<Shared>, h: HeaderMap, Query(s): Query<Since>) -> Result<Json<Vec<Value>>> {
+#[derive(Deserialize)]
+struct Period {
+    minutes: Option<i64>,
+    /// End in milliseconds since 1970; missing means now.
+    until: Option<i64>,
+}
+/// How many positions of each kind came in every hour of the last week.
+async fn position_hours(State(a): State<Shared>, h: HeaderMap) -> Result<Json<Vec<(i64, String, i64)>>> {
     let u = user(&a, &h, Role::Guest)?;
     let hide = hidden(&a, &u);
-    let since = now_ms() - s.minutes.unwrap_or(60).clamp(1, 10_080) * 60_000;
-    let v = blocking(move || a.events.positions(since)).await?;
+    Ok(Json(blocking(move || a.events.position_hours(now_ms() - 7 * 86_400_000, &hide)).await?))
+}
+async fn positions(State(a): State<Shared>, h: HeaderMap, Query(s): Query<Period>) -> Result<Json<Vec<Value>>> {
+    let u = user(&a, &h, Role::Guest)?;
+    let hide = hidden(&a, &u);
+    let until = s.until.unwrap_or(i64::MAX);
+    let since = until.min(now_ms()).saturating_sub(s.minutes.unwrap_or(60).clamp(1, 10_080) * 60_000);
+    let v = blocking(move || a.events.positions(since, until)).await?;
     Ok(Json(v.into_iter().filter(|e| !hide.iter().any(|d| e["decoder"] == **d)).collect()))
 }
 

@@ -6,6 +6,7 @@ import { focus, mapMinutes } from './focus';
 import { ago, freqText, kmText, phase } from './format';
 import { lang, tr } from './i18n';
 import { api, events, hear } from './state';
+import { Places } from './places';
 import { Icon } from './symbols';
 
 export interface Sonde { id: string; type: string | null; freq: number | null; first: number; last: number; count: number; lat: number; lon: number; alt: number | null; top: number; top_time: number; climb: number | null; speed: number | null; heading: number | null; temp: number | null; humidity: number | null; pressure: number | null; curve: [number, number][] }
@@ -29,7 +30,8 @@ export function Sondes() {
   const now = serverNow();
   return (
     <section class="panel sondes">
-      <div class="title"><h2>{tr('c_sonde')}</h2><button class="chip" onClick={() => { hear(404.5e6, 'nfm'); location.hash = '#/listen'; }}>{tr('soSearch')}</button></div>
+      <div class="title"><h2>{tr('c_sonde')}</h2></div>
+      <Places of="sonde" />
       <p class="muted">{tr('soHint')}</p>
       {!list ? <p class="muted">{tr('loading')}</p> : !list.length ? <p class="muted">{tr('soNone')}</p> : <ul class="plain">{list.map((s) => {
         const p = phase(s, now), km = distanceTo(s);

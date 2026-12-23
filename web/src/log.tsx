@@ -6,7 +6,11 @@ import { Check } from './check';
 import { Sondes } from './sondes';
 import { Skies } from './skies';
 import { Today } from './today';
-import { EventRow, HUE } from './events';
+import { EventRow, HUE, hueOf } from './events';
+import { inARow } from './format';
+import { Places } from './places';
+import { Safe } from './safe';
+import { Icon, symbolOf } from './symbols';
 import { category, lang, tr } from './i18n';
 import { api, events, info, say, type Ev } from './state';
 
@@ -20,11 +24,16 @@ export function Log() {
   return (
     <div class="log">
       <div class="chips groups" role="tablist">{tabs.map(([t, name]) => <button key={t} role="tab" class="chip" aria-selected={tab.value === t} aria-pressed={tab.value === t} onClick={() => (tab.value = t)}>{tr(name)}</button>)}</div>
-      {tab.value === 'today' ? <Today open={(t, c) => { if (c) filter.value = { category: c, q: '', unverified: false }; tab.value = t; }} /> : tab.value === 'weather' ? <Skies /> : tab.value === 'sondes' ? <Sondes /> : tab.value === 'chat' ? <Chat /> : tab.value === 'nodes' && !guest ? <Nodes /> : tab.value === 'calls' && !guest ? <Calls /> : tab.value === 'check' && !guest ? <Check /> : <Messages />}
+      <Safe key={tab.value}>{tab.value === 'today' ? <Today open={(t, c) => { if (c) filter.value = { category: c, q: '', unverified: false }; tab.value = t; }} /> : tab.value === 'weather' ? <Skies /> : tab.value === 'sondes' ? <Sondes /> : tab.value === 'chat' ? <Chat /> : tab.value === 'nodes' && !guest ? <Nodes /> : tab.value === 'calls' && !guest ? <Calls /> : tab.value === 'check' && !guest ? <Check /> : <Messages />}</Safe>
     </div>
   );
 }
 
+function days(list: Ev[]): [string, Ev[]][] {
+  const m = new Map<string, Ev[]>();
+  for (const e of list) { const d = new Date(e.time).toLocaleDateString(lang.value, { weekday: 'long', day: 'numeric', month: 'long' }), v = m.get(d); if (v) v.push(e); else m.set(d, [e]); }
+  return [...m];
+}
 function Messages() {
   const [list, setList] = useState<Ev[] | null>(null);
   const [end, setEnd] = useState(false);
@@ -53,16 +62,12 @@ function Messages() {
     <>
       <div class="filters">
         <input type="search" placeholder={tr('search')} aria-label={tr('search')} value={f.q} onInput={(e) => (filter.value = { ...f, q: e.currentTarget.value })} />
-        <select aria-label={tr('all')} value={f.category} onChange={(e) => (filter.value = { ...f, category: e.currentTarget.value })}>
-          <option value="">{tr('all')}</option>{Object.keys(HUE).map((c) => <option key={c} value={c}>{category(c)}</option>)}
-        </select>
         <label class="check"><input type="checkbox" checked={f.unverified} onChange={(e) => (filter.value = { ...f, unverified: e.currentTarget.checked })} />{tr('unverified')}</label>
         <span class="export">{tr('export')}: <a href={`/api/events.csv?${query()}`} download>CSV</a> <a href={`/api/events.jsonl?${query()}`} download>JSON</a></span>
       </div>
-      {list === null ? <p class="muted">{tr('loading')}</p> : all.length === 0 ? <p class="muted">{tr('noResults')}</p> : <ul class="events full">{all.map((e, i) => {
-        const day = (t: number) => new Date(t).toLocaleDateString(lang.value, { weekday: 'long', day: 'numeric', month: 'long' });
-        return <>{(!i || day(all[i - 1].time) !== day(e.time)) && <li key={`d${e.time}`} class="day">{day(e.time)}</li>}<EventRow key={e.id} e={e} full /></>;
-      })}</ul>}
+      <div class="chips groups kinds">{['', ...Object.keys(HUE).filter((c) => c !== 'radio')].map((c) => <button key={c} class="chip" aria-pressed={f.category === c} style={c ? { '--hue': hueOf(c) } : undefined} onClick={() => (filter.value = { ...f, category: c })}>{c && <Icon of={symbolOf(c)} />}{c ? category(c) : tr('all')}</button>)}</div>
+      <Places of={f.category} />
+      {list === null ? <p class="muted">{tr('loading')}</p> : all.length === 0 ? <p class="muted">{tr('noResults')}</p> : <ul class="events full">{days(all).map(([d, v]) => [<li key={d} class="day">{d}</li>, ...inARow(v).map((r) => <EventRow key={r[0].id} e={r[0]} rest={r.slice(1)} full />)])}</ul>}
       {last && !end && <button class="more" onClick={() => void load(last.id)}>{tr('more')}</button>}
     </>
   );
