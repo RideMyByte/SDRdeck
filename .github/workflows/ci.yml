@@ -23,6 +23,18 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: sudo apt-get update && sudo apt-get install -y libsoapysdr-dev libopus-dev pkg-config
+      - run: rustup toolchain install 1.85 --profile minimal && rustup default 1.85
+      - run: cargo build --locked -p sdrdeck-hub -p sdrdeck-edge
+      - run: npm ci && npm run build && npx playwright install --with-deps chromium
+        working-directory: web
+      - run: web/e2e/run.sh target/debug
   helpers:
     runs-on: ubuntu-latest
     steps:

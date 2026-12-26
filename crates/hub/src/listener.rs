@@ -5,7 +5,7 @@ use sdrdeck_dsp::{demod::{Demodulator, Mode, Squelch}, denoise::Denoiser, C32};
 use sdrdeck_proto::Tuning;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -16,6 +16,12 @@ use tokio::sync::broadcast::error::RecvError;
 enum Command {
     View { center: f64, span: f64, bins: u32, fps: f32 },
     CloseView,
+    /// The page is out of sight, since `for_ms`, or on screen again.
+    Background { hidden: bool, #[serde(default)] for_ms: u64 },
+    /// Answer to the question whether others may have the receiver.
+    Share { keep: bool },
+    /// No longer wait for the receiver.
+    Waive,
     /// Show a frequency without listening to it.
     Look { freq: f64 },
     /// Start listening or change the settings. The receiver is retuned if that is needed and allowed.
@@ -134,28 +140,24 @@ struct Scan {
 /// Time after a retune until the spectrum shows the new place only.
 const SETTLE: Duration = Duration::from_millis(350);
 
-static ADMINS: AtomicUsize = AtomicUsize::new(0);
-struct Presence(Shared, Role, i64, String);
+struct Presence(Shared, Role, i64, String, u64);
 /// Pages open per signed-in account, by name.
 static ONLINE: Mutex<BTreeMap<String, usize>> = Mutex::new(BTreeMap::new());
 pub fn online() -> BTreeMap<String, usize> {
     ONLINE.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 impl Presence {
-    fn new(a: Shared, u: &User) -> Self {
+    fn new(a: Shared, u: &User, id: u64) -> Self {
         let role = u.role;
         a.listeners.fetch_add(1, Ordering::Relaxed);
         if role > Role::Guest {
             *ONLINE.lock().unwrap_or_else(|e| e.into_inner()).entry(u.name.clone()).or_default() += 1;
             a.auth.seen(u.id);
         }
-        if role == Role::Admin {
-            ADMINS.fetch_add(1, Ordering::Relaxed);
-        }
         if role > Role::Guest {
-            MEMBERS.fetch_add(1, Ordering::Relaxed);
+            members().insert(id, Member { role, used: Instant::now(), sound: false, gave: false });
         }
-        Self(a, role, u.id, u.name.clone())
+        Self(a, role, u.id, u.name.clone(), id)
     }
 }
 impl Drop for Presence {
@@ -172,28 +174,84 @@ impl Drop for Presence {
             drop(on);
             self.0.auth.seen(self.2);
         }
-        if self.1 == Role::Admin {
-            ADMINS.fetch_sub(1, Ordering::Relaxed);
-        }
-        if self.1 > Role::Guest {
-            MEMBERS.fetch_sub(1, Ordering::Relaxed);
-        }
+        members().remove(&self.4);
     }
 }
 
-/// Accounts that are connected. While there are any, visitors leave the receiver where it is.
-static MEMBERS: AtomicUsize = AtomicUsize::new(0);
-/// Keeps visitors off the receiver while the hub itself measures, as if an account were connected.
+/// Measurements of the hub itself. Nobody is asked about these; they end by themselves.
+static HOLDS: AtomicUsize = AtomicUsize::new(0);
+/// Keeps visitors off the receiver while the hub itself measures.
 pub struct Hold;
 pub fn hold() -> Hold {
-    MEMBERS.fetch_add(1, Ordering::Relaxed);
+    HOLDS.fetch_add(1, Ordering::Relaxed);
     Hold
 }
 impl Drop for Hold {
     fn drop(&mut self) {
-        MEMBERS.fetch_sub(1, Ordering::Relaxed);
+        HOLDS.fetch_sub(1, Ordering::Relaxed);
     }
 }
+
+/// A connected account. It keeps the receiver from those below it while it uses it.
+struct Member {
+    role: Role,
+    /// Last time it chose something, or came.
+    used: Instant,
+    /// It is listening or searching.
+    sound: bool,
+    /// It let others have the receiver, until it moves the receiver again.
+    gave: bool,
+}
+impl Member {
+    fn keeps(&self, from: Role) -> bool {
+        self.role > from && !self.gave && (self.sound || self.used.elapsed() < UNUSED)
+    }
+}
+static MEMBERS: Mutex<BTreeMap<u64, Member>> = Mutex::new(BTreeMap::new());
+fn members() -> std::sync::MutexGuard<'static, BTreeMap<u64, Member>> {
+    MEMBERS.lock().unwrap_or_else(|e| e.into_inner())
+}
+/// An open page without sound that nobody touched for this long is not in use.
+const UNUSED: Duration = Duration::from_secs(10 * 60);
+/// Somebody else wants the receiver. Those who keep it are asked once; no answer means yes.
+#[derive(Clone, Copy)]
+struct Request {
+    /// The one who asked. Accounts above this role are asked.
+    from: Role,
+    until: Instant,
+}
+#[derive(Default)]
+struct Requests {
+    open: Option<Request>,
+    /// Connections that wait for the answer. If all of them leave, the question is dropped.
+    waiting: BTreeSet<u64>,
+    /// This connection chose to keep the receiver; until then, or until it leaves, nobody is asked again.
+    quiet: Option<(u64, Instant)>,
+}
+static REQUESTS: Mutex<Requests> = Mutex::new(Requests { open: None, waiting: BTreeSet::new(), quiet: None });
+fn requests() -> std::sync::MutexGuard<'static, Requests> {
+    REQUESTS.lock().unwrap_or_else(|e| e.into_inner())
+}
+/// Time to answer.
+pub static ANSWER_MS: AtomicU64 = AtomicU64::new(45_000);
+const QUIET: Duration = Duration::from_secs(15 * 60);
+/// The open request, after its time is up everybody who was asked has let go.
+fn request() -> Option<Request> {
+    let mut q = requests();
+    let r = q.open?;
+    let mut m = members();
+    if q.waiting.is_empty() {
+        q.open = None;
+    } else if r.until <= Instant::now() {
+        m.values_mut().filter(|m| m.role > r.from).for_each(|m| m.gave = true);
+    }
+    if !m.values().any(|m| m.keeps(r.from)) {
+        q.open = None;
+        q.waiting.clear();
+    }
+    q.open
+}
+
 /// Visitors that are listening.
 struct Seat {
     /// When they last chose something and got it.
@@ -238,6 +296,16 @@ fn outline(s: &crate::edge::EdgeStatus) -> crate::edge::EdgeStatus {
     }
 }
 
+/// A page nobody looks at loses its connection after this time, with or without sound: a forgotten tab must
+/// not keep the receiver. The hub counts itself, because telephones stop the scripts of such pages while the
+/// browser goes on answering pings.
+pub static BACKGROUND_MS: AtomicU64 = AtomicU64::new(5 * 60_000);
+/// When a page has to go. Saying again that it is out of sight never gives it more time.
+fn leave_at(now: Instant, before: Option<Instant>, hidden: bool, for_ms: u64) -> Option<Instant> {
+    let left = BACKGROUND_MS.load(Ordering::Relaxed).saturating_sub(for_ms);
+    hidden.then(|| before.unwrap_or(now + Duration::from_millis(left)))
+}
+
 struct Session {
     app: Shared,
     user: User,
@@ -245,6 +313,12 @@ struct Session {
     audio: Option<Audio>,
     dab: Option<Dab>,
     scan: Option<Scan>,
+    /// Set while the page is out of sight.
+    leave: Option<Instant>,
+    /// This page shows the question whether others may have the receiver.
+    asked: bool,
+    /// This one waits for the answer to that question.
+    waits: bool,
     /// Number for decoders that follow the listener.
     id: u64,
 }
@@ -252,6 +326,7 @@ impl Drop for Session {
     fn drop(&mut self) {
         self.app.decoders.follow(self.id, None);
         SEATS.lock().unwrap().remove(&self.id);
+        requests().waiting.remove(&self.id);
     }
 }
 
@@ -279,12 +354,18 @@ async fn next_signals(r: &mut Option<tokio::sync::watch::Receiver<crate::signals
 fn text(v: Value) -> Message {
     Message::Text(v.to_string().into())
 }
+/// Whole seconds until then.
+fn left(t: Instant) -> u64 {
+    t.saturating_duration_since(Instant::now()).as_millis().div_ceil(1000) as u64
+}
 fn notice(code: &str, detail: &str) -> Message {
     text(json!({"type": "notice", "code": code, "detail": detail}))
 }
 
 pub async fn run(app: Shared, user: User, token: Option<String>, mut ws: WebSocket) {
-    let _here = Presence::new(app.clone(), &user);
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let id = NEXT.fetch_add(1, Ordering::Relaxed);
+    let _here = Presence::new(app.clone(), &user, id);
     let public = user.role == Role::Public;
     let hidden = web::hidden(&app, &user);
     let (mut status, mut errors, mut events) = (app.edge.status(), app.edge.errors(), app.events.subscribe());
@@ -293,9 +374,12 @@ pub async fn run(app: Shared, user: User, token: Option<String>, mut ws: WebSock
     let mut signals = app.signals.get().cloned();
     let mut tick = tokio::time::interval(Duration::from_secs(20));
     let mut last_status = Instant::now() - Duration::from_secs(1);
-    static NEXT: AtomicU64 = AtomicU64::new(0);
-    let mut s = Session { app: app.clone(), user, view: None, audio: None, dab: None, scan: None, id: NEXT.fetch_add(1, Ordering::Relaxed) };
+    let mut s = Session { app: app.clone(), user, view: None, audio: None, dab: None, scan: None, leave: None, asked: false, waits: false, id };
     loop {
+        if s.leave.is_some_and(|t| t <= Instant::now()) {
+            let _ = tokio::time::timeout(Duration::from_secs(2), ws.send(notice("background", ""))).await;
+            return;
+        }
         s.app.decoders.follow(s.id, s.audio.as_ref().map(|a| (a.demod.mode().name().to_string(), a.freq)).or(s.dab.as_ref().map(|d| (d.kind.clone(), d.freq))));
         let out: Vec<Message> = tokio::select! {
             m = ws.recv() => match m {
@@ -377,7 +461,7 @@ pub async fn run(app: Shared, user: User, token: Option<String>, mut ws: WebSock
             }
             _ = tokio::time::sleep(Duration::from_millis(250)) => vec![],
         };
-        for m in out {
+        for m in out.into_iter().chain(s.share()) {
             // A dead connection must not keep a channel busy.
             match tokio::time::timeout(Duration::from_secs(10), ws.send(m)).await {
                 Ok(Ok(())) => {}
@@ -410,7 +494,7 @@ impl Session {
                 // The usual filter of the mode: a wider one could reach beyond the band.
                 Command::Listen { freq, mode, low: None, high: None, squelch, auto_squelch, denoise, opus, blanker: false, notch: false, digital_only: false, service }
             }
-            Command::Stop => c,
+            Command::Stop | Command::Background { .. } | Command::Waive => c,
             Command::Look { freq } if web::public::open(freq) => c,
             // Sent by every browser, but there is no picture of the spectrum here.
             Command::View { .. } | Command::CloseView => return vec![],
@@ -432,6 +516,23 @@ impl Session {
         out
     }
     fn command(&mut self, c: Command) -> Vec<Message> {
+        // Whoever chooses again waits only for what was chosen last.
+        let chosen = matches!(c, Command::Listen { .. } | Command::Look { .. } | Command::Scan { .. } | Command::Tune { .. });
+        if chosen {
+            self.waits = false;
+        }
+        let out = self.obey(c);
+        if chosen && !self.waits {
+            requests().waiting.remove(&self.id);
+        }
+        out
+    }
+    fn obey(&mut self, c: Command) -> Vec<Message> {
+        if matches!(c, Command::Listen { .. } | Command::Look { .. } | Command::Scan { .. } | Command::ScanSkip { .. } | Command::Tune { .. }) {
+            if let Some(m) = members().get_mut(&self.id) {
+                m.used = Instant::now();
+            }
+        }
         match c {
             Command::View { center, span, bins, fps } => {
                 if !center.is_finite() || !span.is_finite() || span <= 0.0 || !fps.is_finite() {
@@ -448,6 +549,28 @@ impl Session {
                 self.view = None;
                 vec![]
             }
+            Command::Share { keep } => {
+                if let (Some(r), true) = (request(), self.user.role > Role::Guest) {
+                    let mut q = requests();
+                    let mut m = members();
+                    if let Some(m) = m.get_mut(&self.id).filter(|m| m.role > r.from) {
+                        (m.gave, m.used) = (!keep, Instant::now());
+                        if keep {
+                            *q = Requests { quiet: Some((self.id, Instant::now() + QUIET)), ..Default::default() };
+                        }
+                    }
+                }
+                vec![]
+            }
+            Command::Waive => {
+                self.waits = false;
+                requests().waiting.remove(&self.id);
+                vec![]
+            }
+            Command::Background { hidden, for_ms } => {
+                self.leave = leave_at(Instant::now(), self.leave, hidden, for_ms);
+                vec![]
+            }
             Command::Stop => {
                 self.scan = None;
                 self.audio = None;
@@ -461,10 +584,11 @@ impl Session {
                 if let Some(m) = self.reserved() {
                     return vec![m];
                 }
+                self.claim();
                 self.app.edge.tune(tuning);
                 vec![]
             }
-            Command::Look { freq } if freq.is_finite() && freq >= 0.0 => self.reach(freq, 10e3).unwrap_or_else(|m| vec![m]),
+            Command::Look { freq } if freq.is_finite() && freq >= 0.0 => self.reach(freq, 10e3, false).unwrap_or_else(|m| vec![m]),
             Command::Look { .. } => vec![notice("bad_request", "frequency")],
             Command::Scan { ranges, hang, locked, denoise, opus } => self.scan(ranges, hang, locked, Sound { auto: true, denoise, opus, ..Default::default() }),
             Command::ScanSkip { lock } => match self.scan.as_mut().and_then(|s| s.core.skip(lock, now_ms())) {
@@ -488,15 +612,77 @@ impl Session {
         self.app.planner.busy.borrow().as_ref().filter(|j| !j.soft).map(|j| text(json!({"type": "notice", "code": "recording", "detail": if self.user.role == Role::Public { "" } else { &j.name }, "until": j.end})))
     }
 
+    /// Whoever moves the receiver has it from now on.
+    fn claim(&self) {
+        if let Some(m) = members().get_mut(&self.id) {
+            m.gave = false;
+        }
+    }
+    /// Those above who use the receiver are asked, if `ask`. Tells what to say to the one who has to wait.
+    fn kept_by_others(&mut self, ask: bool) -> Option<Message> {
+        let from = self.user.role;
+        request();
+        let mut q = requests();
+        if !members().values().any(|m| m.keeps(from)) {
+            return None;
+        }
+        if !ask {
+            self.waits = q.waiting.contains(&self.id);
+            return Some(notice("operator", ""));
+        }
+        if q.quiet.is_some_and(|(id, t)| t > Instant::now() && members().contains_key(&id)) {
+            return Some(notice("operator", ""));
+        }
+        let until = Instant::now() + Duration::from_millis(ANSWER_MS.load(Ordering::Relaxed));
+        // A visitor needs everybody's consent, an account only that of the administrators.
+        let r = q.open.get_or_insert(Request { from, until });
+        r.from = r.from.min(from);
+        let seconds = left(r.until);
+        q.waiting.insert(self.id);
+        self.waits = true;
+        Some(text(json!({"type": "notice", "code": "asked", "detail": "", "seconds": seconds})))
+    }
+    /// Pass on questions and answers about sharing the receiver.
+    fn share(&mut self) -> Vec<Message> {
+        let r = request();
+        let mut out = vec![];
+        let (keeps, gave) = {
+            let mut m = members();
+            match m.get_mut(&self.id) {
+                Some(m) => {
+                    m.sound = self.audio.is_some() || self.dab.is_some() || self.scan.is_some();
+                    (r.is_some_and(|r| m.keeps(r.from)), m.gave)
+                }
+                None => (false, false),
+            }
+        };
+        if keeps != self.asked {
+            self.asked = keeps;
+            out.push(text(json!({"type": "wanted", "seconds": r.filter(|_| keeps).map(|r| left(r.until)), "gave": gave})));
+        }
+        // A search would take the receiver back at its next step.
+        if gave && self.scan.is_some() {
+            out.extend(self.end_scan("taken"));
+        }
+        if self.waits && r.is_none() {
+            self.waits = false;
+            let from = self.user.role;
+            out.push(if members().values().any(|m| m.keeps(from)) { notice("operator", "") } else { text(json!({"type": "free"})) });
+        }
+        out
+    }
     /// Why this person may not move the receiver now. Administrators have priority over accounts, those over visitors.
-    fn barred(&self) -> Option<Message> {
-        match self.user.role {
+    fn barred(&mut self, ask: bool) -> Option<Message> {
+        let no = match self.user.role {
             Role::Admin => None,
-            Role::Listener => (ADMINS.load(Ordering::Relaxed) > 0).then(|| notice("out_of_range", "")),
+            Role::Listener => self.kept_by_others(ask),
             Role::Guest => Some(notice("out_of_range", "")),
             Role::Public => {
-                if MEMBERS.load(Ordering::Relaxed) > 0 {
+                if HOLDS.load(Ordering::Relaxed) > 0 {
                     return Some(notice("operator", ""));
+                }
+                if let Some(m) = self.kept_by_others(ask) {
+                    return Some(m);
                 }
                 if SEATS.lock().unwrap().iter().any(|(id, s)| *id != self.id && s.chosen.elapsed() < TURN) {
                     return Some(notice("shared", ""));
@@ -508,7 +694,11 @@ impl Session {
                 *t = Some(Instant::now());
                 None
             }
+        };
+        if no.is_none() {
+            self.claim();
         }
+        no
     }
 
     fn scan(&mut self, ranges: Vec<Range>, hang: f64, locked: Vec<f64>, sound: Sound) -> Vec<Message> {
@@ -538,7 +728,7 @@ impl Session {
     fn hop(&mut self, c: f64) -> Vec<Message> {
         let d = self.app.edge.status().borrow().device.clone();
         if d.tuning.center != Some(c) {
-            if let Some(m) = self.barred() {
+            if let Some(m) = self.barred(true) {
                 let mut out = self.end_scan("not_allowed");
                 out.push(m);
                 return out;
@@ -609,7 +799,7 @@ impl Session {
     }
 
     /// Bring a frequency into the received range, retuning the receiver if that is needed and allowed.
-    fn reach(&self, freq: f64, margin: f64) -> Result<Vec<Message>, Message> {
+    fn reach(&mut self, freq: f64, margin: f64, ask: bool) -> Result<Vec<Message>, Message> {
         let mut out = vec![];
         let st = self.app.edge.status().borrow().clone();
         let centre = st.device.tuning.center.unwrap_or(0.0);
@@ -618,7 +808,7 @@ impl Session {
             if let Some(m) = self.reserved() {
                 return Err(m);
             }
-            if let Some(m) = self.barred() {
+            if let Some(m) = self.barred(ask) {
                 return Err(m);
             }
             let t = station::plan(&Settings::load(&self.app.db), &st.device, freq);
@@ -658,7 +848,7 @@ impl Session {
                 if let Some(m) = self.reserved() {
                     return vec![m];
                 }
-                if let Some(m) = self.barred() {
+                if let Some(m) = self.barred(true) {
                     return vec![m];
                 }
                 let Some(t) = dab::tuning(station::plan(&Settings::load(&self.app.db), &d, freq), &d, freq) else { return vec![notice("dab_rate", "")] };
@@ -667,7 +857,7 @@ impl Session {
                 self.app.edge.tune(t);
             }
         } else {
-            match self.reach(freq, m.input.high) {
+            match self.reach(freq, m.input.high, true) {
                 Ok(v) => out = v,
                 Err(m) => return vec![m],
             }
@@ -721,7 +911,7 @@ impl Session {
         if !(low.is_finite() && high.is_finite() && low < high) {
             return vec![notice("bad_request", "passband")];
         }
-        let out = match self.reach(freq, high.abs().max(low.abs()).min(half)) {
+        let out = match self.reach(freq, high.abs().max(low.abs()).min(half), true) {
             Ok(m) => m,
             Err(m) => return vec![m],
         };
@@ -892,6 +1082,17 @@ impl Audio {
 mod tests {
     use super::*;
     use rand::{Rng, SeedableRng};
+
+    #[test]
+    fn pages_out_of_sight_have_to_go() {
+        let (t, min) = (Instant::now(), Duration::from_secs(60));
+        let first = leave_at(t, None, true, 0);
+        assert_eq!(first, Some(t + 5 * min));
+        assert_eq!(leave_at(t + min, first, true, 0), first, "no more time by asking again");
+        assert_eq!(leave_at(t, None, true, 240_000), Some(t + min), "time before a new connection counts");
+        assert_eq!(leave_at(t, None, true, u64::MAX), Some(t));
+        assert_eq!(leave_at(t, first, false, 0), None);
+    }
 
     #[test]
     fn speech_is_told_from_noise() {

@@ -8,6 +8,7 @@ import { gist, Report } from './report';
 import { admin, api, events, info, planned, say, type Ev } from './state';
 import { Icon } from './symbols';
 import { pieces } from './weather';
+import { every } from './poll';
 
 interface Recording { id: number; name: string; freq: number; mode: string; start: number; end: number; status: string; files: string[]; raw: boolean; working: boolean; noise: string[]; keep: boolean; expires: number | null }
 type Kind = 'satellite' | 'fax' | 'sstv' | 'report' | 'sound';
@@ -118,7 +119,7 @@ export function MediaPage() {
   const newest = events.value.find((e) => e.category === 'picture' || e.category === 'weather')?.id;
   useEffect(() => void load(), [newest, planned.value]);
   const working = rec.some((r) => r.working);
-  useEffect(() => { if (!working) return; const t = setInterval(() => void load(), 8000); return () => clearInterval(t); }, [working]);
+  useEffect(() => { if (!working) return; const t = every(8000, load); return () => t(); }, [working]);
   if (!ev) return <p class="splash">{tr('loading')}</p>;
   const all = [...pieces(ev).map(fromEvents), ...rec.map((r) => fromRecording(r, passes))].sort((a, b) => b.time - a.time);
   const good = all.filter((i) => !i.missed), missed = all.filter((i) => i.missed);

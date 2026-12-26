@@ -18,6 +18,7 @@ import { Icon, type Symbol } from './symbols';
 import { admin, api, autoSquelch, blanker, dab, decoders, digitalOnly, denoise, digital, edge, hear, events, freq, info, loadDecoders, meter, mode, notch, pass, play, playing, record, recordingSince, ripple, say, scan, setMode, setVolume, signals, soundBlocked, span, squelch, skipScan, stayHere, stop, stored, tune, update, volume, type Active } from './state';
 import { Help, help, share, stepFreq, STEPS, stepSize } from './keys';
 import { Waterfall } from './waterfall';
+import { every } from './poll';
 
 const MODES: Mode[] = ['am', 'sam', 'nfm', 'wfm', 'usb', 'lsb', 'cw'];
 
@@ -244,7 +245,7 @@ export function Listen() {
   const [, again] = useState(0);
   // Sound state and relative times change without a signal.
   useEffect(() => { const t = setInterval(() => again((x) => x + 1), 1000); return () => clearInterval(t); }, []);
-  useEffect(() => { void loadDecoders(); const t = setInterval(() => { if (!document.hidden) void loadDecoders(); }, 2500); return () => clearInterval(t); }, []);
+  useEffect(() => { void loadDecoders(); const t = every(2500, loadDecoders); return () => t(); }, []);
   useSchedule();
   useStations();
   const band = bandAt(freq.value), h = hint();

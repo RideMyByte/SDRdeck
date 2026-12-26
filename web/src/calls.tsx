@@ -6,6 +6,7 @@ import { ago, freqText } from './format';
 import { focus } from './focus';
 import { lang, tr } from './i18n';
 import { admin, api, events, freq, hear, info, mode, say } from './state';
+import { every } from './poll';
 
 export interface Call { call: string; country: string | null; first: number; last: number; count: number; freq: number | null; mode: string | null; locator: string | null; peer: string | null; peer_time: number | null; name: string; note: string; lat: number | null; lon: number | null; place: 'position' | 'locator' | 'directory' | 'square' | 'country' | null; person: Person | null }
 export interface Person { call: string; name: string; city: string; region: string; country: string }
@@ -70,8 +71,8 @@ export function Calls() {
   useEffect(() => {
     const t = setTimeout(() => void load(), 250);
     // Refreshing would throw away older pages that were loaded, so only the live view does it.
-    const i = f.active ? setInterval(() => void load(), 15_000) : 0;
-    return () => { clearTimeout(t); clearInterval(i); };
+    const i = f.active ? every(15_000, load) : () => {};
+    return () => { clearTimeout(t); i(); };
   }, [f]);
   return (
     <>

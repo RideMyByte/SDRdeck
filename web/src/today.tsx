@@ -5,6 +5,7 @@ import { EventRow, hueOf } from './events';
 import { category, lang, tr } from './i18n';
 import { Icon, symbolOf } from './symbols';
 import { api, info, say, type Ev } from './state';
+import { every } from './poll';
 
 interface Summary { counts: { category: string; events: number; sources: number }[]; alerts: Ev[]; chat: Ev[]; media: Ev[]; calls?: { count: number; latest: string[] } }
 const span = signal(1440);
@@ -14,8 +15,8 @@ export function Today({ open }: { open: (tab: 'events' | 'chat' | 'calls', categ
   useEffect(() => {
     const load = () => api<Summary>('GET', `/today?minutes=${span.value}`).then(set).catch((e) => say(e.message));
     void load();
-    const t = setInterval(() => { if (!document.hidden) void load(); }, 30_000);
-    return () => clearInterval(t);
+    const t = every(30_000, load);
+    return () => t();
   }, [span.value]);
   if (!s) return <p class="muted">{tr('loading')}</p>;
   const n = (v: number) => v.toLocaleString(lang.value);

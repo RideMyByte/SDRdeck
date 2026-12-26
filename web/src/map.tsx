@@ -13,6 +13,7 @@ import { SPANS, spanName, Timeline } from './timeline';
 import { ago, freqText, kmText } from './format';
 import { category, lang, tr } from './i18n';
 import { api, events, hear, info, tiles } from './state';
+import { every } from './poll';
 
 interface Pos { category: string; source: string; name: string | null; lat: number; lon: number; alt: number | null; time: number; freq: number | null; text: string; locator?: string | null; course?: number | null; speed?: number | null; symbol?: string | null; net?: string | null; decoder?: string; /** Newest first, each with its time. */ track: [number, number, number][] }
 /** Lines of a track; a longer silence, such as between two flights, and jumps from wrong positions are not bridged. */
@@ -183,8 +184,8 @@ export function MapPage() {
     })); }).catch(() => {});
     void load();
     // The past stays as it is, and a long time is a lot of data.
-    const t = until.value === null ? setInterval(load, minutes.value > 1440 ? 300_000 : 60_000) : 0;
-    return () => { on = false; clearInterval(t); };
+    const t = until.value === null ? every(minutes.value > 1440 ? 300_000 : 60_000, load) : () => {};
+    return () => { on = false; t(); };
   }, [minutes.value, until.value]);
 
   useEffect(() => { if (book.value) void api<Call[]>('GET', '/calls?limit=5000').then((v) => (people.value = v.filter((c) => c.lat != null && c.place !== 'country'))).catch(() => {}); }, [book.value]);

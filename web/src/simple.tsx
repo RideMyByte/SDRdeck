@@ -13,6 +13,7 @@ import { markerAt, useStations, type Station } from './markers';
 import { loadRadio, near, nowPlaying, programsAt, radio, radioAt, useSchedule, type Program } from './onair';
 import { api, dab, digital, freq, heard, hear, hearDab, info, meter, mode, play, playing, recording, scan, setVolume, signals, skipScan, soundBlocked, span, startScan, stayHere, stop, visitor, volume } from './state';
 import { Icon, type Symbol } from './symbols';
+import { every } from './poll';
 
 type Kind = 'scan' | 'fm' | 'dab' | 'world' | 'cb' | 'pmr' | 'freenet' | 'ham2' | 'ham70' | 'hamfar';
 interface Tile { id: Kind; title: Key; hint: Key; icon: Symbol; /** Ranges the search for conversations looks through. */ scan?: string[] }
@@ -80,8 +81,8 @@ function World() {
   useEffect(() => {
     const load = () => void api<Program[]>('GET', '/schedule?low=5800000&high=18000000').then(set).catch(() => set([]));
     load();
-    const t = setInterval(load, 300_000);
-    return () => clearInterval(t);
+    const t = every(300_000, load);
+    return () => t();
   }, []);
   if (!all) return <p>{tr('loading')}</p>;
   const once = new Map<string, Program>();

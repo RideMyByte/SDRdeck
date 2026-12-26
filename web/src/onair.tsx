@@ -6,6 +6,7 @@ import { programMode } from './bands';
 import { freqText } from './format';
 import { lang, tr, type Key } from './i18n';
 import { api, freq, hear, info, span, type Ev } from './state';
+import { every } from './poll';
 
 export interface Radio { freq: number; pi: string; name: string; kind: string; text: string; last: number }
 export interface Program { khz: number; station: string; language: string; target: string; country: string; days: string; remarks: string; from: number; to: number; uncertain: boolean }
@@ -32,8 +33,8 @@ export function useSchedule() {
     if (!usable || center - usable / 2 > 30e6) { programs.value = []; return; }
     const load = () => void api<Program[]>('GET', `/schedule?low=${center - usable / 2}&high=${center + usable / 2}`).then((v) => (programs.value = v)).catch(() => {});
     // Not for every step of a scan.
-    const t = setTimeout(load, 800), i = setInterval(load, 120_000);
-    return () => { clearTimeout(t); clearInterval(i); };
+    const t = setTimeout(load, 800), i = every(120_000, load);
+    return () => { clearTimeout(t); i(); };
   }, [center, usable]);
 }
 
@@ -54,8 +55,8 @@ export function Weather() {
   useEffect(() => {
     const load = () => void api<Propagation | null>('GET', '/propagation').then(set).catch(() => set(null));
     load();
-    const t = setInterval(load, 300_000);
-    return () => clearInterval(t);
+    const t = every(300_000, load);
+    return () => t();
   }, []);
   if (!p) return p === undefined ? null : <section class="panel"><h2>{tr('spaceWeather')}</h2><p class="muted">{tr('switchedOff')}</p></section>;
   const at = info.value?.position, day = sun(at?.lat ?? 51, at?.lon ?? 10, serverNow()) > 0;

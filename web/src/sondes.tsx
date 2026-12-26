@@ -8,6 +8,7 @@ import { lang, tr } from './i18n';
 import { api, events, hear } from './state';
 import { Places } from './places';
 import { Icon } from './symbols';
+import { every } from './poll';
 
 export interface Sonde { id: string; type: string | null; freq: number | null; first: number; last: number; count: number; lat: number; lon: number; alt: number | null; top: number; top_time: number; climb: number | null; speed: number | null; heading: number | null; temp: number | null; humidity: number | null; pressure: number | null; curve: [number, number][] }
 
@@ -24,7 +25,7 @@ export function Sondes() {
   const [list, set] = useState<Sonde[] | null>(null);
   const newest = events.value.find((e) => e.category === 'sonde')?.time ?? 0;
   const load = () => void api<Sonde[]>('GET', '/sondes').then(set).catch(() => set([]));
-  useEffect(() => { load(); const t = setInterval(() => { if (!document.hidden) load(); }, 60_000); return () => clearInterval(t); }, []);
+  useEffect(() => { load(); const t = every(60_000, load); return () => t(); }, []);
   // New positions arrive every few seconds; the list follows at a calmer pace.
   useEffect(load, [Math.floor(newest / 15_000)]);
   const now = serverNow();

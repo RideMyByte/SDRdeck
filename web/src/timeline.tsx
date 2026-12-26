@@ -5,6 +5,7 @@ import { hueOf } from './events';
 import { mapMinutes as minutes, mapUntil as until } from './focus';
 import { lang, tr } from './i18n';
 import { api } from './state';
+import { every } from './poll';
 
 const STEP = 15, WEEK = 10_080, HOUR = 3600e3;
 export const SPANS = [15, 60, 360, 1440, 4320, WEEK];
@@ -13,7 +14,7 @@ const when = (t: number) => new Date(t).toLocaleString(lang.value, { weekday: 's
 
 export function Timeline({ hidden }: { hidden: Set<string> }) {
   const [bars, setBars] = useState<[number, string, number][]>([]), [drag, setDrag] = useState<[number, number] | null>(null);
-  useEffect(() => { const load = () => void api<[number, string, number][]>('GET', '/positions/hours').then(setBars).catch(() => {}); load(); const t = setInterval(load, 600_000); return () => clearInterval(t); }, []);
+  useEffect(() => { const load = () => void api<[number, string, number][]>('GET', '/positions/hours').then(setBars).catch(() => {}); load(); const t = every(600_000, load); return () => t(); }, []);
   // Everything in steps back from now; the right end of the scale is now.
   const now = serverNow(), all = WEEK / STEP, back = until.value === null ? 0 : Math.min(all - 1, Math.max(1, Math.round((now - until.value) / 60_000 / STEP)));
   const [a, b] = drag ?? [Math.max(0, all - back - Math.round(minutes.value / STEP)), all - back];

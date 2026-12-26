@@ -11,6 +11,7 @@ import { shortcuts } from './keys';
 import { antennaName, gainName, Receiver } from './receiver';
 import { signal } from '@preact/signals';
 import { admin, api, codec, disconnect, edge, freq, info, playing, play, pro, refresh, say, theme, tiles, type Active, type DecoderInfo, type Tuning, visitor } from './state';
+import { every } from './poll';
 
 /** Same list as in the hub: only stored when the administrator asks for it. */
 const NOT_STORED = ['aircraft', 'ship', 'sensor', 'pager', 'other', 'radio'];
@@ -73,8 +74,8 @@ function StationSettings({ part }: { part: Part }) {
   useEffect(() => {
     void api<Station>('GET', '/settings').then(set).catch((e) => say(e.message));
     void loadDec();
-    const t = setInterval(loadDec, 3000);
-    return () => clearInterval(t);
+    const t = every(3000, loadDec);
+    return () => t();
   }, []);
   if (!s) return <p class="muted">{tr('loading')}</p>;
   const save = async (n: Station) => {
@@ -191,7 +192,7 @@ function StationSettings({ part }: { part: Part }) {
 
 function Alerts({ s, save }: { s: Station; save: (n: Station) => Promise<void> }) {
   const [error, setError] = useState<string | null>(null), [, again] = useState(0);
-  useEffect(() => { const load = () => api('GET', '/backups').then((v) => setError(v.mqtt_error)).catch(() => {}); void load(); const t = setInterval(load, 5000); return () => clearInterval(t); }, []);
+  useEffect(() => { const load = () => api('GET', '/backups').then((v) => setError(v.mqtt_error)).catch(() => {}); void load(); const t = every(5000, load); return () => t(); }, []);
   const add = (e: SubmitEvent) => {
     e.preventDefault();
     const f = e.currentTarget as HTMLFormElement, d = new FormData(f), v = (k: string) => String(d.get(k) ?? '').trim(), km = Number(v('km').replace(',', '.'));

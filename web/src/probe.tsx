@@ -4,6 +4,7 @@ import { ago, freqText } from './format';
 import { lang, tr } from './i18n';
 import { antennaName, gainName } from './receiver';
 import { api, say } from './state';
+import { every } from './poll';
 
 interface Rule { name?: string; from: number; to: number; tuning: any }
 interface Antenna { port: string; name: string; from: number; to: number }
@@ -25,7 +26,7 @@ export function Coverage({ s, save }: { s: Station; save: (n: any) => Promise<vo
     api<Progress>('GET', '/probe').then(setP).catch(() => {});
   };
   useEffect(load, [s]);
-  useEffect(() => { if (!p?.running) return; const t = setInterval(load, 2000); return () => clearInterval(t); }, [p?.running]);
+  useEffect(() => { if (!p?.running) return; const t = every(2000, load); return () => t(); }, [p?.running]);
   const name = (port: string | null) => {
     if (!port) return tr('cvKeep');
     const a = s.antennas.find((x) => x.port === port && x.name);

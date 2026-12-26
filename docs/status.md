@@ -80,6 +80,8 @@ What exists and how it was checked. Please keep this honest: "works" means it wa
 | Meteor images through the planner | works, weak | on air: 3 of 17 passes were readable; on 2026-12-19 a pass of Meteor-M2-3 at 59° gave 59 s of infrared picture with clearly visible clouds. "done" only says that picture files exist, some contain nothing but noise |
 | MeshCore channels: 3,200 public ones by name, a note for unknown ones | works | 19 silent messages recorded on air turned out to belong to one public channel and could be read; tests |
 | Synchronous AM, noise blanker, automatic notch | work with generated signals | tone with a fading carrier, pulses 40 dB above a signal, a whistle in noise; not judged by ear yet |
+| Pages in the background lose their connection and their sound after 5 minutes, so that a forgotten tab does not keep the receiver | works | automated test through real sockets, also for visitors; the browser part with a page that was only told to be hidden and a clock run forward. Not yet tried on a real telephone. A locked screen counts as background too |
+| Asking whoever keeps the receiver to hand it over; no answer means yes | works | automated tests through real sockets (kept, handed over, no answer, question withdrawn, running search, measurement of the hub) and in the browser. Not yet tried with real visitors |
 | Recording in the browser, links to a frequency, keyboard shortcuts, colours of the waterfall, peak hold, step size | work | browser test |
 | Overview of the day, alerts by rules | work | automated tests, browser test |
 | MQTT | works | automated test with an imitated broker; not tried with a real one yet. No encryption |
@@ -96,7 +98,7 @@ The hub image contains Dire Wolf, the WSJT-X tools, rtl_433 and multimon-ng. dum
 
 Doppler correction of Meteor passes: the same stored pass (Meteor-M2-4, 74°, 6.9 dB) gave no data without it and 44 s of data with it. Of ten further stored passes between 2 and 5 dB none gave data with or without it, so the antenna limits reception at this station, not the shift.
 
-Results of `class = other` decoders are shown to administrators only.
+Results of `class = other` decoders are shown to administrators only. An automated test asks every address of the hub as an account, a guest and a visitor, and listens to the live connection.
 
 Not there yet: HD Radio, LoRaWAN, Orbcomm, several receivers on one hub.
 

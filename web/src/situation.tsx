@@ -4,6 +4,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { ago, freqText, POINTS } from './format';
 import { lang, tr } from './i18n';
 import { api, decoders, hear, loadDecoders, server } from './state';
+import { every } from './poll';
 
 interface Call { call: string; khz: number; band: string | null; mode: string; last: number; count: number; km: number | null; locator: string | null; name: string | null }
 interface Band { band: string; stations: number; km: number; farthest: string; sectors: number[]; last: number; heard: number }
@@ -38,8 +39,8 @@ export function SituationPage() {
     if (!decoders.value.decoders.length) void loadDecoders();
     const get = () => api<Situation>('GET', `/situation?minutes=${minutes}`).then((v) => { setS(v); setFailed(false); }).catch(() => setFailed(true));
     void get();
-    const i = setInterval(get, 60_000);
-    return () => clearInterval(i);
+    const i = every(60_000, get);
+    return () => i();
   }, [minutes]);
   const clock = server.value.clock;
   const name = (id: string) => decoders.value.decoders.find((d) => d.id === id)?.name ?? id;

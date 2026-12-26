@@ -3,13 +3,14 @@ import { useEffect, useState } from 'preact/hooks';
 import { ago } from './format';
 import { lang, tr } from './i18n';
 import { api, say } from './state';
+import { every } from './poll';
 
 export interface Fr24 { on: boolean; email: string; key: string; radar: string }
 interface Sharing { share_aircraft: boolean; fr24: Fr24 }
 interface State { address: string; error: string | null; clients: number; messages: number; last: number | null; installed: boolean; sending: boolean; said: string | null }
 export function Feed({ s, save, reload }: { s: Sharing; save: (n: Sharing) => Promise<void>; reload: () => void }) {
   const [st, setSt] = useState<State | null>(null), [busy, setBusy] = useState(false), f = s.fr24;
-  useEffect(() => { const load = () => void api<State>('GET', '/feed').then(setSt).catch(() => {}); load(); const t = setInterval(load, 5000); return () => clearInterval(t); }, [s]);
+  useEffect(() => { const load = () => void api<State>('GET', '/feed').then(setSt).catch(() => {}); load(); const t = every(5000, load); return () => t(); }, [s]);
   const store = (e: SubmitEvent) => {
     e.preventDefault();
     const d = new FormData(e.currentTarget as HTMLFormElement), v = (k: string) => String(d.get(k) ?? '').trim();

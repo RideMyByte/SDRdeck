@@ -15,6 +15,9 @@ const SECRET: &str = "test-secret-0123456789";
 static ALONE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 async fn start() -> (SocketAddr, String, Shared) {
+    start_with("/nonexistent".as_ref()).await
+}
+async fn start_with(plugins: &std::path::Path) -> (SocketAddr, String, Shared) {
     let e = engine::start("sim".into(), Tuning { center: Some(98e6), rate: Some(1_000_000), ..Default::default() });
     let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let edge_addr = l.local_addr().unwrap().to_string();
@@ -24,7 +27,7 @@ async fn start() -> (SocketAddr, String, Shared) {
     let edge = edge::EdgeLink::start(edge_addr, SECRET.into(), db.clone());
     let auth = auth::Auth::new(db.clone()).unwrap();
     let code = auth.setup_code().unwrap();
-    let decoders = decoder::Decoders::start("/nonexistent".as_ref(), "/nonexistent".as_ref(), edge.clone(), events.clone(), db.clone()).unwrap();
+    let decoders = decoder::Decoders::start(plugins, "/nonexistent".as_ref(), edge.clone(), events.clone(), db.clone()).unwrap();
     let planner = planner::Planner::new(&std::env::temp_dir().join(format!("sdrdeck-system-{}", std::process::id())), "/nonexistent".as_ref(), db.clone()).unwrap();
     let app = Arc::new(App { planner, compare: Default::default(), probe: Default::default(), db, edge, events, auth, decoders, signals: Default::default(), listeners: Default::default(), reference: Default::default(), mqtt_error: Default::default(), survey_left: Default::default() });
     planner::start(app.clone());
@@ -141,8 +144,14 @@ async fn accounts_listening_and_events() {
     let mut l = ws(a, &listener, &origin).await.unwrap();
     send(&mut l, json!({"type": "tune", "tuning": {"center": 1e6}})).await;
     until(&mut l, "refusal", |_, v| (v["code"] == "not_allowed").then_some(())).await;
+    // The administrator is asked. "Keep" is final for a while, without another question.
     send(&mut l, json!({"type": "listen", "freq": 145.5e6, "mode": "nfm"})).await;
-    until(&mut l, "refusal", |_, v| (v["code"] == "out_of_range").then_some(())).await;
+    until(&mut l, "question", |_, v| (v["code"] == "asked" && v["seconds"].as_u64() > Some(30)).then_some(())).await;
+    until(&mut w, "question", |_, v| (v["type"] == "wanted" && v["seconds"].as_u64() > Some(30)).then_some(())).await;
+    send(&mut w, json!({"type": "share", "keep": true})).await;
+    until(&mut l, "answer", |_, v| (v["code"] == "operator").then_some(())).await;
+    send(&mut l, json!({"type": "listen", "freq": 145.5e6, "mode": "nfm"})).await;
+    until(&mut l, "refusal", |_, v| { assert_ne!(v["code"], "asked"); (v["code"] == "operator").then_some(()) }).await;
     drop(w);
     tokio::time::sleep(Duration::from_millis(800)).await;
     send(&mut l, json!({"type": "listen", "freq": 145.5e6, "mode": "nfm"})).await;
@@ -254,9 +263,134 @@ async fn the_public_entrance_only_lets_people_listen() {
     let o = ws(a, &admin, &format!("http://{a}")).await.unwrap();
     tokio::time::sleep(Duration::from_millis(300)).await;
     send(&mut w, json!({"type": "listen", "freq": 98.4e6, "mode": "wfm"})).await;
+    let mut o = o;
+    let center = |c: f64| move |_: &Message, v: &Value| v["edge"]["device"]["tuning"]["center"].as_f64().filter(|x| (x - c).abs() < 1e6);
+    until(&mut w, "question", refused("asked")).await;
+    until(&mut o, "question", |_, v| { assert!(!v.to_string().contains("127.0.0.1")); (v["type"] == "wanted" && v["seconds"].is_u64()).then_some(()) }).await;
+    // The one who asked gives up: the question goes away and nothing is taken.
+    send(&mut w, json!({"type": "waive"})).await;
+    until(&mut o, "end of the question", |_, v| (v["type"] == "wanted" && v["seconds"].is_null() && v["gave"] == false).then_some(())).await;
+    // No answer lets the other one have it, even during a search. The search does not take it back.
+    listener::ANSWER_MS.store(1500, std::sync::atomic::Ordering::Relaxed);
+    let r = |from: f64, to: f64| json!({"from": from, "to": to, "step": 12.5e3, "base": 0.0, "mode": "nfm"});
+    send(&mut o, json!({"type": "scan", "hang": 1.0, "ranges": [r(150.4e6, 150.6e6), r(160.4e6, 160.6e6)]})).await;
+    until(&mut o, "search", |_, v| (v["type"] == "scan" && v["state"] == "search").then_some(())).await;
+    send(&mut w, json!({"type": "listen", "freq": 98.4e6, "mode": "wfm"})).await;
+    until(&mut w, "question", refused("asked")).await;
+    until(&mut o, "end of the search", |_, v| (v["reason"] == "taken").then_some(())).await;
+    until(&mut w, "free", |_, v| (v["type"] == "free").then_some(())).await;
+    send(&mut w, json!({"type": "listen", "freq": 98.4e6, "mode": "wfm"})).await;
+    until(&mut w, "tuning", center(98.4e6)).await;
+    // The account takes it back by moving it, and may hand it over at once.
+    send(&mut o, json!({"type": "listen", "freq": 145.5e6, "mode": "nfm"})).await;
+    until(&mut o, "tuning", center(145.5e6)).await;
+    listener::ANSWER_MS.store(45_000, std::sync::atomic::Ordering::Relaxed);
+    send(&mut w, json!({"type": "listen", "freq": 98.4e6, "mode": "wfm"})).await;
+    until(&mut w, "question", refused("asked")).await;
+    until(&mut o, "question", |_, v| (v["type"] == "wanted" && v["seconds"].is_u64()).then_some(())).await;
+    send(&mut o, json!({"type": "share", "keep": false})).await;
+    until(&mut w, "free", |_, v| (v["type"] == "free").then_some(())).await;
+    // A measurement of the hub is never interrupted, and nobody is asked about it.
+    let hold = listener::hold();
+    send(&mut w, json!({"type": "listen", "freq": 98.4e6, "mode": "wfm"})).await;
     until(&mut w, "refusal", refused("operator")).await;
-    drop(o);
+    drop(hold);
+    // A page out of sight that comes back in time stays connected, a forgotten one loses its connection even
+    // though it still answers and says again that it is there. Then the receiver is free.
+    listener::BACKGROUND_MS.store(1500, std::sync::atomic::Ordering::Relaxed);
+    send(&mut o, json!({"type": "listen", "freq": 145.5e6, "mode": "nfm"})).await;
+    send(&mut o, json!({"type": "background", "hidden": true})).await;
+    tokio::time::sleep(Duration::from_millis(700)).await;
+    send(&mut o, json!({"type": "background", "hidden": false})).await;
+    let t = std::time::Instant::now();
+    until(&mut o, "sound after the time", |m, _| (m.is_binary() && t.elapsed() > Duration::from_millis(1800)).then_some(())).await;
+    send(&mut o, json!({"type": "background", "hidden": true})).await;
+    tokio::time::sleep(Duration::from_millis(900)).await;
+    send(&mut o, json!({"type": "background", "hidden": true})).await;
+    let t = std::time::Instant::now();
+    until(&mut o, "goodbye", |_, v| (v["code"] == "background").then_some(())).await;
+    assert!(t.elapsed() < Duration::from_millis(1200), "asking again gives no more time");
+    // Visitors as well.
+    let mut x = ws(p, "", &origin).await.unwrap();
+    send(&mut x, json!({"type": "background", "hidden": true, "for_ms": 1400})).await;
+    until(&mut x, "goodbye", |_, v| { assert_ne!(v["code"], "not_public"); (v["code"] == "background").then_some(()) }).await;
+    listener::BACKGROUND_MS.store(300_000, std::sync::atomic::Ordering::Relaxed);
     tokio::time::sleep(Duration::from_millis(800)).await;
     send(&mut w, json!({"type": "listen", "freq": 98.4e6, "mode": "wfm"})).await;
     until(&mut w, "tuning", |_, v| v["edge"]["device"]["tuning"]["center"].as_f64().filter(|c| (c - 98.4e6).abs() < 1e6)).await;
+}
+
+/// Results of decoders outside the public and amateur classes are for administrators alone, on every way out.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn restricted_results_stay_with_administrators() {
+    const MARK: &str = "DB0SECRET";
+    let _alone = ALONE.lock().await;
+    // The shipped decoders of that class; they are not switched on, so none of them starts.
+    let dir = std::env::temp_dir().join(format!("sdrdeck-restricted-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let shipped = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
+    let mut all = vec![];
+    for f in std::fs::read_dir(shipped).unwrap().map(|f| f.unwrap().path()).filter(|f| f.extension().is_some_and(|e| e == "toml")) {
+        let t: toml::Table = std::fs::read_to_string(&f).unwrap().parse().unwrap();
+        if t["class"].as_str() == Some("other") {
+            std::fs::copy(&f, dir.join(f.file_name().unwrap())).unwrap();
+            all.push((t["id"].as_str().unwrap().to_string(), t["category"].as_str().unwrap().to_string()));
+        }
+    }
+    assert!(all.len() >= 11 && all.iter().any(|d| d.0 == "pager"), "{all:?}");
+    let (a, code, app) = start_with(&dir).await;
+    let (_, admin, _) = http(a, "POST", "/setup", "", json!({"code": code, "name": "op", "password": "correct horse"})).await;
+    assert_eq!(http(a, "POST", "/users", &admin, json!({"name": "ann", "password": "battery staple", "role": "listener"})).await.0, 200);
+    let (_, ann, _) = http(a, "POST", "/login", "", json!({"name": "ann", "password": "battery staple"})).await;
+    let mut s = station::Settings::load(&app.db);
+    (s.guests, s.trail_days) = (true, 1);
+    s.save(&app.db).unwrap();
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let p = l.local_addr().unwrap();
+    let r = web::public::router(app.clone(), "/nonexistent".as_ref(), None);
+    tokio::spawn(async move { axum::serve(l, r.into_make_service_with_connect_info::<SocketAddr>()).await });
+
+    let mut live = vec![ws(a, &ann, &format!("http://{a}")).await.unwrap(), ws(a, "", &format!("http://{a}")).await.unwrap(), ws(p, "", &format!("http://{p}")).await.unwrap()];
+    let mut own = ws(a, &admin, &format!("http://{a}")).await.unwrap();
+    // One round is stored, the other one only kept in memory.
+    for keep in [0, 7] {
+        let mut s = station::Settings::load(&app.db);
+        s.keep = all.iter().map(|d| (d.1.clone(), keep)).collect();
+        s.save(&app.db).unwrap();
+        for (i, (id, category)) in all.iter().enumerate() {
+            let e = events::Event {
+                category: category.clone(), decoder: id.clone(), freq: Some(466.075e6), source: Some(format!("{MARK}{i}{keep}")), name: Some(MARK.into()), lat: Some(51.0 + i as f64), lon: Some(7.0),
+                valid: true, text: format!("{MARK} {id} {keep}"), data: json!({"alert": MARK, "from": MARK}), ..Default::default()
+            };
+            app.events.add(e).unwrap();
+        }
+    }
+    until(&mut own, "own result", |_, v| v.to_string().contains(MARK).then_some(())).await;
+    let paths = [
+        "/state", "/health", "/settings", "/users", "/decoders", "/check", "/compare", "/probe", "/coverage", "/interference", "/events", "/events?limit=100", "/events?q=DB0SECRET", "/events?category=pager", "/events?unverified=true",
+        "/events.csv", "/events.jsonl", "/today", "/situation", "/points", "/backups", "/mesh", "/sondes", "/positions", "/positions/hours", "/bookmarks", "/calls", "/calls.csv", "/calls/DB0SECRET",
+        "/places", "/radio", "/stations?low=466000000&high=467000000", "/stations/at?freq=466075000", "/dab", "/schedule", "/propagation", "/planner", "/feed", "/receptions",
+    ];
+    let (_, _, seen) = http(a, "GET", "/events?limit=100", &admin, Value::Null).await;
+    assert!(all.iter().all(|d| seen.contains(&format!("{MARK} {} 7", d.0)) && seen.contains(&format!("{MARK} {} 0", d.0))), "{seen}");
+    assert!(http(a, "GET", "/positions", &admin, Value::Null).await.2.contains(MARK));
+    for (who, at, cookie) in [("account", a, ann.as_str()), ("guest", a, ""), ("visitor", p, "")] {
+        for path in paths {
+            let (_, _, body) = http(at, "GET", path, cookie, Value::Null).await;
+            assert!(!body.contains(MARK), "{who} sees it at {path}: {body}");
+        }
+        for (id, _) in &all {
+            assert_ne!(http(at, "POST", "/decoders/run", cookie, json!({"id": id, "freq": 466.075e6})).await.0, 200, "{who} may run {id}");
+        }
+    }
+    // An unsuspicious result comes through and nothing else before it.
+    app.events.add(events::Event { category: "aprs".into(), decoder: "t".into(), source: Some("N0CALL".into()), text: "after".into(), valid: true, ..Default::default() }).unwrap();
+    for w in &mut live[..2] {
+        until(w, "later result", |_, v| { assert!(!v.to_string().contains(MARK), "{v}"); (v["event"]["text"] == "after").then_some(()) }).await;
+    }
+    while let Ok(Some(Ok(m))) = tokio::time::timeout(Duration::from_millis(500), futures_util::StreamExt::next(&mut live[2])).await {
+        assert!(!m.to_text().unwrap_or_default().contains(MARK));
+        if m.to_text().is_ok_and(|t| t.contains("\"status\"")) { break; }
+    }
+    std::fs::remove_dir_all(dir).unwrap();
 }

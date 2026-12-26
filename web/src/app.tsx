@@ -11,6 +11,7 @@ import { StationsPage } from './stations';
 import { SettingsPage } from './settings';
 import { SituationPage } from './situation';
 import { Safe } from './safe';
+import { Share } from './share';
 import { Simple } from './simple';
 import { freqText } from './format';
 import { tr, type Key } from './i18n';
@@ -76,7 +77,10 @@ export function App() {
   const here = people && (people.length > 1 || others > 0) && (
     <span class="present" title={tr('presentHint')}><i aria-hidden="true" />{people.join(', ')}{others > 0 && ` +${others}`}</span>
   );
-  const message = <div class="toast" role="status" aria-live="polite" hidden={!toast.value}>{toast.value}</div>;
+  const message = <>
+    <Share />
+    <div class="toast" role="status" aria-live="polite" hidden={!toast.value}>{toast.value}</div>
+  </>;
   if (!pro.value) {
     const options = page.value === 'settings';
     return (

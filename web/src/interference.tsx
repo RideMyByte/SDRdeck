@@ -4,6 +4,7 @@ import { ago, freqText } from './format';
 import { lang, tr } from './i18n';
 import { antennaName } from './receiver';
 import { api, say } from './state';
+import { every } from './poll';
 
 interface Source { kind: 'switching' | 'ethernet' | 'humps'; antenna: string | null; every: number | null; wanders: boolean; first: number; last: number; places: { from: number; to: number; db: number; last: number }[] }
 const TITLE = { switching: 'ifSwitching', ethernet: 'ifEthernet', humps: 'ifHumps' } as const;
@@ -13,7 +14,7 @@ const num = (v: number, d = 0) => v.toLocaleString(lang.value, { maximumFraction
 export function Interference() {
   const [list, setList] = useState<Source[] | null>(null);
   const load = () => void api<Source[]>('GET', '/interference').then(setList).catch(() => {});
-  useEffect(() => { load(); const t = setInterval(load, 30_000); return () => clearInterval(t); }, []);
+  useEffect(() => { load(); const t = every(30_000, load); return () => t(); }, []);
   if (!list) return null;
   return (
     <section class="panel">

@@ -5,6 +5,7 @@ import { freqText } from './format';
 import { lang, tr, type Key } from './i18n';
 import { decoderName } from './i18n';
 import { admin, api, say } from './state';
+import { every } from './poll';
 
 type State = 'error' | 'garbled' | 'silent' | 'never' | 'unused' | 'works' | 'off' | 'missing';
 interface Row { id: string; name: string; class: string; state: State; first: number | null; last: number | null; count: number; freq: number | null; minutes: number; quiet: number; note: string | null }
@@ -36,8 +37,8 @@ export function Check() {
   useEffect(() => {
     const load = () => api<Data>('GET', '/check').then(set).catch((e) => say(e.message));
     void load();
-    const t = setInterval(() => { if (!document.hidden) void load(); }, 20_000);
-    return () => clearInterval(t);
+    const t = every(20_000, load);
+    return () => t();
   }, []);
   if (!d) return <p class="muted">{tr('loading')}</p>;
   const note = (r: Row) => r.state === 'error' ? r.note : r.state === 'missing' ? `${tr('ckMissing')}: ${r.note?.split('/').pop() ?? ''}` : r.state === 'off' ? tr('ckSwitchedOff') : r.state === 'garbled' ? tr('ckGarbled')

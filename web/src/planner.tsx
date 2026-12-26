@@ -9,6 +9,7 @@ import { runs, SERVICES, type Tune } from './services';
 import { Order, type Rank } from './order';
 import { Passes } from './passes';
 import { admin, api, freq, info, mode, planned, say, type Job } from './state';
+import { every } from './poll';
 
 interface Plan { id: number; name: string; freq: number; mode: string; start: number; minutes: number; repeat: 'once' | 'daily' | 'weekly' | 'interval'; every: number }
 interface Data { order: Rank[]; upcoming: Job[]; plans: Plan[]; busy: Job | null; orbits: number | null }
@@ -74,8 +75,8 @@ export function PlannerPage() {
     void load();
     void loadShort();
     if (admin.value) void api('GET', '/settings').then(setSettings).catch(() => {});
-    const t = setInterval(load, 15_000), u = setInterval(loadShort, 1800_000);
-    return () => { clearInterval(t); clearInterval(u); };
+    const t = every(15_000, load), u = every(1800_000, loadShort);
+    return () => { t(); u(); };
   }, []);
   // Start and end of a recording change the lists at once.
   useEffect(() => { if (planned.value) void load(); }, [planned.value]);

@@ -96,6 +96,8 @@ export const until = (key: Key, end: number) => tr(key).replace('{t}', new Date(
 /** Announcement of a planned recording. */
 export const planned = signal<{ phase: 'soon' | 'start' | 'end'; job: Job; retune: boolean } | null>(null);
 export const toast = signal<string | null>(null);
+/** Until when this page may answer whether somebody else gets the receiver; null while nobody asks. */
+export const asked = signal<number | null>(null);
 export const pro = stored('pro', false);
 /** Came through the public entrance, which has the simple view only. */
 export const visitor = computed(() => info.value?.user?.role === 'public');
@@ -144,16 +146,17 @@ let ws: WebSocket | null = null;
 let toastTimer = 0;
 export const spectrumListeners = new Set<(s: Spectrum) => void>();
 
-export function say(s: string) {
+export function say(s: string, ms = 5000) {
   toast.value = s;
   clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => (toast.value = null), 5000);
+  toastTimer = window.setTimeout(() => (toast.value = null), ms);
 }
 function send(m: object) {
   if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m));
 }
 
 export async function refresh() {
+  if (asleep) return;
   try {
     info.value = await api<Info>('GET', '/state');
     if (visitor.value) pro.value = false;
@@ -164,36 +167,84 @@ export async function refresh() {
   if (info.value.user) connect();
 }
 
+/** Out of sight this long, a page gives up its connection and its sound, so that a forgotten tab does not keep the receiver. The hub enforces the same time. */
+const BACKGROUND = 5 * 60_000;
+let hiddenAt: number | null = document.hidden ? Date.now() : null, asleep = false, slept = false, leaveTimer = 0;
+/** Close the connection without waiting for the other side, which may be long gone. */
+function leave() {
+  const s = ws;
+  ws = null;
+  online.value = false;
+  asked.value = null;
+  s?.close();
+}
+function sayHidden() {
+  send({ type: 'background', hidden: hiddenAt !== null, for_ms: hiddenAt === null ? 0 : Math.max(0, Date.now() - hiddenAt) });
+}
+function fallAsleep() {
+  if (asleep) return;
+  asleep = true;
+  // Ends the sound for good: coming back hours later must not move the receiver or start to play. A recording is saved.
+  slept = playing.value;
+  stop();
+  leave();
+}
+function sight() {
+  clearTimeout(leaveTimer);
+  if (document.hidden) {
+    hiddenAt ??= Date.now();
+    leaveTimer = window.setTimeout(fallAsleep, BACKGROUND);
+    sayHidden();
+    return;
+  }
+  // Telephones stop timers, so the page may only learn now that its time was up.
+  if (hiddenAt !== null && Date.now() - hiddenAt >= BACKGROUND) fallAsleep();
+  hiddenAt = null;
+  if (!asleep) return sayHidden();
+  asleep = false;
+  if (slept) say(tr('slept'));
+  slept = false;
+  void refresh();
+}
+
 function connect() {
-  if (ws) return;
+  if (ws || asleep) return;
   const s = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/ws`);
   ws = s;
   s.binaryType = 'arraybuffer';
   s.onopen = () => {
     online.value = true;
+    sayHidden();
     sendView();
     if (scan.value) sendScan(); else if (playing.value) listen();
     void loadRadio();
     if (!visitor.value) void api<Ev[]>('GET', '/events?limit=100').then((v) => (events.value = v)).catch(() => {});
   };
   s.onclose = () => {
-    if (ws === s) ws = null;
+    // Left on purpose.
+    if (ws !== s) return;
+    ws = null;
     batch(() => {
       online.value = false;
+      asked.value = null;
       meter.value = null;
     });
     // The session may have ended, so ask for the state before connecting again.
     if (info.value?.user) setTimeout(refresh, 1500);
   };
-  s.onmessage = (e) => (typeof e.data === 'string' ? message(JSON.parse(e.data)) : binary(e.data));
+  s.onmessage = (e) => ws === s && (typeof e.data === 'string' ? message(JSON.parse(e.data)) : binary(e.data));
+}
+/** Answer whether somebody else may have the receiver. */
+export function answer(keep: boolean) {
+  asked.value = null;
+  send({ type: 'share', keep });
 }
 export function disconnect() {
   player.stop();
   playing.value = false;
   scan.value = null;
   info.value = null;
-  ws?.close();
-  ws = null;
+  leave();
 }
 
 function binary(b: ArrayBuffer) {
@@ -203,7 +254,7 @@ function binary(b: ArrayBuffer) {
   spectrumListeners.forEach((f) => f(s));
 }
 /** The receiver does not go where it was asked to. */
-const REFUSED = new Set(['out_of_range', 'recording', 'operator', 'shared', 'hurry', 'full', 'not_public']);
+const REFUSED = new Set(['out_of_range', 'recording', 'operator', 'asked', 'shared', 'hurry', 'full', 'not_public']);
 function message(m: any) {
   // The receiver stays where it is, so the display must not promise something else.
   if (m.type === 'notice' && REFUSED.has(m.code)) {
@@ -251,6 +302,17 @@ function message(m: any) {
       events.value = [m.event, ...events.value].slice(0, 300);
       if (m.event.data?.alert) alarm(m.event);
       break;
+    case 'wanted':
+      asked.value = m.seconds === null ? null : Date.now() + m.seconds * 1000;
+      if (m.gave) {
+        // A search is ended by the hub, which says so itself.
+        if (playing.value) stop();
+        say(tr('askGone'));
+      }
+      break;
+    case 'free':
+      say(tr('askFree'));
+      break;
     case 'planned':
       planned.value = m;
       break;
@@ -260,10 +322,13 @@ function message(m: any) {
       break;
     case 'notice':
       if (scan.value && (m.code === 'recording' || m.code === 'bad_request')) stop();
-      if (m.code === 'signed_out') { disconnect(); void refresh(); }
+      // Somebody who has just come back is connected again by `onclose`.
+      if (m.code === 'background') { if (document.hidden) fallAsleep(); }
+      else if (m.code === 'signed_out') { disconnect(); void refresh(); }
       else if (m.code === 'out_of_range') say(tr('outOfRange'));
       else if (m.code === 'recording') say(pro.value ? `${tr('recBusy')} ${m.detail}` : until('sBusy', m.until));
       else if (m.code === 'operator') say(tr('sOperator'));
+      else if (m.code === 'asked') say(tr('sAsked').replace('{s}', String(m.seconds)), Math.max(5, m.seconds) * 1000);
       else if (m.code === 'shared') say(tr('sShared'));
       else if (m.code === 'hurry') say(tr('sHurry'));
       else if (m.code === 'full') say(tr('sFull'));
@@ -507,7 +572,8 @@ export function setView(center: number, width: number) {
 export const resetView = () => setView(span.value.center, span.value.full);
 
 document.addEventListener('visibilitychange', () => {
-  // Do not waste mobile data on an invisible waterfall; sound keeps playing.
+  sight();
+  // Do not waste mobile data on an invisible waterfall; sound keeps playing for a while.
   if (!showing) return;
   if (document.hidden) send({ type: 'close_view' }); else sendView();
 });

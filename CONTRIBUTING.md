@@ -8,6 +8,7 @@ Before opening a pull request run:
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cd web && npm test && npm run build
+cd .. && cargo build && web/e2e/run.sh target/debug   # in a browser, once after: npx playwright install chromium
 ```
 
 Use the simulator (`SDRDECK_SOURCE=sim`) for development. Please do not include recordings, positions or call signs of other people in issues or tests; `N0CALL` is the usual placeholder.

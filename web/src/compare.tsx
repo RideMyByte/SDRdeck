@@ -6,6 +6,7 @@ import { freqText } from './format';
 import { lang, tr } from './i18n';
 import { antennaName, gainName } from './receiver';
 import { api, device, edge, freq, pass, say } from './state';
+import { every } from './poll';
 
 interface Reading { antenna: string; gain: [string, number] | null; snr: number; others: number; noise: number; overload: boolean; burst: number; wavy: number; peak: number }
 interface Run { running: boolean; done: number; steps: number; freq: number; time: number; results: Reading[]; all: Reading[]; by_others: boolean; bursty: boolean; tie: boolean; error: string | null; low: number; high: number; tuning?: any }
@@ -16,7 +17,7 @@ export function Compare() {
   const [r, set] = useState<Run | null>(null), [open, setOpen] = useState(false), [seconds, setSeconds] = useState(1.5), [details, setDetails] = useState(false);
   const load = () => api<Run>('GET', '/compare').then(set).catch(() => {});
   useEffect(() => { void load(); }, []);
-  useEffect(() => { if (!r?.running) return; const t = setInterval(() => void load(), 1000); return () => clearInterval(t); }, [r?.running]);
+  useEffect(() => { if (!r?.running) return; const t = every(1000, load); return () => t(); }, [r?.running]);
   const start = async () => {
     setOpen(true);
     try { await api('POST', '/compare', { freq: freq.value, low: pass.value[0], high: pass.value[1], seconds, bursty: seconds > 2 }); await load(); } catch (e) { say((e as Error).message); }
