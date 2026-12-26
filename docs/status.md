@@ -82,6 +82,7 @@ What exists and how it was checked. Please keep this honest: "works" means it wa
 | Synchronous AM, noise blanker, automatic notch | work with generated signals | tone with a fading carrier, pulses 40 dB above a signal, a whistle in noise; not judged by ear yet |
 | Pages in the background lose their connection and their sound after 5 minutes, so that a forgotten tab does not keep the receiver | works | automated test through real sockets, also for visitors; the browser part with a page that was only told to be hidden and a clock run forward. Not yet tried on a real telephone. A locked screen counts as background too |
 | Asking whoever keeps the receiver to hand it over; no answer means yes | works | automated tests through real sockets (kept, handed over, no answer, question withdrawn, running search, measurement of the hub) and in the browser. Not yet tried with real visitors |
+| Dragging the waterfall beyond the received range takes the receiver along, with antenna and gain of the new place; the width stays | works | automated test through real sockets and in the browser with a mouse; not yet tried with a finger |
 | Recording in the browser, links to a frequency, keyboard shortcuts, colours of the waterfall, peak hold, step size | work | browser test |
 | Overview of the day, alerts by rules | work | automated tests, browser test |
 | MQTT | works | automated test with an imitated broker; not tried with a real one yet. No encryption |

@@ -157,6 +157,17 @@ async fn accounts_listening_and_events() {
     send(&mut l, json!({"type": "listen", "freq": 145.5e6, "mode": "nfm"})).await;
     until(&mut l, "access tone", |_, v| v["ctcss"].as_f64().filter(|t| (t - 88.5).abs() < 0.1)).await;
 
+    // Dragging the waterfall puts the middle exactly there and takes the settings of the new place, but not its width.
+    let mut s = station::Settings::load(&app.db);
+    s.rules = vec![station::BandRule { from: 430e6, to: 440e6, tuning: Tuning { rate: Some(2_000_000), agc: Some(false), ..Default::default() }, ..Default::default() }];
+    s.save(&app.db).unwrap();
+    send(&mut l, json!({"type": "pan", "center": 433.3214e6})).await;
+    until(&mut l, "new middle", |_, v| {
+        let t = &v["edge"]["device"]["tuning"];
+        (t["center"] == json!(433.321e6)).then(|| assert_eq!((&t["agc"], &t["rate"]), (&json!(false), &json!(1_000_000))))
+    })
+    .await;
+
     // The scanner moves between two ranges, skips on request and gives way to a chosen frequency.
     let r = |from: f64, to: f64, base: f64| json!({"from": from, "to": to, "step": 12.5e3, "base": base, "mode": "nfm"});
     send(&mut l, json!({"type": "scan", "hang": 1.0, "ranges": [r(145.4e6, 145.6e6, 0.0), r(446.00625e6, 446.19375e6, 446.00625e6)]})).await;
@@ -290,6 +301,9 @@ async fn the_public_entrance_only_lets_people_listen() {
     until(&mut o, "question", |_, v| (v["type"] == "wanted" && v["seconds"].is_u64()).then_some(())).await;
     send(&mut o, json!({"type": "share", "keep": false})).await;
     until(&mut w, "free", |_, v| (v["type"] == "free").then_some(())).await;
+    // Visitors have no waterfall to drag.
+    send(&mut w, json!({"type": "pan", "center": 433e6})).await;
+    until(&mut w, "refusal", refused("not_public")).await;
     // A measurement of the hub is never interrupted, and nobody is asked about it.
     let hold = listener::hold();
     send(&mut w, json!({"type": "listen", "freq": 98.4e6, "mode": "wfm"})).await;

@@ -42,9 +42,9 @@ export function Receiver({ full }: { full?: boolean }) {
         {NOTCHES.map(([k, name]) => { const o = t.options?.find((x) => x[0] === k); return o && <button key={k} class="chip" aria-pressed={o[1] === 'true'} onClick={() => device({ options: [[k, String(o[1] !== 'true')]] })}>{tr(name)}</button>; })}
         <button class="chip quiet" onClick={() => void remember()}>{tr('rememberBand')}</button>
       </div>
+      <label title={tr('widthHint')}>{tr('widthSeen')}<select value={t.rate} onChange={(e) => device({ rate: Number(e.currentTarget.value) })}>{[...new Set([...d.info.rates, t.rate ?? 0])].filter(Boolean).sort((a, b) => a - b).map((r) => <option key={r} value={r}>{(r / 1e6).toLocaleString(lang.value)} MHz</option>)}</select></label>
       {d.info.antennas.length > 1 && <Compare />}
       {full && <div class="grid">
-        <label>{tr('rate')}<select value={t.rate} onChange={(e) => device({ rate: Number(e.currentTarget.value) })}>{[...new Set([...d.info.rates, t.rate ?? 0])].filter(Boolean).sort((a, b) => a - b).map((r) => <option key={r} value={r}>{(r / 1e6).toLocaleString(lang.value)} MS/s</option>)}</select></label>
         <label>{tr('center')}<input key={t.center} defaultValue={freqText(t.center ?? 0)} onChange={(e) => { const f = parseFreq(e.currentTarget.value); if (f !== null) device({ center: f }); }} /></label>
       </div>}
     </section>

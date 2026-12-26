@@ -8,7 +8,7 @@ import { freqText } from './format';
 import { lang, tr, type Key } from './i18n';
 import { place, type Kind, type Placed } from './labels';
 import { markers } from './markers';
-import { decoders, edge, freq, mode, pass, recording, hear, hearDab, resetView, setBins, showMarkers, setView, showSpectrum, span, spectrumListeners, stored, tune, view, type Spectrum } from './state';
+import { decoders, edge, freq, mode, pass, recording, hear, hearDab, resetView, setBins, showMarkers, setView, dragView, dropView, showSpectrum, span, spectrumListeners, stored, tune, view, type Spectrum } from './state';
 
 const AXIS = 34; // CSS pixels
 /** Height of a row of station labels. */
@@ -289,7 +289,7 @@ export function Waterfall() {
       }
     };
 
-    // Tap tunes, dragging moves, two fingers or the wheel zoom.
+    // Tap tunes, dragging moves (the receiver follows when the edge is passed), two fingers or the wheel zoom.
     const touches = new Map<number, { x: number; y: number }>();
     let moved = 0, from = { center: 0, span: 0, x: 0, dist: 0 };
     const begin = () => {
@@ -318,7 +318,7 @@ export function Waterfall() {
       const k = all.length > 1 && from.dist > 10 ? from.dist / Math.max(10, Math.abs(all[0].x - all[1].x)) : 1;
       const width = Math.min(from.span * k, span.value.full || from.span);
       const anchor = from.center + (from.x / w - 0.5) * from.span;
-      setView(anchor - (mid / w - 0.5) * width, width);
+      dragView(anchor - (mid / w - 0.5) * width, width);
     };
     const up = (e: PointerEvent) => {
       const p = touches.get(e.pointerId);
@@ -327,7 +327,7 @@ export function Waterfall() {
         const hit = labels.find((l) => l.row >= 0 && p.x >= l.from && p.x <= l.to && p.y >= l.row * ROW && p.y < (l.row + 1) * ROW + 2);
         if (hit?.m.mode === 'dab') hearDab(hit.m.freq, null); else if (hit) hear(hit.m.freq, hit.m.mode); else tuneAt(p.x);
       }
-      if (touches.size) begin();
+      if (touches.size) begin(); else if (moved >= 8) dropView();
     };
     const tuneAt = (px: number) => {
       let f = freqAt(px);
@@ -346,10 +346,15 @@ export function Waterfall() {
       // Do not jump to a channel that is far away from the finger.
       tune(Math.abs(s - f) < Math.max(near, PASSBAND[usualMode(f) === 'wfm' ? 'wfm' : mode.value][1]) ? s : Math.round(f / 100) * 100);
     };
+    let still = 0;
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
+      clearTimeout(still);
       const v = view.value;
-      if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return setView(v.center + ((e.deltaX || e.deltaY) / w) * v.span, v.span);
+      if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+        still = window.setTimeout(dropView, 400);
+        return dragView(v.center + ((e.deltaX || e.deltaY) / w) * v.span, v.span);
+      }
       const width = Math.min(v.span * Math.exp(e.deltaY * 0.0015), span.value.full);
       const p = pos(e).x;
       setView(freqAt(p) - (p / w - 0.5) * width, width);

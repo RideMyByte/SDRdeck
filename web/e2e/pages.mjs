@@ -102,5 +102,34 @@ check(r.ok, 'the first account can be set up');
   await own.waitForTimeout(1500);
   check(await own.getByRole('alertdialog').count() === 0, 'and does not come again at once');
 }
+// Wandering along the band: the receiver follows a drag beyond the edge, and only that.
+{
+  const p = await signIn();
+  await p.getByRole('button', { name: 'Explore' }).click();
+  const fall = p.locator('.waterfall .overlay');
+  await fall.waitFor();
+  await p.waitForFunction(() => window.got.some((m) => m.type === 'status'));
+  await p.waitForTimeout(1500);
+  const drag = async (dx) => {
+    const b = await fall.boundingBox(), y = b.y + b.height * 0.7, x = b.x + b.width / 2;
+    await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x + dx / 2, y, { steps: 4 }); await p.mouse.move(x + dx, y, { steps: 4 }); await p.mouse.up();
+  };
+  const centre = () => p.evaluate(() => window.got.filter((m) => m.type === 'status').at(-1).edge.device.tuning);
+  const before = await centre();
+  await drag(-12); await p.waitForTimeout(800);
+  check(await sent(p, 'pan') === 0, 'a finger that slips moves nothing');
+  await p.evaluate((f) => window.socks.at(-1).send(JSON.stringify({ type: 'listen', freq: f, mode: 'wfm' })), before.center);
+  const width = (await fall.boundingBox()).width;
+  await drag(-width * 0.4);
+  const wish = before.center + 0.4 * before.rate;
+  check(await p.waitForFunction((f) => Math.abs(window.got.filter((m) => m.type === 'status').at(-1).edge.device.tuning.center - f) < 30e3, wish, { timeout: 8000 }).then(() => true, () => false), 'the receiver follows to where the picture was dropped');
+  check((await centre()).rate === before.rate, 'the width stays');
+  await p.waitForTimeout(600);
+  const n = await sent(p, 'pan');
+  await p.locator('button[aria-label="+"]').click(); await p.locator('button[aria-label="+"]').click();
+  await drag(-40); await p.waitForTimeout(800);
+  check(await sent(p, 'pan') === n, 'inside the received range only the picture moves');
+  await p.context().close();
+}
 check(errors.length === 0, `no errors on the pages ${errors.join('; ')}`);
 await browser.close();

@@ -22,6 +22,8 @@ enum Command {
     Share { keep: bool },
     /// No longer wait for the receiver.
     Waive,
+    /// Put the middle of the received span there, for wandering along the bands.
+    Pan { center: f64 },
     /// Show a frequency without listening to it.
     Look { freq: f64 },
     /// Start listening or change the settings. The receiver is retuned if that is needed and allowed.
@@ -517,7 +519,7 @@ impl Session {
     }
     fn command(&mut self, c: Command) -> Vec<Message> {
         // Whoever chooses again waits only for what was chosen last.
-        let chosen = matches!(c, Command::Listen { .. } | Command::Look { .. } | Command::Scan { .. } | Command::Tune { .. });
+        let chosen = matches!(c, Command::Listen { .. } | Command::Look { .. } | Command::Pan { .. } | Command::Scan { .. } | Command::Tune { .. });
         if chosen {
             self.waits = false;
         }
@@ -528,7 +530,7 @@ impl Session {
         out
     }
     fn obey(&mut self, c: Command) -> Vec<Message> {
-        if matches!(c, Command::Listen { .. } | Command::Look { .. } | Command::Scan { .. } | Command::ScanSkip { .. } | Command::Tune { .. }) {
+        if matches!(c, Command::Listen { .. } | Command::Look { .. } | Command::Pan { .. } | Command::Scan { .. } | Command::ScanSkip { .. } | Command::Tune { .. }) {
             if let Some(m) = members().get_mut(&self.id) {
                 m.used = Instant::now();
             }
@@ -589,6 +591,8 @@ impl Session {
                 vec![]
             }
             Command::Look { freq } if freq.is_finite() && freq >= 0.0 => self.reach(freq, 10e3, false).unwrap_or_else(|m| vec![m]),
+            Command::Pan { center } if center.is_finite() && center >= 0.0 => self.pan(center),
+            Command::Pan { .. } => vec![notice("bad_request", "frequency")],
             Command::Look { .. } => vec![notice("bad_request", "frequency")],
             Command::Scan { ranges, hang, locked, denoise, opus } => self.scan(ranges, hang, locked, Sound { auto: true, denoise, opus, ..Default::default() }),
             Command::ScanSkip { lock } => match self.scan.as_mut().and_then(|s| s.core.skip(lock, now_ms())) {
@@ -798,6 +802,23 @@ impl Session {
         }
     }
 
+    /// Antenna and gain come from the new place. The width stays, since it was chosen for looking around.
+    fn pan(&mut self, center: f64) -> Vec<Message> {
+        if let Some(m) = self.reserved() {
+            return vec![m];
+        }
+        if let Some(m) = self.barred(true) {
+            return vec![m];
+        }
+        let out = self.end_scan("taken");
+        let d = self.app.edge.status().borrow().device.clone();
+        let mut t = station::plan(&Settings::load(&self.app.db), &d, center);
+        t.rate = dab::usual_rate(d.tuning.rate).or(d.tuning.rate).or(t.rate);
+        let c = (center / 1e3).round() * 1e3;
+        t.center = Some(if d.info.freq_max > d.info.freq_min { c.clamp(d.info.freq_min, d.info.freq_max) } else { c });
+        self.app.edge.tune(t);
+        out
+    }
     /// Bring a frequency into the received range, retuning the receiver if that is needed and allowed.
     fn reach(&mut self, freq: f64, margin: f64, ask: bool) -> Result<Vec<Message>, Message> {
         let mut out = vec![];

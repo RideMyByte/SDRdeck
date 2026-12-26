@@ -259,6 +259,7 @@ function message(m: any) {
   // The receiver stays where it is, so the display must not promise something else.
   if (m.type === 'notice' && REFUSED.has(m.code)) {
     if (visitor.value) stop();
+    settle();
     follow();
   }
   switch (m.type) {
@@ -273,7 +274,7 @@ function message(m: any) {
       });
       const s = span.value;
       if (s.full && (s.center !== before.center || s.full !== before.full)) {
-        resetView();
+        if (pan) arrived(); else resetView();
         // A link names a frequency, so the receiver goes there.
         const w = wanted;
         wanted = null;
@@ -568,6 +569,41 @@ export function setView(center: number, width: number) {
   center = Math.max(s.center - room, Math.min(s.center + room, center));
   view.value = { center, span: width };
   queueView();
+}
+/** Accounts may drag the receiver along; everybody else stays inside what is received. */
+const mayPan = () => info.value?.user?.role === 'admin' || info.value?.user?.role === 'listener';
+/** The view was let go outside of what is received, and the receiver is on its way there. */
+let pan = false, panTimer = 0;
+/** Like `setView`, but the view may leave what is received. `dropView` has to follow. */
+export function dragView(center: number, width: number) {
+  const s = span.value, i = edge.value?.device.info;
+  if (!s.full || !mayPan()) return setView(center, width);
+  if (i && i.freq_max > i.freq_min) center = Math.max(i.freq_min, Math.min(i.freq_max, center));
+  view.value = { center, span: Math.max(2000, Math.min(s.full, width)) };
+  queueView();
+}
+/** The view rests: the receiver follows if it is needed. A finger that only slipped moves nothing. */
+export function dropView() {
+  const s = span.value, v = view.value, over = Math.abs(v.center - s.center) + v.span / 2 - s.full / 2;
+  if (over <= 0) return;
+  if (over < v.span * 0.05) return setView(v.center, v.span);
+  if (scan.value) stop();
+  pan = true;
+  clearTimeout(panTimer);
+  // Nothing happened, for example at the end of the range of the receiver.
+  panTimer = window.setTimeout(settle, 4000);
+  send({ type: 'pan', center: v.center });
+}
+function settle() {
+  clearTimeout(panTimer);
+  if (!pan) return;
+  pan = false;
+  setView(view.value.center, view.value.span);
+}
+function arrived() {
+  settle();
+  // The station that was playing stayed behind. DAB needs the receiver exactly on its block.
+  if (playing.value && (outside(freq.value) || mode.value === 'dab')) { stop(); say(tr('leftBehind')); }
 }
 export const resetView = () => setView(span.value.center, span.value.full);
 
