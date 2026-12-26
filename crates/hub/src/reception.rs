@@ -113,6 +113,35 @@ impl Meter {
             })
             .collect()
     }
+    /// Whether the satellite sent a carrier where its modulation leaves none. A narrow line far above its
+    /// surroundings has to stay in its place for a minute while the channel follows the satellite; one from
+    /// the ground or from the receiver itself would wander.
+    pub fn carrier(&self, shift: &dyn Fn(i64) -> f64) -> bool {
+        const ABOVE: f32 = 16.0; // 12 dB
+        const POINTS: usize = 6;
+        if !self.signal.suppressed {
+            return false;
+        }
+        let hz = self.rate / Self::BINS as f64;
+        let mid = Self::BINS / 2;
+        let reach = ((self.signal.outside.0 / hz) as usize).min(mid - 32);
+        let lines: Vec<(i64, usize)> = self
+            .points
+            .iter()
+            .zip(&self.spectra)
+            .filter_map(|(p, s)| {
+                let top = (mid - reach..=mid + reach).max_by(|a, b| s[*a].total_cmp(&s[*b]))?;
+                let mut near: Vec<f32> = (top - 30..top - 3).chain(top + 4..top + 31).map(|i| s[i] + 1.0).collect();
+                near.sort_by(f32::total_cmp);
+                (s[top] + 1.0 > ABOVE * near[near.len() / 2]).then_some((p.0, top))
+            })
+            .collect();
+        lines.iter().any(|(_, place)| {
+            let v: Vec<f64> = lines.iter().filter(|(_, l)| l.abs_diff(*place) <= 2).map(|(t, _)| shift(*t)).collect();
+            let (low, high) = v.iter().fold((f64::MAX, f64::MIN), |m, x| (m.0.min(*x), m.1.max(*x)));
+            v.len() >= POINTS && high - low > 10.0 * hz
+        })
+    }
 }
 
 /// Writes the signal from a thread of its own: a slow SD card must never hold up reception.
@@ -207,6 +236,8 @@ pub struct Reception {
     pub locked: i64,
     /// Something was received: a picture or data.
     pub picture: bool,
+    /// The satellite sent a carrier instead of data.
+    pub carrier: bool,
     /// The decoder; only filled when reading.
     pub record: Option<String>,
     /// Seconds since the start, dB, elevation, azimuth.
@@ -236,19 +267,19 @@ pub fn curve(points: &[(i64, f32)], ground: &[bool], start: i64, orbit: Option<&
 }
 pub fn save(app: &App, r: &Reception) -> Result<()> {
     app.db.conn().execute(
-        "INSERT INTO receptions(recording,satellite,name,start,antenna,elevation,best,locked,picture,curve) VALUES (?,?,?,?,?,?,?,?,?,?)",
-        params![r.recording, r.satellite, r.name, r.start, r.antenna, r.elevation, r.best, r.locked, r.picture, r.curve.to_string()],
+        "INSERT INTO receptions(recording,satellite,name,start,antenna,elevation,best,locked,picture,curve,carrier) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+        params![r.recording, r.satellite, r.name, r.start, r.antenna, r.elevation, r.best, r.locked, r.picture, r.curve.to_string(), r.carrier],
     )?;
     Ok(())
 }
 pub fn list(app: &App) -> Result<Vec<Reception>> {
     let c = app.db.conn();
-    let mut s = c.prepare("SELECT recording,satellite,name,start,antenna,elevation,best,locked,picture,curve FROM receptions ORDER BY start DESC LIMIT 300")?;
+    let mut s = c.prepare("SELECT recording,satellite,name,start,antenna,elevation,best,locked,picture,curve,carrier FROM receptions ORDER BY start DESC LIMIT 300")?;
     let v = s
         .query_map([], |r| {
             Ok(Reception {
                 recording: r.get(0)?, satellite: r.get(1)?, name: r.get(2)?, start: r.get(3)?, antenna: r.get(4)?, elevation: r.get(5)?,
-                best: r.get(6)?, locked: r.get(7)?, picture: r.get(8)?, record: None, curve: serde_json::from_str(&r.get::<_, String>(9)?).unwrap_or_default(),
+                best: r.get(6)?, locked: r.get(7)?, picture: r.get(8)?, carrier: r.get(10)?, record: None, curve: serde_json::from_str(&r.get::<_, String>(9)?).unwrap_or_default(),
             })
         })?
         .collect::<Result<Vec<_>, _>>()?;
@@ -267,7 +298,7 @@ mod tests {
     }
     #[test]
     fn strength_of_a_wide_signal() {
-        let mut m = Meter::new(150_000, Signal { inside: 30_000.0, outside: (60_000.0, 68_000.0), packets: false, file: None, file_rate: 0.0 });
+        let mut m = Meter::new(150_000, Signal { inside: 30_000.0, outside: (60_000.0, 68_000.0), packets: false, suppressed: false, file: None, file_rate: 0.0 });
         let mut seed = 1;
         m.feed(&noise(1_500_000, &mut seed), 1000);
         // Random phase steps every second sample fill the middle of the channel.
@@ -282,7 +313,7 @@ mod tests {
     fn a_transmitter_on_the_ground_is_told_apart() {
         // The channel follows a satellite whose Doppler shift falls by 300 Hz every 10 s.
         let shift = |t: i64| 6000.0 - 300.0 * (t / 10_000) as f64;
-        let signal = Signal { inside: 1000.0, outside: (14_000.0, 19_000.0), packets: false, file: None, file_rate: 0.0 };
+        let signal = Signal { inside: 1000.0, outside: (14_000.0, 19_000.0), packets: false, suppressed: false, file: None, file_rate: 0.0 };
         let mut seed = 7;
         for (ground, width) in [(false, 1500.0), (true, 1500.0), (true, 9000.0), (false, 9000.0)] {
             let mut m = Meter::new(48_000, signal.clone());
@@ -317,6 +348,42 @@ mod tests {
         }
     }
     #[test]
+    fn a_carrier_without_data_is_noticed() {
+        let shift = |t: i64| 3000.0 - 300.0 * (t / 10_000) as f64;
+        let mut seed = 3;
+        // Line from the satellite, line from the ground, wide signal without a line, line where one belongs.
+        for (line, ground, wide, suppressed) in [(0.4, false, 1.0, true), (0.4, true, 1.0, true), (0.0, false, 3.0, true), (0.4, false, 1.0, false)] {
+            let mut m = Meter::new(48_000, Signal { inside: 10_000.0, outside: (18_000.0, 22_000.0), packets: false, suppressed, file: None, file_rate: 0.0 });
+            for point in 0..20i64 {
+                let t = point * 10_000;
+                let f = if ground { -shift(t) } else { -800.0 } as f32;
+                let (mut z, w) = (C32::new(line, 0.0), C32::from_polar(1.0, 2.0 * std::f32::consts::PI * f / 48_000.0));
+                let (mut x, s) = (noise(480_000, &mut seed), noise(240_000, &mut seed));
+                for (i, v) in x.iter_mut().enumerate() {
+                    *v += z + s[i / 2] * wide;
+                    z *= w;
+                }
+                x.chunks(4800).for_each(|c| m.feed(c, t));
+            }
+            assert_eq!(m.carrier(&shift), suppressed && line > 0.0 && !ground, "{line} {ground} {wide} {suppressed}");
+        }
+    }
+    /// The same for a stored Meteor pass: SDRDECK_SIGNAL=signal.cs16 cargo test stored_carrier -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn stored_carrier() {
+        let mut f = std::io::BufReader::new(std::fs::File::open(std::env::var("SDRDECK_SIGNAL").unwrap()).unwrap());
+        let mut m = Meter::new(150_000, Signal { inside: 30_000.0, outside: (61_000.0, 68_000.0), packets: false, suppressed: true, file: None, file_rate: 0.0 });
+        let (mut b, mut t) = (vec![0u8; 60_000], 0);
+        while std::io::Read::read_exact(&mut f, &mut b).is_ok() {
+            let x: Vec<C32> = b.chunks_exact(4).map(|v| C32::new(i16::from_le_bytes([v[0], v[1]]) as f32, i16::from_le_bytes([v[2], v[3]]) as f32)).collect();
+            m.feed(&x, t);
+            t += 100;
+        }
+        // Roughly the Doppler shift of a high pass.
+        println!("carrier {}", m.carrier(&|t| 3000.0 - 6.5 * t as f64 / 1000.0));
+    }
+    #[test]
     fn a_short_peak_is_not_the_best() {
         let p = |v: &[f32]| v.iter().map(|d| (0, *d)).collect::<Vec<_>>();
         assert_eq!(best(&p(&[0.0, 9.0, 0.0, 2.0, 3.0, 2.5, 0.0]), false), 2.0);
@@ -326,7 +393,7 @@ mod tests {
     }
     #[test]
     fn short_packets_are_seen() {
-        let signal = |packets| Signal { inside: 1000.0, outside: (14_000.0, 19_000.0), packets, file: None, file_rate: 0.0 };
+        let signal = |packets| Signal { inside: 1000.0, outside: (14_000.0, 19_000.0), packets, suppressed: false, file: None, file_rate: 0.0 };
         let (mut long, mut short, mut seed) = (Meter::new(48_000, signal(false)), Meter::new(48_000, signal(true)), 1);
         for point in 0..3 {
             let mut x = noise(480_000, &mut seed);
@@ -349,7 +416,7 @@ mod tests {
     fn stored_signal() {
         let b = std::fs::read(std::env::var("SDRDECK_SIGNAL").unwrap()).unwrap();
         let x: Vec<C32> = b.chunks_exact(4).map(|v| C32::new(i16::from_le_bytes([v[0], v[1]]) as f32, i16::from_le_bytes([v[2], v[3]]) as f32)).collect();
-        let mut m = Meter::new(48_000, Signal { inside: 1000.0, outside: (14_000.0, 19_000.0), packets: true, file: None, file_rate: 0.0 });
+        let mut m = Meter::new(48_000, Signal { inside: 1000.0, outside: (14_000.0, 19_000.0), packets: true, suppressed: false, file: None, file_rate: 0.0 });
         // Optional: SDRDECK_PASS="norad start-ms lat lon orbits.tle" to look for transmitters on the ground.
         let pass = std::env::var("SDRDECK_PASS").ok();
         let p: Vec<&str> = pass.as_deref().map(|p| p.split(' ').collect()).unwrap_or_default();

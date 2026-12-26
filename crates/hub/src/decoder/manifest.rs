@@ -52,6 +52,9 @@ pub struct Signal {
     pub inside: f64,
     /// Distance at which there is only noise.
     pub outside: (f64, f64),
+    /// The modulation leaves no carrier, so a strong line in its place means that no data is sent.
+    #[serde(default)]
+    pub suppressed: bool,
     /// The signal comes in short packets with pauses; an average over seconds would hide them.
     #[serde(default)]
     pub packets: bool,

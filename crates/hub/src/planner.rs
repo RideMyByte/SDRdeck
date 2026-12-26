@@ -816,6 +816,7 @@ async fn decoder(app: &App, j: &Job, id: i64, dir: &Path) -> Result<(bool, bool)
         let ground = moving.as_ref().map(|f| meter.ground(&|t| f(t) - j.freq)).unwrap_or_default();
         let sky: Vec<(i64, f32)> = meter.points.iter().enumerate().map(|(i, p)| if ground.get(i) == Some(&true) { (p.0, p.1.min(0.0)) } else { *p }).collect();
         let best = reception::best(&sky, signal.packets);
+        let carrier = moving.as_ref().is_some_and(|f| meter.carrier(&|t| f(t) - j.freq));
         let bytes = signal.file.as_ref().and_then(|f| dir.join(f).metadata().ok()).map_or(0, |f| f.len());
         examine(&app.planner.plugins, dir).await;
         let picture = pictures(dir) || r.as_ref().is_ok_and(|n| *n > 0);
@@ -824,12 +825,13 @@ async fn decoder(app: &App, j: &Job, id: i64, dir: &Path) -> Result<(bool, bool)
         let v = Reception {
             recording: id, satellite, name: j.name.clone(), start: begin, antenna: app.edge.status().borrow().device.tuning.antenna.clone(), elevation: pass.elevation, best,
             locked: if signal.file_rate > 0.0 { (bytes as f64 / signal.file_rate) as i64 } else { 0 },
-            picture, record: None, curve: reception::curve(&meter.points, &ground, begin, satellites::find(&tle, satellite).as_ref(), s.lat.zip(s.lon)),
+            picture, carrier, record: None, curve: reception::curve(&meter.points, &ground, begin, satellites::find(&tle, satellite).as_ref(), s.lat.zip(s.lon)),
         };
         if let Err(e) = reception::save(app, &v) {
             tracing::warn!("{e:#}");
         }
-        again = raw && !picture && best >= WORTH_DB;
+        // Another attempt finds nothing in a carrier.
+        again = raw && !picture && !carrier && best >= WORTH_DB;
     }
     r.map(|n| (n > 0 || pictures(dir), again))
 }

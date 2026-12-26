@@ -4,10 +4,10 @@ import { lang, tr } from './i18n';
 import { api, planned } from './state';
 import { strength, steps } from './format';
 
-export interface Reception { recording: number; satellite: number; name: string; start: number; antenna: string | null; elevation: number; best: number; locked: number; picture: boolean; record: string | null; curve: [number, number, number | null, number | null, boolean?][] }
+export interface Reception { recording: number; satellite: number; name: string; start: number; antenna: string | null; elevation: number; best: number; locked: number; picture: boolean; carrier: boolean; record: string | null; curve: [number, number, number | null, number | null, boolean?][] }
 const when = (ms: number) => new Date(ms).toLocaleString(lang.value, { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 const num = (v: number, digits = 1) => v.toLocaleString(lang.value, { minimumFractionDigits: digits, maximumFractionDigits: digits });
-export const verdict = (r: Reception) => !r.picture && r.locked <= 0 && strength(r.best) === 'none' && r.curve.some((c) => c[4]) ? tr('passGround') : r.picture ? tr(r.record === 'meteor-lrpt' ? 'passPicture' : 'passData') : r.locked > 0 ? `${r.locked} s ${tr('passLocked')}` : tr({ none: 'passNothing', weak: r.record === 'meteor-lrpt' ? 'passWeak' : 'passFaint', good: 'passUnread' }[strength(r.best)] as 'passWeak');
+export const verdict = (r: Reception) => !r.picture && r.locked <= 0 && r.carrier ? tr('passCarrier') : !r.picture && r.locked <= 0 && strength(r.best) === 'none' && r.curve.some((c) => c[4]) ? tr('passGround') : r.picture ? tr(r.record === 'meteor-lrpt' ? 'passPicture' : 'passData') : r.locked > 0 ? `${r.locked} s ${tr('passLocked')}` : tr({ none: 'passNothing', weak: r.record === 'meteor-lrpt' ? 'passWeak' : 'passFaint', good: 'passUnread' }[strength(r.best)] as 'passWeak');
 
 const W = 320, LEFT = 30, RIGHT = 8;
 function Line({ r, at, values, low, high, unit, label, height, ticks, marks }: { r: Reception; at: number | null; values: (number | null)[]; low: number; high: number; unit: string; label: string; height: number; ticks: number[]; marks?: boolean[] }) {

@@ -18,6 +18,8 @@ high = 70000
 [signal]
 inside = 30000
 outside = [61000, 68000]
+# Seen on 26 December 2026: Meteor-M2-3 sent a strong carrier without readable data for a whole pass.
+suppressed = true
 file = "meteor_m2-x_lrpt.cadu"
 file_rate = 9000
 

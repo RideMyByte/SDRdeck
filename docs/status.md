@@ -78,6 +78,7 @@ What exists and how it was checked. Please keep this honest: "works" means it wa
 | Packet radio on short wave, 300 baud | works with generated signals | nothing on air yet |
 | Nightly updates and cleaning | works | automated tests, one cleaning run; the first night with updates is still to come |
 | Meteor images through the planner | works, weak | on air: 3 of 17 passes were readable; on 2026-12-19 a pass of Meteor-M2-3 at 59° gave 59 s of infrared picture with clearly visible clouds. "done" only says that picture files exist, some contain nothing but noise |
+| A satellite that sends only a carrier instead of data is recognised | works, young | on 2026-12-26 Meteor-M2-3 did so for a whole pass, another station saw the same; the stored pass is recognised and a normal one of Meteor-M2-4 is not; tests with generated signals |
 | MeshCore channels: 3,200 public ones by name, a note for unknown ones | works | 19 silent messages recorded on air turned out to belong to one public channel and could be read; tests |
 | Synchronous AM, noise blanker, automatic notch | work with generated signals | tone with a fading carrier, pulses 40 dB above a signal, a whistle in noise; not judged by ear yet |
 | Pages in the background lose their connection and their sound after 5 minutes, so that a forgotten tab does not keep the receiver | works | automated test through real sockets, also for visitors; the browser part with a page that was only told to be hidden and a clock run forward. Not yet tried on a real telephone. A locked screen counts as background too |
