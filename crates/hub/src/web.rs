@@ -826,10 +826,14 @@ async fn info_file(State(a): State<Shared>, h: HeaderMap, Path(id): Path<i64>, r
     let mut res = tower::ServiceExt::oneshot(ServeFile::new(p), r).await.into_response();
     let o = res.headers_mut();
     o.insert(header::CONTENT_TYPE, HeaderValue::from_str(&i.mime).unwrap_or(HeaderValue::from_static("application/octet-stream")));
+    if let Ok(v) = HeaderValue::from_str(&crate::infos::disposition(&i)) {
+        o.insert(header::CONTENT_DISPOSITION, v);
+    }
     o.insert("content-security-policy", HeaderValue::from_static(match i.kind {
         // A page from elsewhere runs nothing, loads nothing and does not count as part of this one.
         crate::infos::Kind::Page => "sandbox allow-popups allow-popups-to-escape-sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline' data:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
-        _ => "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; object-src 'self'; frame-ancestors 'self'",
+        // Anything stricter keeps the viewer of some browsers from showing a PDF.
+        _ => "frame-ancestors 'self'",
     }));
     Ok(res)
 }

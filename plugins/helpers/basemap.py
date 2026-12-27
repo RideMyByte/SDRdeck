@@ -137,10 +137,12 @@ def wanted(lat, lon, km):
         (x0, y0), (x1, y1) = place(z, BOX[3], BOX[0]), place(z, BOX[1], BOX[2])
         out |= {tile_id(z, x, y) for x in range(int(x0), int(x1) + 1) for y in range(int(y0), int(y1) + 1)}
     for z in range(WORLD + 1, detail(km) + 1):
-        x, y = place(z, lat, lon)
-        r, n = km / (40075.0 * math.cos(math.radians(lat)) / (1 << z)), 1 << z
-        for tx in range(max(0, int(x - r)), min(n - 1, int(x + r)) + 1):
-            for ty in range(max(0, int(y - r)), min(n - 1, int(y + r)) + 1):
+        # The same corners as the browser uses.
+        h, n = km / 111.2, 1 << z
+        w = h / math.cos(math.radians(lat))
+        (x0, y0), (x1, y1) = place(z, lat + h, lon - w), place(z, lat - h, lon + w)
+        for tx in range(max(0, int(x0)), min(n - 1, int(x1)) + 1):
+            for ty in range(max(0, int(y0)), min(n - 1, int(y1)) + 1):
                 out.add(tile_id(z, tx, ty))
     return sorted(out)
 

@@ -230,6 +230,7 @@ check(r.ok, 'the first account can be set up');
     check(drawn, 'the stored map is drawn');
     if (process.env.SHOTS) { await box.getByRole('button', { name: 'Close' }).click(); await p.screenshot({ path: `${process.env.SHOTS}/offline.png` }); }
   }
+  await p.locator('.leaflet-control-zoom-in').click({ timeout: 5000 });
   await p.getByRole('button', { name: 'Call sign book' }).click();
   const search = p.getByLabel('Call, name, place, frequency');
   await search.fill('145.5');

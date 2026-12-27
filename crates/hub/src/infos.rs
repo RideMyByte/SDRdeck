@@ -104,6 +104,20 @@ fn recognise(start: &[u8]) -> Option<(Kind, &'static str)> {
     })
 }
 
+/// Shown in the browser, and saved under its title.
+pub fn disposition(i: &Info) -> String {
+    let end = match i.mime.split(';').next().unwrap_or_default() {
+        "application/pdf" => "pdf",
+        "image/png" => "png",
+        "image/jpeg" => "jpg",
+        "image/gif" => "gif",
+        "image/webp" => "webp",
+        _ => "html",
+    };
+    let name: String = i.title.replace(['/', '\\', '\n'], "-").bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect();
+    format!("inline; filename*=UTF-8''{name}.{end}")
+}
+
 /// Takes a file as it arrives, without holding it in memory.
 pub async fn upload(app: &App, name: &str, body: Body) -> Result<Info> {
     let shelf = shelf(app);

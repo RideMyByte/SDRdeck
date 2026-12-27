@@ -497,14 +497,20 @@ async fn infos_are_for_accounts_only() {
     tokio::spawn(async move { axum::serve(l, r.into_make_service_with_connect_info::<SocketAddr>()).await });
     assert_eq!(http(p, "GET", &file, &admin, Value::Null).await.0, 404, "not at the public entrance, not even with a session");
     // Saved pages must not run anything with the rights of the reader.
-    let raw = {
+    let pdf = sdrdeck_hub::infos::upload(&app, "Gerät 1/2.pdf", axum::body::Body::from("%PDF-1.4\n%%EOF")).await.unwrap();
+    let pdf = format!("/infos/{}/file", pdf.id);
+    let mut raw = vec![];
+    for file in [&file, &pdf] {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let mut c = tokio::net::TcpStream::connect(a).await.unwrap();
         c.write_all(format!("GET /api{file} HTTP/1.1\r\nHost: x\r\nCookie: {ann}\r\nConnection: close\r\n\r\n").as_bytes()).await.unwrap();
         let mut s = String::new();
         c.read_to_string(&mut s).await.unwrap();
-        s.to_lowercase()
-    };
+        raw.push(s.to_lowercase());
+    }
+    let (raw, pdf) = (&raw[0], &raw[1]);
+    // The viewer of the browser needs a page without a sandbox.
+    assert!(pdf.contains("content-security-policy: frame-ancestors 'self'\r\n") && pdf.contains("content-type: application/pdf") && pdf.contains("filename*=utf-8''ger%c3%a4t%201-2.pdf"), "{pdf}");
     assert!(raw.contains("content-security-policy: sandbox allow-popups") && !raw.contains("allow-scripts") && raw.matches("content-security-policy").count() == 1, "{raw}");
     assert!(raw.contains("content-type: text/html"));
     assert_eq!(http(a, "PUT", &format!("/infos/{}", i.id), &admin, json!({"title": "Better", "note": "Page 3"})).await.0, 200);
