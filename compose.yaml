@@ -11,7 +11,9 @@ services:
       SDRDECK_EDGE_SECRET: ${SDRDECK_EDGE_SECRET:?create a secret in .env}
       SDRDECK_SOURCE: ${SDRDECK_SOURCE:-sim}
     ports: ["${SDRDECK_EDGE_BIND:-127.0.0.1:7373}:7373"]
-    devices: ["/dev/bus/usb:/dev/bus/usb"]
+    # As a volume and not under "devices", so that it also starts on machines without USB, for example with the simulator.
+    volumes: ["/dev/bus/usb:/dev/bus/usb"]
+    device_cgroup_rules: ["c 189:* rmw"]
     group_add: [plugdev]
   hub:
     profiles: [all, hub]
