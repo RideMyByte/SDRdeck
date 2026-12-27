@@ -115,7 +115,7 @@ Für den täglichen Betrieb, ohne Docker. Die fertigen Programme brauchen ein 64
 5. `sudo systemctl enable --now sdrdeck-edge sdrdeck-hub`
 6. `sudo journalctl -u sdrdeck-hub | grep "setup code"`, dann Port 8080 des Pi im Browser öffnen.
 
-Release 0.1.0 hat noch die frühere Anordnung der Seiten. Den hier gezeigten Stand gibt es beim letzten Lauf des [Build-Workflows](https://github.com/RideMyByte/SDRdeck/actions/workflows/release.yml) (Download unten im Lauf, braucht ein GitHub-Konto). Viele Decoder sind eigene Programme (zum Beispiel `wsjtx`, `direwolf`, `rtl-433`). Was fehlt, steht als „nicht installiert“ da, der Rest läuft ohne. Die [Installationsanleitung](docs/de/install.md) nennt, was jede Funktion braucht, und behandelt HTTPS, den öffentlichen Eingang, Sicherungen und einen Empfänger an einem anderen Rechner.
+Viele Decoder sind eigene Programme (zum Beispiel `wsjtx`, `direwolf`, `rtl-433`). Was fehlt, steht als „nicht installiert“ da, der Rest läuft ohne. Die [Installationsanleitung](docs/de/install.md) nennt, was jede Funktion braucht, und behandelt HTTPS, den öffentlichen Eingang, Sicherungen und einen Empfänger an einem anderen Rechner.
 
 ## Was es kann
 

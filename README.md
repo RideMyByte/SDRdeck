@@ -115,7 +115,7 @@ For daily use, without Docker. The ready-made programs need a 64-bit Raspberry P
 5. `sudo systemctl enable --now sdrdeck-edge sdrdeck-hub`
 6. `sudo journalctl -u sdrdeck-hub | grep "setup code"`, then open port 8080 of the Pi in the browser.
 
-Release 0.1.0 still has the earlier order of pages. The state shown here is in the latest run of the [Build workflow](https://github.com/RideMyByte/SDRdeck/actions/workflows/release.yml) (download at the bottom of the run, needs a GitHub account). Many decoders are programs of their own (for example `wsjtx`, `direwolf`, `rtl-433`). Whatever is missing is shown as "not installed", and the rest works without it. The [installation guide](docs/install.md) lists what each function needs, and covers HTTPS, a public entrance, backups and a receiver on another machine.
+Many decoders are programs of their own (for example `wsjtx`, `direwolf`, `rtl-433`). Whatever is missing is shown as "not installed", and the rest works without it. The [installation guide](docs/install.md) lists what each function needs, and covers HTTPS, a public entrance, backups and a receiver on another machine.
 
 ## What it can do
 
