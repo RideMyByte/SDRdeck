@@ -518,7 +518,8 @@ check(r.ok, 'the first account can be set up');
   check(await p.locator('.topics li').count() === 1, 'explanations can be searched');
   await p.locator('.topics button').click();
   await p.locator('dialog.explain').getByRole('button', { name: /50\.28/ }).click();
-  check(await p.waitForFunction(() => location.hash.startsWith('#/listen')).then(() => true, () => false) && await p.locator('dialog.explain').count() === 0, 'an explanation leads to the place on the dial');
+  check(await p.waitForFunction(() => location.hash.startsWith('#/listen'), null, { timeout: 8000 }).then(() => true, () => false), 'an explanation leads to the place on the dial');
+  check(await p.locator('dialog.explain').waitFor({ state: 'detached', timeout: 8000 }).then(() => true, () => false), 'and its window closes');
   if (process.env.SHOTS) { await p.evaluate(() => { location.hash = '#/find/bands'; }); await p.locator('.strip-of').waitFor(); await p.locator('input[type=search]').fill('20 m'); await p.waitForTimeout(500); await p.screenshot({ path: `${process.env.SHOTS}/explain-bands.png` }); }
   await p.unrouteAll({ behavior: 'ignoreErrors' });
   await p.context().close();
