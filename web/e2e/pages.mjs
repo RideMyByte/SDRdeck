@@ -200,7 +200,7 @@ check(r.ok, 'the first account can be set up');
   await p.waitForTimeout(1500);
   check(await on.count() === 2 && /satmaps\/2\//.test(await on.last().getAttribute('src')), 'both passes lie on the map');
   await box.getByRole('checkbox', { name: /M1/ }).uncheck();
-  check(await on.count() === 1, 'one of them can be taken away');
+  check(await p.waitForFunction(() => document.querySelectorAll('.leaflet-satellite-pane img').length === 1, null, { timeout: 5000 }).then(() => true, () => false), 'one of them can be taken away');
   await box.getByLabel('Picture strength').fill('40');
   check(await p.waitForFunction(() => getComputedStyle(document.querySelector('.leaflet-satellite-pane')).opacity === '0.4', null, { timeout: 5000 }).then(() => true, () => false), 'its strength can be set');
   check(await box.getByRole('button', { name: 'Grey' }).getAttribute('aria-pressed') === 'true' && await box.getByLabel('Wind at sea').isChecked(), 'grey map, clouds and weather are there from the beginning');
