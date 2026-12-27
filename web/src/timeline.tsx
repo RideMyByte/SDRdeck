@@ -22,7 +22,8 @@ export function Timeline({ hidden }: { hidden: Set<string> }) {
   const set = (a: number, b: number) => { setDrag(null); minutes.value = Math.max(STEP, (b - a) * STEP); until.value = b >= all ? null : time(b); };
   const begin = Math.floor((now - WEEK * 60_000) / HOUR) * HOUR, hours = WEEK / 60, sum = new Map<number, number>(), top = new Map<number, [string, number]>();
   for (const [t, c, n] of bars) {
-    if (hidden.has(c)) continue;
+    // Aircraft are on the map for an hour only and would cover everything else here.
+    if (hidden.has(c) || c === 'aircraft') continue;
     const h = Math.round((t - begin) / HOUR);
     sum.set(h, (sum.get(h) ?? 0) + n);
     if (n > (top.get(h)?.[1] ?? 0)) top.set(h, [c, n]);

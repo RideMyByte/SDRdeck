@@ -2,7 +2,7 @@ import { serverNow } from './clock';
 import { signal } from '@preact/signals';
 import { useEffect, useState } from 'preact/hooks';
 import { bandAt, dataMode, type Mode } from './bands';
-import { ago, freqText } from './format';
+import { ago, freqText, searched } from './format';
 import { focus } from './focus';
 import { lang, tr } from './i18n';
 import { admin, api, events, freq, hear, info, mode, say } from './state';
@@ -20,6 +20,8 @@ const go = (f: number, m: string | null) => { hear(f, modeFor(m, f)); location.h
 /** In contact: named the other station within the last minutes. */
 const contact = (c: Call) => (c.peer && c.peer_time && c.last - c.peer_time < 10 * 60_000 ? c.peer : null);
 
+/** What was typed, as a frequency or as text. */
+export const query = (q: string): Record<string, string> => { const f = searched(q); return f ? { near: String(f.near), width: String(f.width) } : { q }; };
 const filter = signal({ q: '', active: 0 });
 const PAGE = 100;
 
@@ -59,7 +61,7 @@ export function Calls() {
   const [list, setList] = useState<Call[] | null>(null), [end, setEnd] = useState(false);
   const f = filter.value;
   const load = async (before?: number) => {
-    const p = new URLSearchParams({ q: f.q, limit: String(PAGE) });
+    const p = new URLSearchParams({ ...query(f.q), limit: String(PAGE) });
     if (f.active) p.set('active', String(f.active));
     if (before) p.set('before', String(before));
     try {

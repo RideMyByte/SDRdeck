@@ -82,6 +82,8 @@ const DUPLICATE_MS: i64 = 15_000;
 /// must not push out the few messages of another kind.
 const RECENT: usize = 2000;
 const TRAIL_MS: i64 = 60_000;
+/// How long aircraft stay on the map.
+const AIRCRAFT_MS: i64 = 3_600_000;
 
 #[derive(Default)]
 struct Memory {
@@ -331,17 +333,20 @@ impl Events {
     }
 
     /// Latest position of every sender between two times, with a track of places and times.
+    /// The latest place and the track of everything. Aircraft of days would cover the whole map and say little, so
+    /// only those of the last hour are there.
     pub fn positions(&self, since: i64, until: i64) -> Result<Vec<Value>> {
-        let mut all: Vec<Event> = self.unsaved().into_iter().filter(|e| e.time >= since && e.time < until && e.valid && e.lat.is_some() && e.lon.is_some() && e.source.is_some()).collect();
+        let air = since.max(now_ms() - AIRCRAFT_MS);
+        let mut all: Vec<Event> = self.unsaved().into_iter().filter(|e| e.time >= if e.category == "aircraft" { air } else { since } && e.time < until && e.valid && e.lat.is_some() && e.lon.is_some() && e.source.is_some()).collect();
         let c = self.db.conn();
         let mut s = c.prepare_cached(
             "SELECT category,source,name,lat,lon,alt,time,freq,text,decoder,json_extract(data,'$.locator'),
                     coalesce(json_extract(data,'$.course'),json_extract(data,'$.track')),json_extract(data,'$.speed'),json_extract(data,'$.symbol'),json_extract(data,'$.net') FROM events
-             WHERE time>=?1 AND time<?2 AND lat IS NOT NULL AND lon IS NOT NULL AND source IS NOT NULL AND valid=1
-             UNION ALL SELECT category,source,name,lat,lon,alt,time,freq,coalesce(name,source),decoder,NULL,course,speed,NULL,NULL FROM trails WHERE time>=?1 AND time<?2
+             WHERE time>=?1 AND time<?2 AND lat IS NOT NULL AND lon IS NOT NULL AND source IS NOT NULL AND valid=1 AND (category!='aircraft' OR time>=?3)
+             UNION ALL SELECT category,source,name,lat,lon,alt,time,freq,coalesce(name,source),decoder,NULL,course,speed,NULL,NULL FROM trails WHERE time>=?1 AND time<?2 AND (category!='aircraft' OR time>=?3)
              ORDER BY 7 DESC LIMIT 100000",
         )?;
-        let stored = s.query_map([since, until], |r| {
+        let stored = s.query_map([since, until, air], |r| {
             Ok(Event {
                 category: r.get(0)?, source: r.get(1)?, name: r.get(2)?, lat: r.get(3)?, lon: r.get(4)?, alt: r.get(5)?, time: r.get(6)?,
                 freq: r.get(7)?, text: r.get(8)?, decoder: r.get(9)?,
@@ -566,7 +571,11 @@ mod tests {
         let p = v.positions(now - 6 * 60_000, now).unwrap();
         assert_eq!((p.len(), p[0]["lat"].as_f64(), p[0]["track"].as_array().unwrap().len(), p[0]["course"].as_f64()), (1, Some(53.0), 2, Some(90.0)));
         assert_eq!(v.positions(0, now - 7 * 60_000).unwrap()[0]["lat"].as_f64(), Some(51.0));
-        assert_eq!(v.position_hours(0, &[]).unwrap().iter().map(|h| h.2).sum::<i64>(), 3);
+        v.add(Event { source: Some("3C9999".into()), ..e(now - 2 * 3_600_000, 48.0) }).unwrap();
+        v.add(Event { category: "ship".into(), source: Some("211".into()), ..e(now - 2 * 3_600_000, 54.0) }).unwrap();
+        let old: Vec<_> = v.positions(0, now).unwrap().iter().map(|p| p["source"].as_str().unwrap().to_string()).collect();
+        assert_eq!(old, ["3C1234", "211"], "aircraft leave the map after an hour, ships do not");
+        assert_eq!(v.position_hours(0, &[]).unwrap().iter().map(|h| h.2).sum::<i64>(), 5);
         assert!(v.position_hours(0, &["test".into()]).unwrap().is_empty());
         save(0);
         v.cleanup().unwrap();

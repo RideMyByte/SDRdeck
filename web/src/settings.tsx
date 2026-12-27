@@ -11,7 +11,9 @@ import { shortcuts } from './keys';
 import { antennaName, gainName, Receiver } from './receiver';
 import { Receivers, type Extra } from './receivers';
 import { signal } from '@preact/signals';
-import { admin, api, codec, disconnect, edge, freq, info, playing, play, pro, refresh, say, theme, tiles, type Active, type DecoderInfo, type Tuning, visitor } from './state';
+import { admin, api, codec, disconnect, edge, freq, info, playing, play, pro, refresh, say, theme, type Active, type DecoderInfo, type Tuning, visitor } from './state';
+import { GROUNDS, ground, offline } from './basemap';
+import { OfflineMap } from './offline';
 import { every } from './poll';
 
 /** Same list as in the hub: only stored when the administrator asks for it. */
@@ -35,8 +37,8 @@ function Display() {
         {pro.value && <label>{tr('audioCodec')}<select value={codec.value} onChange={(e) => { codec.value = e.currentTarget.value as 'opus'; if (playing.value) play(); }}><option value="opus">{tr('codecOpus')}</option><option value="pcm">{tr('codecPcm')}</option></select></label>}
       </div>
       {visitor.value ? null : !pro.value ? <p class="muted">{tr('moreInPro')}</p> : <>
-      <label class="check"><input type="checkbox" checked={tiles.value} onChange={(e) => (tiles.value = e.currentTarget.checked)} />{tr('tiles')}</label>
-      <p class="muted">{tr('tilesHint')}</p>
+      <div class="grid"><label>{tr('grTitle')}<select value={ground.value} onChange={(e) => (ground.value = e.currentTarget.value as 'grey')}>{GROUNDS.map(([g, name]) => <option key={g} value={g} disabled={g === 'offline' && !offline.value.area}>{tr(name)}</option>)}</select></label></div>
+      <p class="muted">{tr('grHint')}</p>
       <label class="check"><input type="checkbox" checked={shortcuts.value} onChange={(e) => (shortcuts.value = e.currentTarget.checked)} />{tr('shortcutsOn')}</label></>}
     </section>
   );
@@ -182,6 +184,7 @@ function StationSettings({ part }: { part: Part }) {
       {part === 'alerts' && <Alerts s={s} save={save} />}
       {part === 'alerts' && <Feed s={s} save={(n) => save({ ...s, ...n })} reload={() => void api('GET', '/settings').then(set).catch(() => {})} />}
       {part === 'storage' && <Backups s={s} save={save} />}
+      {part === 'storage' && <OfflineMap />}
       {part === 'storage' && <section class="panel">
         <h2>{tr('storage')}</h2>
         <p class="muted">{tr('keepHint')}</p>

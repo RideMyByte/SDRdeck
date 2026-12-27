@@ -15,6 +15,15 @@ pub struct Clock {
     pub error: f64,
     /// When the receiver last went to DCF77 by itself, in ms.
     pub visit: Option<i64>,
+    /// When every kind of source was last heard, in ms.
+    #[serde(flatten)]
+    pub heard: Heard,
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
+pub struct Heard {
+    pub internet: Option<i64>,
+    pub gps: Option<i64>,
+    pub dcf77: Option<i64>,
 }
 
 static NOW: Mutex<Option<Clock>> = Mutex::new(None);
@@ -55,6 +64,31 @@ pub fn parse(tracking: &str) -> Option<(String, bool, f64)> {
     Some((source.into(), synced, num(4) + num(11) + num(10) / 2.0))
 }
 
+/// Reads `chronyc -c sources`: mode, state, name, stratum, poll, reach, seconds since the last sample, ...
+pub fn heard(sources: &str, now: i64) -> Heard {
+    let mut h = Heard::default();
+    for f in sources.lines().map(|l| l.split(',').collect::<Vec<_>>()).filter(|f| f.len() > 6) {
+        // Never heard is the largest number there is.
+        let Some(at) = f[6].parse::<i64>().ok().filter(|s| *s < u32::MAX as i64).map(|s| now - s * 1000) else { continue };
+        let place = match (f[0], f[2]) {
+            ("#", "GPS") => &mut h.gps,
+            ("#", "DCF") => &mut h.dcf77,
+            ("#", _) => continue,
+            _ => &mut h.internet,
+        };
+        *place = (*place).max(Some(at));
+    }
+    h
+}
+async fn sources(app: &Shared) -> Heard {
+    let out = tokio::process::Command::new("chronyc").args(["-n", "-c", "sources"]).output().await;
+    let mut h = out.map(|o| heard(&String::from_utf8_lossy(&o.stdout), now_ms())).unwrap_or_default();
+    // chrony forgets at a restart, and does not know the time signal if it was not set up for it.
+    let stored = app.db.conn().query_row("SELECT max(time) FROM events WHERE category='time' AND decoder='dcf77'", [], |r| r.get(0)).unwrap_or(None);
+    h.dcf77 = h.dcf77.max(stored);
+    h
+}
+
 async fn ask() -> Option<(String, bool, f64)> {
     let out = tokio::process::Command::new("chronyc").args(["-n", "-c", "tracking"]).output().await.ok()?;
     parse(&String::from_utf8_lossy(&out.stdout))
@@ -72,9 +106,10 @@ pub fn start(app: Shared) {
                 *NOW.lock().unwrap() = None;
                 continue;
             };
+            let heard = sources(&app).await;
             let now = now_ms();
             unsure_since = if synced { None } else { unsure_since.or(Some(now)) };
-            *NOW.lock().unwrap() = Some(Clock { source, synced, error, visit });
+            *NOW.lock().unwrap() = Some(Clock { source, synced, error, visit, heard });
             let long = unsure_since.is_some_and(|t| now - t > UNSURE_MS) && visit.is_none_or(|v| now - v > AGAIN_MS);
             let free = app.planner.busy.borrow().is_none() && app.listeners.load(std::sync::atomic::Ordering::Relaxed) == 0 && !app.decoders.anybody();
             if !(asked || long && free) {
@@ -114,7 +149,14 @@ async fn go(app: &Shared) {
 
 #[cfg(test)]
 mod tests {
-    use super::parse;
+    use super::{heard, parse, Heard};
+
+    #[test]
+    fn when_every_source_was_heard() {
+        let s = "#,?,GPS,0,4,0,4294967295,0.0,0.0,0.0\n#,-,DCF,0,6,0,8243,0.17,0.17,0.2\n^,+,185.74.224.117,2,10,377,385,0.0,0.0,0.0\n^,*,46.224.67.68,2,7,377,100,0.0,0.0,0.0\n";
+        assert_eq!(heard(s, 10_000_000), Heard { internet: Some(9_900_000), gps: None, dcf77: Some(1_757_000) });
+        assert_eq!(heard("506 Cannot talk to daemon", 1), Heard::default());
+    }
 
     #[test]
     fn chrony_tells_where_the_time_comes_from() {

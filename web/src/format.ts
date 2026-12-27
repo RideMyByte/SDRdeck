@@ -1,5 +1,5 @@
 import { serverNow } from './clock';
-import { lang } from './i18n';
+import { lang, tr } from './i18n';
 
 const num = (v: number, digits: number) => v.toLocaleString(lang.value, { minimumFractionDigits: digits, maximumFractionDigits: digits });
 /** Frequency with a sensible unit, without needless zeros. */
@@ -32,6 +32,19 @@ export function ago(ms: number, now = serverNow()) {
   if (s < 3600) return `${Math.floor(s / 60)} min`;
   if (s < 86400) return `${Math.floor(s / 3600)} h`;
   return new Date(ms).toLocaleDateString(lang.value);
+}
+/** Age in words that also fit for days. */
+export function since(ms: number, now = serverNow()) {
+  const h = Math.max(0, now - ms) / 3600e3;
+  return h < 24 ? ago(ms, now) : h < 48 ? `${Math.floor(h)} h` : `${Math.floor(h / 24)} ${tr('dayMany')}`;
+}
+export const sizeText = (n: number) => (n >= 1e9 ? `${num(n / 1e9, 1)} GB` : n >= 1e6 ? `${num(n / 1e6, n < 1e7 ? 1 : 0)} MB` : `${num(Math.max(1, n / 1e3), 0)} kB`);
+/** The middle and half the width of what somebody typed as a frequency: "145.5" means everything that begins like that. */
+export function searched(s: string): { near: number; width: number } | null {
+  const f = parseFreq(s);
+  if (f === null || !/\d/.test(s)) return null;
+  const n = s.trim().replace(/,/g, '.').replace(/[a-z\s]+$/i, ''), step = n.split('.').length > 2 ? 0 : (f / Number(n)) * 10 ** -(n.split('.')[1]?.length ?? 0);
+  return { near: Math.round(f + step / 2), width: Math.min(1e6, Math.round(step / 2) + 1500) };
 }
 export const POINTS = { de: ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'], en: ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] };
 export const compass = (degrees: number) => POINTS[lang.value][Math.round(degrees / 45) % 8];

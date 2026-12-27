@@ -384,7 +384,7 @@ async fn restricted_results_stay_with_administrators() {
     let paths = [
         "/state", "/health", "/settings", "/users", "/decoders", "/check", "/compare", "/probe", "/coverage", "/interference", "/events", "/events?limit=100", "/events?q=DB0SECRET", "/events?category=pager", "/events?unverified=true",
         "/events.csv", "/events.jsonl", "/today", "/situation", "/points", "/backups", "/mesh", "/sondes", "/positions", "/positions/hours", "/bookmarks", "/calls", "/calls.csv", "/calls/DB0SECRET",
-        "/places", "/radio", "/stations?low=466000000&high=467000000", "/stations/at?freq=466075000", "/dab", "/schedule", "/propagation", "/planner", "/feed", "/receptions", "/receivers", "/satmaps",
+        "/places", "/radio", "/stations?low=466000000&high=467000000", "/stations/at?freq=466075000", "/dab", "/schedule", "/propagation", "/planner", "/feed", "/receptions", "/receivers", "/satmaps", "/infos", "/basemap", "/machine",
     ];
     let (_, _, seen) = http(a, "GET", "/events?limit=100", &admin, Value::Null).await;
     assert!(all.iter().all(|d| seen.contains(&format!("{MARK} {} 7", d.0)) && seen.contains(&format!("{MARK} {} 0", d.0))), "{seen}");
@@ -465,4 +465,58 @@ async fn an_additional_receiver_works_beside_the_main_one() {
     s["receivers"][0]["address"] = json!("nonsense");
     assert_ne!(http(a, "PUT", "/settings", &admin, s).await.0, 200, "refused");
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// Saved pages and manuals: accounts read them, administrators change them, nobody else sees them.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn infos_are_for_accounts_only() {
+    let _alone = ALONE.lock().await;
+    let (a, code, app) = start().await;
+    let (_, admin, _) = http(a, "POST", "/setup", "", json!({"code": code, "name": "op", "password": "correct horse"})).await;
+    assert_eq!(http(a, "POST", "/users", &admin, json!({"name": "ann", "password": "battery staple", "role": "listener"})).await.0, 200);
+    let (_, ann, _) = http(a, "POST", "/login", "", json!({"name": "ann", "password": "battery staple"})).await;
+    let mut s = station::Settings::load(&app.db);
+    s.guests = true;
+    s.save(&app.db).unwrap();
+    // The body is sent as JSON text by this helper, so it begins with a quote and is refused.
+    assert_eq!(http(a, "PUT", "/infos?name=x.pdf", &admin, json!("nothing known")).await.0, 400);
+    let page = axum::body::Body::from("<!DOCTYPE html><script>alert(1)</script><p>Manual");
+    let i = sdrdeck_hub::infos::upload(&app, "Manual one.html", page).await.unwrap();
+    assert_eq!((i.title.as_str(), i.bytes), ("Manual one", 49));
+    let file = format!("/infos/{}/file", i.id);
+    for (who, cookie, code) in [("administrator", admin.as_str(), 200), ("account", ann.as_str(), 200), ("guest", "", 403)] {
+        assert_eq!(http(a, "GET", "/infos", cookie, Value::Null).await.0, code, "{who}");
+        assert_eq!(http(a, "GET", &file, cookie, Value::Null).await.0, code, "{who}");
+    }
+    for (method, path, body) in [("PUT", "/infos?name=a", json!(1)), ("POST", "/infos", json!({"url": "https://example.org"})), ("DELETE", &format!("/infos/{}", i.id), Value::Null), ("PUT", &format!("/infos/{}", i.id), json!({"title": "x"}))] {
+        assert_eq!(http(a, method, path, &ann, body).await.0, 403, "{method} {path}");
+    }
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let p = l.local_addr().unwrap();
+    let r = web::public::router(app.clone(), "/nonexistent".as_ref(), None);
+    tokio::spawn(async move { axum::serve(l, r.into_make_service_with_connect_info::<SocketAddr>()).await });
+    assert_eq!(http(p, "GET", &file, &admin, Value::Null).await.0, 404, "not at the public entrance, not even with a session");
+    // Saved pages must not run anything with the rights of the reader.
+    let raw = {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut c = tokio::net::TcpStream::connect(a).await.unwrap();
+        c.write_all(format!("GET /api{file} HTTP/1.1\r\nHost: x\r\nCookie: {ann}\r\nConnection: close\r\n\r\n").as_bytes()).await.unwrap();
+        let mut s = String::new();
+        c.read_to_string(&mut s).await.unwrap();
+        s.to_lowercase()
+    };
+    assert!(raw.contains("content-security-policy: sandbox allow-popups") && !raw.contains("allow-scripts") && raw.matches("content-security-policy").count() == 1, "{raw}");
+    assert!(raw.contains("content-type: text/html"));
+    assert_eq!(http(a, "PUT", &format!("/infos/{}", i.id), &admin, json!({"title": "Better", "note": "Page 3"})).await.0, 200);
+    assert!(http(a, "GET", "/infos", &ann, Value::Null).await.2.contains("Better"));
+    assert_eq!(http(a, "POST", "/infos", &admin, json!({"url": "file:///etc/passwd"})).await.0, 400);
+    assert_eq!(http(a, "DELETE", &format!("/infos/{}", i.id), &admin, Value::Null).await.0, 200);
+    // The offline map shows where the station is.
+    for (who, cookie, code) in [("account", ann.as_str(), 404), ("guest", "", 403)] {
+        assert_eq!(http(a, "GET", "/basemap/map.pmtiles", cookie, Value::Null).await.0, code, "{who}");
+    }
+    assert_eq!(http(a, "POST", "/basemap", &ann, json!({"km": 50})).await.0, 403);
+    assert_eq!(http(a, "POST", "/basemap", &admin, json!({"km": 51})).await.0, 400);
+    assert_eq!(http(p, "GET", "/basemap", &admin, Value::Null).await.0, 404);
+    assert_eq!(http(a, "GET", &file, &ann, Value::Null).await.0, 404);
 }

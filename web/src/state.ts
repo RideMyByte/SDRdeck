@@ -53,7 +53,7 @@ export const listeners = signal(0);
 export const present = signal<string[] | null>(null);
 /** The server's load; `same` if the receiver runs on the same machine. */
 /** Where the time comes from, as chrony on the hub sees it; null without chrony. */
-export interface Clock { source: 'internet' | 'gps' | 'dcf77' | 'other' | 'none'; synced: boolean; error: number; visit: number | null }
+export interface Clock { source: 'internet' | 'gps' | 'dcf77' | 'other' | 'none'; synced: boolean; error: number; visit: number | null; internet?: number | null; gps?: number | null; dcf77?: number | null }
 export const server = signal<{ host: Host | null; same: boolean; clock: Clock | null }>({ host: null, same: false, clock: null });
 export const meter = signal<Meter | null>(null);
 export const events = signal<Ev[]>([]);
@@ -118,6 +118,7 @@ export const notch = stored('notch', false);
 export const digitalOnly = stored('digitalOnly', false);
 export const volume = stored('volume', 0.8);
 export const codec = stored<'opus' | 'pcm'>('codec', 'opus');
+/** Older choice; only decides what the map begins with. */
 export const tiles = stored('tiles', true);
 export const theme = stored<'system' | 'dark' | 'light'>('theme', 'system');
 export const playing = signal(false);

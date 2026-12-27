@@ -177,12 +177,17 @@ check(r.ok, 'the first account can be set up');
   check(await on.count() === 1, 'one of them can be taken away');
   await box.getByLabel('Picture strength').fill('40');
   check(await p.waitForFunction(() => getComputedStyle(document.querySelector('.leaflet-satellite-pane')).opacity === '0.4', null, { timeout: 5000 }).then(() => true, () => false), 'its strength can be set');
+  check(await box.getByRole('button', { name: 'Grey' }).getAttribute('aria-pressed') === 'true' && await box.getByLabel('Wind at sea').isChecked(), 'grey map, clouds and weather are there from the beginning');
+  await box.getByRole('button', { name: 'Outlines' }).click();
+  await p.waitForTimeout(800);
+  check(await p.locator('.leaflet-tile-pane .leaflet-tile').count() === 0, 'the map below can be changed');
   for (const name of ['Highs and lows', 'Warnings', 'Wind at sea', 'Measurements']) await box.getByLabel(name).check();
   await p.waitForTimeout(1200);
   check(await p.locator('.wxa').count() >= 1 && await p.locator('.wxp').count() >= 1, 'wind and pressure systems from the reports');
   if (shots) await p.screenshot({ path: `${process.env.SHOTS}/layers.png` });
   await box.getByRole('button', { name: 'Close' }).click();
-  check(/Clouds:.*\d:\d\d/.test(await p.locator('.maplegend').innerText()), 'the map says how old everything is');
+  const legend = await p.locator('.maplegend').innerText();
+  check(/Clouds: \d+ (s|min|h)/.test(legend) && !/\d:\d\d/.test(legend), 'the map says how old everything is, and only that');
   await p.locator('.wxp').first().dispatchEvent('click');
   check(await p.locator('.leaflet-popup .details').innerText().then((t) => /received/.test(t), () => false), 'a pressure system tells where it comes from');
   if (shots) {
@@ -194,6 +199,81 @@ check(r.ok, 'the first account can be set up');
   await p.getByRole('tab', { name: 'Weather', exact: true }).click();
   check(await p.locator('.europe img').waitFor({ timeout: 8000 }).then(() => true, () => false), 'the picture of Europe is on the weather page');
   if (shots) { await p.waitForTimeout(1000); await p.screenshot({ path: `${process.env.SHOTS}/weather.png` }); }
+  await p.context().close();
+}
+// Strength of the stations, the call sign book, the clock, the computer, the stored map.
+{
+  const p = await signIn(), t = Date.now(), pos = (category, source, lat) => ({ category, source, name: null, lat, lon: 9, alt: null, time: t - 60e3, freq: null, text: source, decoder: 'x', track: [[lat, 9, t - 60e3]] });
+  const local = process.env.OFFLINE_MAP, area = local && { km: 25, lat: 51.5, lon: 7.5, detail: 14, bytes: 135e6, day: '20261227', time: 1 };
+  await p.route('**/api/positions?**', (r) => r.fulfill({ json: [pos('aircraft', 'A1', 50), pos('aprs', 'B1', 51)] }));
+  const asked = [];
+  await p.route('**/api/calls?**', (r) => { asked.push(new URL(r.request().url()).searchParams); return r.fulfill({ json: [{ call: 'DL1XYZ', country: null, first: t, last: t, count: 1, freq: 145.5e6, mode: 'nfm', locator: null, peer: null, peer_time: null, name: 'Max', note: '', lat: 48, lon: 11, place: 'position', person: null }] }); });
+  if (local) {
+    await p.route('**/api/basemap', (r) => r.fulfill({ json: { area, progress: null, error: null } }));
+    const file = readFileSync(local);
+    await p.route('**/api/basemap/map.pmtiles**', (r) => { const [, a, b] = /bytes=(\d+)-(\d+)/.exec(r.request().headers().range); return r.fulfill({ status: 206, body: file.subarray(+a, +b + 1), headers: { 'content-range': `bytes ${a}-${b}/${file.length}` } }); });
+    await p.reload();
+  }
+  await p.getByRole('button', { name: 'Explore' }).click();
+  await p.evaluate(() => { location.hash = '#/map'; });
+  await p.getByRole('button', { name: 'Layers', exact: true }).click();
+  const box = p.locator('.maplayers'), mark = p.locator('.leaflet-marker-pane .mark.free');
+  await mark.first().waitFor({ timeout: 8000 });
+  await box.locator('.slide', { hasText: 'Aircraft' }).locator('input').fill('30');
+  await p.waitForTimeout(300);
+  const other = await p.locator('.leaflet-marker-pane .mark:not(.free):not(.home)').first().evaluate((e) => Number(e.style.opacity));
+  check(Number(await mark.first().evaluate((e) => e.style.opacity)) <= 0.3 && other > 0.9, 'every kind of station has its own strength');
+  if (local) {
+    await box.getByRole('button', { name: 'Offline' }).click();
+    await p.waitForTimeout(6000);
+    const drawn = await p.locator('.leaflet-tile-pane canvas').evaluateAll((v) => v.some((c) => new Set(c.getContext('2d').getImageData(0, 0, c.width, c.height).data).size > 8));
+    check(drawn, 'the stored map is drawn');
+    if (process.env.SHOTS) { await box.getByRole('button', { name: 'Close' }).click(); await p.screenshot({ path: `${process.env.SHOTS}/offline.png` }); }
+  }
+  await p.getByRole('button', { name: 'Call sign book' }).click();
+  const search = p.getByLabel('Call, name, place, frequency');
+  await search.fill('145.5');
+  await p.waitForTimeout(900);
+  check(Math.abs(Number(asked.at(-1).get('near')) - 145.55e6) < 1e3 && await p.locator('.maptools .found').innerText().then((x) => /^1 \/ 1/.test(x)), 'the book on the map can be searched by frequency');
+  await search.fill('Max');
+  await p.waitForTimeout(900);
+  check(asked.at(-1).get('q') === 'Max', 'and by name');
+  await p.getByRole('button', { name: 'Time', exact: true }).click();
+  check(/UTC/.test(await p.locator('.load.time .panel').innerText()), 'the clock tells the date and where the time comes from');
+  if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/clock.png` });
+  await p.getByRole('button', { name: 'Time', exact: true }).click();
+  await p.locator('.load:not(.time) > button').click();
+  check(await p.locator('.load meter').first().waitFor({ timeout: 8000 }).then(() => true, () => false), 'the disks and how full they are');
+  if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/machine.png` });
+  await p.context().close();
+}
+// Saved pages, pictures and manuals.
+{
+  const p = await signIn();
+  await p.getByRole('button', { name: 'Explore' }).click();
+  await p.evaluate(() => { location.hash = '#/infos'; });
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  await p.locator('.infos input[type=file]').setInputFiles([
+    { name: 'Antenna.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') }, { name: 'Screen.png', mimeType: 'image/png', buffer: png },
+    { name: 'Guide.html', mimeType: 'text/html', buffer: Buffer.from('<!DOCTYPE html><title>Guide</title><p id="t">Text</p><script>document.getElementById("t").textContent = "ran"</script>') }]);
+  const card = (name) => p.locator('.shelf article', { hasText: name });
+  check(await card('Guide').waitFor({ timeout: 8000 }).then(() => true, () => false) && await p.locator('.shelf article').count() === 3, 'PDF, picture and page can be uploaded');
+  check(await card('Screen').locator('img').evaluate((i) => i.decode().then(() => i.naturalWidth === 1, () => false)), 'the picture is shown');
+  const [guide] = await Promise.all([p.context().waitForEvent('page'), card('Guide').getByRole('link', { name: 'Guide' }).click()]);
+  await guide.waitForLoadState();
+  check(await guide.locator('#t').innerText() === 'Text', 'a saved page opens, its scripts do not run');
+  await guide.close();
+  await p.locator('.infos input[name=url]').fill('http://127.0.0.1:18080/');
+  await p.locator('.infos form button').first().click();
+  check(await card('127.0.0.1').getByText('not on the public internet').waitFor({ timeout: 20000 }).then(() => true, () => false), 'pages of the own network are refused, and it says so');
+  await card('Antenna').getByRole('button', { name: 'Edit' }).click();
+  await card('Antenna').or(p.locator('.shelf article:has(form)')).first().locator('textarea').fill('Page 3');
+  await p.locator('.shelf form').getByRole('button', { name: 'Save' }).click();
+  check(await card('Page 3').waitFor({ timeout: 5000 }).then(() => true, () => false), 'a note can be added');
+  if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/infos.png` });
+  const other = await visit(open);
+  check((await other.evaluate(() => fetch('/api/infos').then((r) => r.status))) === 404, 'the public entrance knows nothing of it');
+  await other.context().close();
   await p.context().close();
 }
 check(errors.length === 0, `no errors on the pages ${errors.join('; ')}`);

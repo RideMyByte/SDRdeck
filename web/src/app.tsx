@@ -3,6 +3,7 @@ import { lazy, Suspense } from 'preact/compat';
 import { useEffect } from 'preact/hooks';
 import { Listen } from './listen';
 import { Log } from './log';
+import { ClockChip } from './clockchip';
 import { Load } from './load';
 import { Login } from './login';
 import { MediaPage } from './media';
@@ -16,10 +17,11 @@ import { Simple } from './simple';
 import { freqText } from './format';
 import { tr, type Key } from './i18n';
 import { fromLink } from './bands';
+import { InfosPage } from './infos';
 import { admin, edge, freq, info, listeners, online, planned, present, play, playing, pro, recording, refresh, stop, theme, toast, until, visit, visitor } from './state';
 
 const MapPage = lazy(() => import('./map').then((m) => ({ default: m.MapPage })));
-const PAGES = ['listen', 'stations', 'plan', 'media', 'map', 'log', 'situation', 'settings'] as const;
+const PAGES = ['listen', 'stations', 'plan', 'media', 'map', 'log', 'situation', 'infos', 'settings'] as const;
 type Page = (typeof PAGES)[number];
 const read = (): Page => PAGES.find((p) => location.hash.startsWith(`#/${p}`)) ?? 'listen';
 export const page = signal<Page>(read());
@@ -42,6 +44,7 @@ const ICONS: Record<Page, string> = {
   media: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.5 9.5h.01',
   plan: 'M5 5h14v15H5zM5 10h14M9 3v4M15 3v4',
   situation: 'M12 3l9 16H3zM12 10v4M12 17h.01',
+  infos: 'M12 6c-2-1.6-5-2-9-2v14c4 0 7 .4 9 2 2-1.6 5-2 9-2V4c-4 0-7 .4-9 2zM12 6v14',
   settings: 'M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6',
 };
 
@@ -88,6 +91,7 @@ export function App() {
         <header>
           <strong>{i.name}</strong>
           {here}
+          <ClockChip />
           {!visitor.value && <ViewSwitch />}
           <a class="gear" href={options ? '#/listen' : '#/settings'} aria-label={tr(options ? 'close' : 'options')} title={tr(options ? 'close' : 'options')}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d={options ? 'M6 6l12 12M18 6 6 18' : ICONS.settings} /></svg></a>
@@ -103,7 +107,7 @@ export function App() {
   return (
     <div class="shell">
       <nav aria-label={i.name}>
-        {PAGES.filter((p) => p !== 'situation' || i.user?.role !== 'guest').map((p) => (
+        {PAGES.filter((p) => (p !== 'situation' && p !== 'infos') || i.user?.role !== 'guest').map((p) => (
           <a key={p} href={`#/${p}`} aria-current={page.value === p ? 'page' : undefined}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[p]} /></svg>
             <span>{tr(p === 'settings' ? 'options' : p as Key)}</span>
@@ -116,6 +120,7 @@ export function App() {
           <button class="chip" onClick={() => (playing.value ? stop() : play())}>{playing.value ? '■' : '▶'} {freqText(freq.value)}</button>
         )}
         {here}
+        <ClockChip />
         {i.user.role !== 'guest' && <Load />}
         <ViewSwitch />
       </header>
@@ -127,6 +132,7 @@ export function App() {
         {page.value === 'media' && <MediaPage />}
         {page.value === 'log' && <Log />}
         {page.value === 'plan' && <PlannerPage />}
+        {page.value === 'infos' && i.user.role !== 'guest' && <InfosPage />}
         {page.value === 'situation' && i.user.role !== 'guest' && <SituationPage />}
         {page.value === 'settings' && <SettingsPage />}
       </Safe></main>

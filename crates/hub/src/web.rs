@@ -8,7 +8,7 @@ use axum::{
     http::{header, HeaderMap, HeaderValue, StatusCode},
     middleware::{self, Next},
     response::{IntoResponse, Response},
-    routing::{delete, get, post},
+    routing::{delete, get, post, put},
     Json, Router,
 };
 use rusqlite::params;
@@ -113,6 +113,12 @@ pub fn router(app: Shared, web: &std::path::Path) -> Router {
         .route("/recordings/{id}", delete(remove_recording).post(decode_again).put(keep_recording))
         .route("/receptions", get(receptions))
         .route("/receivers", get(receivers))
+        .route("/machine", get(machine))
+        .route("/basemap", get(basemap).post(get_basemap).delete(remove_basemap))
+        .route("/basemap/map.pmtiles", get(basemap_file))
+        .route("/infos", get(infos).post(save_page).put(upload_info))
+        .route("/infos/{id}", put(describe_info).post(renew_info).delete(remove_info))
+        .route("/infos/{id}/file", get(info_file))
         .route("/satmaps", get(satmaps))
         .route("/satmaps/europe/{layer}", get(satmap_europe))
         .route("/satmaps/{id}/{layer}", get(satmap))
@@ -141,15 +147,15 @@ async fn headers(r: Request, next: Next) -> Response {
     // Map tiles need a referrer, so it is limited to the origin instead of removed.
     h.insert("referrer-policy", HeaderValue::from_static("strict-origin-when-cross-origin"));
     h.insert("x-content-type-options", HeaderValue::from_static("nosniff"));
-    h.insert(
-        "content-security-policy",
+    // Saved pages bring stricter rules of their own.
+    h.entry("content-security-policy").or_insert(
         HeaderValue::from_static(
             "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; \
              connect-src 'self' ws: wss:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'self'",
         ),
     );
     // File names below /assets contain a hash, everything else must be revalidated after an update.
-    let cache = if path.starts_with("/assets/") { "public, max-age=31536000, immutable" } else if path.starts_with("/api/satmaps/") && res_ok { "private, max-age=604800" } else if path.starts_with("/api/") { "no-store" } else { "no-cache" };
+    let cache = if path.starts_with("/assets/") { "public, max-age=31536000, immutable" } else if (path.starts_with("/api/satmaps/") || path == "/api/basemap/map.pmtiles") && res_ok { "private, max-age=604800" } else if path.starts_with("/api/") { "no-store" } else { "no-cache" };
     h.insert(header::CACHE_CONTROL, HeaderValue::from_static(cache));
     res
 }
@@ -739,6 +745,93 @@ async fn receivers(State(a): State<Shared>, h: HeaderMap) -> Result {
     let active: Vec<_> = a.decoders.active().into_iter().filter(|x| x.receiver.is_some()).collect();
     let devices = blocking(|| Ok(crate::receivers::devices(std::path::Path::new("/sys/bus/usb/devices")))).await?;
     Ok(Json(json!({"running": running, "active": active, "devices": devices, "program": a.receivers.has_program()})))
+}
+async fn machine(State(a): State<Shared>, h: HeaderMap) -> Result<Json<crate::machine::Machine>> {
+    user(&a, &h, Role::Listener)?;
+    Ok(Json(blocking(move || Ok(crate::machine::look(&a))).await?))
+}
+/// The middle of the map is the place of the station, so guests do not get it.
+async fn basemap(State(a): State<Shared>, h: HeaderMap) -> Result<Json<crate::basemap::Status>> {
+    user(&a, &h, Role::Listener)?;
+    Ok(Json(crate::basemap::status(&a)))
+}
+#[derive(Deserialize)]
+struct Radius {
+    km: u32,
+}
+async fn get_basemap(State(a): State<Shared>, h: HeaderMap, Json(r): Json<Radius>) -> Result {
+    user(&a, &h, Role::Admin)?;
+    crate::basemap::get(&a, r.km).map_err(refused)?;
+    Ok(Json(json!({"ok": true})))
+}
+async fn remove_basemap(State(a): State<Shared>, h: HeaderMap) -> Result {
+    user(&a, &h, Role::Admin)?;
+    crate::basemap::remove(&a)?;
+    Ok(Json(json!({"ok": true})))
+}
+/// Browsers ask for the parts they need.
+async fn basemap_file(State(a): State<Shared>, h: HeaderMap, r: Request) -> Result<Response> {
+    user(&a, &h, Role::Listener)?;
+    Ok(tower::ServiceExt::oneshot(ServeFile::new(crate::basemap::file(&a)), r).await.into_response())
+}
+
+async fn infos(State(a): State<Shared>, h: HeaderMap) -> Result<Json<Vec<crate::infos::Info>>> {
+    user(&a, &h, Role::Listener)?;
+    Ok(Json(blocking(move || Ok(crate::infos::list(&a))).await?))
+}
+fn refused(e: anyhow::Error) -> ApiError {
+    ApiError(StatusCode::BAD_REQUEST, format!("{e:#}"))
+}
+#[derive(Deserialize)]
+struct Address {
+    url: String,
+}
+async fn save_page(State(a): State<Shared>, h: HeaderMap, Json(p): Json<Address>) -> Result<Json<crate::infos::Info>> {
+    user(&a, &h, Role::Admin)?;
+    Ok(Json(crate::infos::save_page(&a, &p.url).map_err(refused)?))
+}
+#[derive(Deserialize)]
+struct FileName {
+    name: String,
+}
+/// The file itself is the body.
+async fn upload_info(State(a): State<Shared>, h: HeaderMap, Query(q): Query<FileName>, r: Request) -> Result<Json<crate::infos::Info>> {
+    user(&a, &h, Role::Admin)?;
+    Ok(Json(crate::infos::upload(&a, &q.name, r.into_body()).await.map_err(refused)?))
+}
+#[derive(Deserialize)]
+struct Description {
+    title: String,
+    #[serde(default)]
+    note: String,
+}
+async fn describe_info(State(a): State<Shared>, h: HeaderMap, Path(id): Path<i64>, Json(d): Json<Description>) -> Result {
+    user(&a, &h, Role::Admin)?;
+    crate::infos::describe(&a, id, &d.title, &d.note).map_err(refused)?;
+    Ok(Json(json!({"ok": true})))
+}
+async fn renew_info(State(a): State<Shared>, h: HeaderMap, Path(id): Path<i64>) -> Result {
+    user(&a, &h, Role::Admin)?;
+    crate::infos::renew(&a, id).map_err(refused)?;
+    Ok(Json(json!({"ok": true})))
+}
+async fn remove_info(State(a): State<Shared>, h: HeaderMap, Path(id): Path<i64>) -> Result {
+    user(&a, &h, Role::Admin)?;
+    crate::infos::remove(&a, id).map_err(refused)?;
+    Ok(Json(json!({"ok": true})))
+}
+async fn info_file(State(a): State<Shared>, h: HeaderMap, Path(id): Path<i64>, r: Request) -> Result<Response> {
+    user(&a, &h, Role::Listener)?;
+    let (i, p) = crate::infos::file(&a, id).ok_or(ApiError(StatusCode::NOT_FOUND, "not found".into()))?;
+    let mut res = tower::ServiceExt::oneshot(ServeFile::new(p), r).await.into_response();
+    let o = res.headers_mut();
+    o.insert(header::CONTENT_TYPE, HeaderValue::from_str(&i.mime).unwrap_or(HeaderValue::from_static("application/octet-stream")));
+    o.insert("content-security-policy", HeaderValue::from_static(match i.kind {
+        // A page from elsewhere runs nothing, loads nothing and does not count as part of this one.
+        crate::infos::Kind::Page => "sandbox allow-popups allow-popups-to-escape-sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline' data:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
+        _ => "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; object-src 'self'; frame-ancestors 'self'",
+    }));
+    Ok(res)
 }
 async fn satmaps(State(a): State<Shared>, h: HeaderMap) -> Result<Json<crate::satmap::Maps>> {
     user(&a, &h, Role::Listener)?;

@@ -13,6 +13,7 @@
     "leaflet": "^1.9.4",
     "opus-decoder": "^0.7.12",
     "preact": "^11.3.0",
+    "protomaps-leaflet": "^5.1.0",
     "topojson-client": "^3.1.0",
     "world-atlas": "^2.0.2"
   },

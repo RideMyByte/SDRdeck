@@ -4,6 +4,7 @@
 pub mod alert;
 pub mod auth;
 pub mod backup;
+pub mod basemap;
 pub mod calls;
 pub mod dab;
 pub mod check;
@@ -17,7 +18,9 @@ pub mod edge;
 pub mod events;
 pub mod listener;
 pub mod feed;
+pub mod infos;
 pub mod interference;
+pub mod machine;
 pub mod mesh;
 pub mod planner;
 pub mod points;

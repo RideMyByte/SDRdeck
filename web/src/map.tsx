@@ -4,16 +4,17 @@ import 'leaflet/dist/leaflet.css';
 import { signal } from '@preact/signals';
 import { beaconMode, type Station } from './markers';
 import { Icon, NETS, PATHS, symbolOf, type Symbol } from './symbols';
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { distanceTo, HUE, hueOf } from './events';
 import { dataMode, square, type Mode } from './bands';
-import type { Call } from './calls';
+import { query, type Call } from './calls';
+import { ground, lay, offline, shownGround } from './basemap';
 import { focus, mapMinutes as minutes, mapUntil as until, timeline } from './focus';
 import { SPANS, spanName, Timeline } from './timeline';
 import { ago, freqText, kmText } from './format';
 import { category, lang, tr } from './i18n';
-import { LayerChip, Layers } from './layers';
-import { api, events, hear, info, tiles } from './state';
+import { LayerChip, Layers, strength, strengthOf } from './layers';
+import { api, events, hear, info } from './state';
 import { every } from './poll';
 
 interface Pos { category: string; source: string; name: string | null; lat: number; lon: number; alt: number | null; time: number; freq: number | null; text: string; locator?: string | null; course?: number | null; speed?: number | null; symbol?: string | null; net?: string | null; decoder?: string; /** Newest first, each with its time. */ track: [number, number, number][] }
@@ -23,7 +24,7 @@ const legs = (t: Pos['track']) => t.reduce<L.LatLngTuple[][]>((v, p, i) => { if 
 const MANY = 600;
 type Site = Station & { lat: number; lon: number };
 /** What is drawn for one thing; `item` is what it shows. */
-interface Shape { item: unknown; layers: L.Layer[]; list?: Pos[] }
+interface Shape { item: unknown; layers: L.Layer[]; list?: Pos[]; /** Strength it was last drawn with. */ f?: number }
 /** Every LoRa network is a kind of its own. */
 const kindOf = (p: Pos) => (p.category === 'mesh' && p.net ? `mesh:${p.net}` : p.category);
 const kindName = (k: string) => NETS[k.split(':')[1]]?.name ?? category(k);
@@ -31,8 +32,8 @@ const hiddenCats = signal<Set<string>>(new Set());
 /** Show everybody from the call sign book instead of the latest positions. */
 const book = signal(false);
 const people = signal<Call[]>([]);
-/** The built-in map is shown instead of map images. */
-const outlined = signal(false);
+/** What is searched for in the book. */
+const wanted = signal('');
 const places = signal<Map<string, Pos>>(new Map());
 /** Repeaters and radio beacons around the receiver. */
 const fixed = signal(false);
@@ -104,10 +105,10 @@ function window_<T extends L.Layer>(m: T, fill: (d: HTMLElement) => void) {
 }
 
 /** A locator names an area, not a place, so the area is coloured and nothing stands in it. More stations colour it more. */
-const shade = (n: number): L.PathOptions => ({ weight: 1, opacity: 0.6, fillOpacity: Math.min(0.5, 0.16 + 0.07 * Math.log2(n)) });
-function area(sq: [[number, number], [number, number]], color: string, count: () => number, title: () => string, fill: (d: HTMLElement) => void) {
-  const r = window_(L.rectangle(sq, { color, ...shade(count()) }), fill);
-  r.on('popupopen', () => r.setStyle({ weight: 2, opacity: 1 })).on('popupclose', () => r.setStyle(shade(count())));
+const shade = (n: number, f = 1): L.PathOptions => ({ weight: 1, opacity: 0.6 * f, fillOpacity: Math.min(0.5, 0.16 + 0.07 * Math.log2(n)) * f });
+function area(sq: [[number, number], [number, number]], color: string, count: () => number, title: () => string, fill: (d: HTMLElement) => void, f = () => 1) {
+  const r = window_(L.rectangle(sq, { color, ...shade(count(), f()) }), fill);
+  r.on('popupopen', () => r.setStyle({ weight: 2, opacity: 1 })).on('popupclose', () => r.setStyle(shade(count(), f())));
   return r.bindTooltip(title, { sticky: true });
 }
 /** The small squares lie inside the large ones and have to be reached. */
@@ -122,22 +123,9 @@ export function MapPage() {
 
   useEffect(() => {
     const p = info.value?.position, home: [number, number] | null = p?.lat != null && p.lon != null ? [p.lat, p.lon] : null;
-    const m = L.map(box.current!, { center: focus.value ?? last?.center ?? home ?? [50, 10], zoom: focus.value ? 10 : last?.zoom ?? (home ? 7 : 4), preferCanvas: true, minZoom: 2, worldCopyJump: true });
+    const m = L.map(box.current!, { center: focus.value ?? last?.center ?? home ?? [50, 10], zoom: focus.value ? 10 : last?.zoom ?? (home ? 7 : 4), preferCanvas: true, minZoom: 2, maxZoom: 19, worldCopyJump: true });
     map.current = m;
     m.on('moveend', () => (last = { center: m.getCenter(), zoom: m.getZoom() }));
-    let gone = false;
-    const outline = async () => {
-      const [world, topo] = await Promise.all([import('world-atlas/countries-50m.json'), import('topojson-client')]);
-      if (gone) return;
-      outlined.value = true;
-      const t = world.default as any;
-      L.geoJSON(topo.feature(t, t.objects.countries) as any, { interactive: false, style: { color: '#7f9294', weight: 1, fillColor: '#32444a', fillOpacity: 0.5 }, attribution: 'Natural Earth' }).addTo(m).bringToBack();
-    };
-    if (tiles.value) {
-      const t = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(m);
-      // Without internet fall back to the built-in outlines.
-      t.once('tileerror', () => { if (!gone) { t.remove(); void outline(); } });
-    } else void outline();
     L.control.scale({ imperial: false }).addTo(m);
     if (home) {
       L.marker(home, { icon: L.divIcon({ className: 'mark home', html: `<i>${svg('tower')}</i>`, iconSize: [32, 32] }), zIndexOffset: 1000 }).bindTooltip(info.value!.name, { direction: 'top', offset: [0, -16] }).addTo(m);
@@ -146,8 +134,10 @@ export function MapPage() {
     layer.current = L.layerGroup().addTo(m);
     focus.value = null;
     // After a change of size Leaflet reports a move a little later, even if the map is gone by then.
-    return () => { gone = true; outlined.value = false; shapes.current.clear(); m.off('moveend'); m.remove(); };
+    return () => { map.current = null; shapes.current.clear(); m.off('moveend'); m.remove(); };
   }, []);
+  const stored = offline.value.area;
+  useEffect(() => { if (!map.current) return; return lay(map.current, ground.value, stored); }, [ground.value, stored?.time]);
 
   // Place names for the outline map, the largest ones in view.
   useEffect(() => {
@@ -158,7 +148,7 @@ export function MapPage() {
     const draw = () => {
       clearTimeout(timer);
       timer = window.setTimeout(async () => {
-        if (!outlined.value) return void g.clearLayers();
+        if (shownGround.value !== 'outline') return void g.clearLayers();
         const b = m.getBounds(), n = ++run;
         const v = await api<[string, number, number][]>('GET', `/places?south=${b.getSouth()}&north=${b.getNorth()}&west=${b.getWest()}&east=${b.getEast()}`).catch(() => []);
         if (n !== run) return;
@@ -173,7 +163,7 @@ export function MapPage() {
       }, 150);
     };
     m.on('moveend', draw);
-    const end = outlined.subscribe(draw);
+    const end = shownGround.subscribe(draw);
     return () => { end(); clearTimeout(timer); run = -1; };
   }, []);
 
@@ -190,7 +180,19 @@ export function MapPage() {
     return () => { on = false; t(); };
   }, [minutes.value, until.value]);
 
-  useEffect(() => { if (book.value) void api<Call[]>('GET', '/calls?limit=5000').then((v) => (people.value = v.filter((c) => c.lat != null && c.place !== 'country'))).catch(() => {}); }, [book.value]);
+  const [found, setFound] = useState(0);
+  useEffect(() => {
+    if (!book.value) return;
+    let on = true;
+    const q = wanted.value.trim(), t = setTimeout(() => void api<Call[]>('GET', `/calls?${new URLSearchParams({ ...query(q), limit: '5000' })}`).then((v) => {
+      if (!on) return;
+      const placed = v.filter((c) => c.lat != null && c.place !== 'country');
+      people.value = placed;
+      setFound(v.length);
+      if (q && placed.length) map.current?.fitBounds(L.latLngBounds(placed.map((c) => [c.lat!, c.lon!])).pad(0.15), { maxZoom: 9 });
+    }).catch(() => {}), q ? 350 : 0);
+    return () => { on = false; clearTimeout(t); };
+  }, [book.value, wanted.value]);
 
   useEffect(() => { if (fixed.value) void Promise.all([[10e3, 118e6], [28e6, 2e9]].map(([a, b]) => api<Site[]>('GET', `/stations?low=${a}&high=${b}`))).then(([a, b]) => (sites.value = [...a.filter((s) => s.source === 'beacon'), ...b.filter((s) => s.source === 'repeater')])).catch(() => {}); }, [fixed.value]);
 
@@ -238,6 +240,8 @@ export function MapPage() {
         })]);
       }
     } else {
+      /** A square with several kinds follows the strongest. */
+      const power = (l: Pos[]) => Math.max(...l.map((p) => strengthOf(kindOf(p))));
       const areas = by(all.filter((p) => p.locator && square(p.locator) && !hide.has(kindOf(p))), (p) => p.locator!.toUpperCase());
       for (const [name, list] of [...areas].sort(large)) {
         const key = `a${name}`, now = () => shapes.current.get(key)?.list ?? list, color = hueOf(list[0].category, list[0].net);
@@ -246,8 +250,10 @@ export function MapPage() {
           d.append(line('strong', stations(name, v.length)), line('p', `${tr('areaHint')}${km != null ? ` ${tr('distance')} ≈ ${kmText(km)}` : ''}`));
           for (const p of [...v].sort((a, b) => b.time - a.time).slice(0, 12)) d.append(line('small', `${p.name ?? p.source} · ${ago(p.time)}${p.freq ? ` · ${freqText(p.freq)}` : ''}`));
           if (v.length > 12) d.append(line('small', `+ ${v.length - 12}`));
-        })], ({ layers: [l] }) => { if (!l.isPopupOpen()) (l as L.Rectangle).setStyle(shade(list.length)); });
-        shapes.current.get(key)!.list = list;
+        }, () => power(now()))], ({ layers: [l] }) => { if (!l.isPopupOpen()) (l as L.Rectangle).setStyle(shade(list.length, power(list))); });
+        const shape = shapes.current.get(key)!;
+        shape.list = list;
+        if (shape.f !== power(list)) { shape.f = power(list); if (!shape.layers[0].isPopupOpen()) (shape.layers[0] as L.Rectangle).setStyle(shade(list.length, shape.f)); }
         // Squares that came later must not cover a smaller one.
         if (name.length > 4) (shapes.current.get(key)!.layers[0] as L.Rectangle).bringToFront();
       }
@@ -264,15 +270,24 @@ export function MapPage() {
           (m as L.Marker).setLatLng([p.lat, p.lon]);
           turn(m as L.Marker, p);
         });
+        const shape = shapes.current.get(key)!, f = strengthOf(kindOf(p));
+        if ((shape.f ?? 1) !== f) {
+          (shape.layers[0] as L.Polyline).setStyle({ opacity: 0.55 * f });
+          if (dot) (shape.layers[1] as L.CircleMarker).setStyle({ opacity: f, fillOpacity: 0.55 * f });
+        }
+        shape.f = f;
         const e = dot ? null : (shapes.current.get(key)!.layers[1] as L.Marker).getElement();
         // What was not heard for a while fades.
-        if (e) e.style.opacity = String(1 - 0.6 * Math.min(1, Math.max(0, end - p.time) / oldest));
+        if (e) e.style.opacity = String(f * (1 - 0.6 * Math.min(1, Math.max(0, end - p.time) / oldest)));
       }
       if (fixed.value) for (const s of sites.value) {
-        put(`s${s.source}${s.name}${s.freq}`, 0, () => [window_(L.marker([s.lat, s.lon], { icon: badge(s.source === 'repeater' ? 'tower' : 'beacon', s.source === 'repeater' ? HUE.voice : HUE.beacon, 1, 'small'), zIndexOffset: -500 }), (d) => {
+        const key = `s${s.source}${s.name}${s.freq}`;
+        put(key, 0, () => [window_(L.marker([s.lat, s.lon], { icon: badge(s.source === 'repeater' ? 'tower' : 'beacon', s.source === 'repeater' ? HUE.voice : HUE.beacon, 1, 'small'), zIndexOffset: -500 }), (d) => {
           d.append(line('strong', s.name), line('p', [tr(s.source === 'repeater' ? 'repeater' : 'c_beacon'), s.system, s.access, s.place].filter(Boolean).join(' · ')));
           d.append(line('small', `${kmText(s.km)}${s.input ? ` · ${tr('inputFreq')} ${freqText(s.input)}` : ''}`), tuner(s.freq, s.source === 'repeater' ? 'nfm' : beaconMode(s)));
         })]);
+        const e = (shapes.current.get(key)!.layers[0] as L.Marker).getElement();
+        if (e) e.style.opacity = String(strengthOf('fixed'));
       }
     }
     for (const [key, x] of shapes.current) if (!seen.has(key)) {
@@ -281,7 +296,7 @@ export function MapPage() {
       for (const l of x.layers) l.remove();
       shapes.current.delete(key);
     }
-  }, [places.value, hiddenCats.value, book.value, people.value, fixed.value, sites.value, lang.value, until.value]);
+  }, [places.value, hiddenCats.value, book.value, people.value, fixed.value, sites.value, lang.value, until.value, strength.value]);
 
   const cats = [...new Set(all.map(kindOf))].sort();
   return (
@@ -293,15 +308,17 @@ export function MapPage() {
           {SPANS.map((m) => <option key={m} value={m}>{spanName(m)}</option>)}
         </select>
         {!book.value && <button class="chip" aria-pressed={timeline.value} style={{ '--hue': 'var(--accent)' }} onClick={() => (timeline.value = !timeline.value)}><Icon of="clock" />{tr('tlTitle')}</button>}
-        {!book.value && <LayerChip />}
+        <LayerChip />
         {!book.value && cats.map((c) => (
           <button key={c} class="chip" aria-pressed={!hiddenCats.value.has(c)} style={{ '--hue': hueOf(...(c.split(':') as [string, string?])) }} onClick={() => { const s = new Set(hiddenCats.value); if (!s.delete(c)) s.add(c); hiddenCats.value = s; }}>
             <Icon of={symbolOf(c.split(':')[0], null, c.split(':')[1])} />{kindName(c)} <small>{all.filter((p) => kindOf(p) === c).length}</small>
           </button>))}
         {!book.value && <button class="chip" aria-pressed={fixed.value} style={{ '--hue': HUE.voice }} onClick={() => (fixed.value = !fixed.value)}><Icon of="tower" />{tr('mapFixed')}</button>}
         {info.value?.user?.role !== 'guest' && <button class="chip" aria-pressed={book.value} style={{ '--hue': HUE.spot }} onClick={() => (book.value = !book.value)}><Icon of="house" />{tr('bookOnMap')}</button>}
+        {book.value && <input type="search" value={wanted.value} placeholder={tr('searchBook')} aria-label={tr('searchBook')} onInput={(e) => (wanted.value = e.currentTarget.value)} />}
+        {book.value && <output class="found">{people.value.length} / {found} {tr('onTheMap')}</output>}
       </div>
-      {!book.value && <Layers map={map} until={until.value} outlined={outlined.value} />}
+      <Layers map={map} until={until.value} kinds={book.value ? [] : [...cats.map((c): [string, string] => [c, kindName(c)]), ...(fixed.value ? [['fixed', tr('mapFixed')] as [string, string]] : [])]} />
       {timeline.value && !book.value && <Timeline hidden={hiddenCats.value} />}
     </div>
   );

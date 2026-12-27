@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 (globalThis as any).localStorage = { getItem: () => 'en', setItem() {} };
 (globalThis as any).document = { documentElement: {} };
-const { brief, inARow, moved, parseFreq, freqText, km, wav, compass } = await import('../src/format');
+const { brief, inARow, moved, searched, since, parseFreq, freqText, km, wav, compass } = await import('../src/format');
 const { BANDS, BLOCKS, PRESETS, SCANS, bandAt, dataMode, fromLink, identify, linkTo, programMode, snap, square, together, usualMode } = await import('../src/bands');
 
 test('frequency input', () => {
@@ -14,6 +14,16 @@ test('frequency input', () => {
     ['9600', 9600e3], ['1.09 GHz', 1.09e9], ['', null], ['abc', null], ['1.2.3', null],
   ];
   for (const [s, f] of cases) assert.equal(parseFreq(s), f, s);
+});
+test('a frequency in the search', () => {
+  const hit = (q: string, f: number) => { const s = searched(q); return !!s && Math.abs(f - s.near) <= s.width; };
+  assert.deepEqual([hit('145.5', 145.5e6), hit('145,5', 145.5875e6), hit('145.5', 145.7e6), hit('145,500', 145.5e6), hit('145,500', 145.525e6)], [true, true, false, true, false]);
+  assert.deepEqual([hit('14', 14.074e6), hit('7074 kHz', 7.074e6), hit('14.074.500', 14.0745e6), hit('14', 21e6)], [true, true, true, false]);
+  assert.deepEqual([searched('DL1XYZ'), searched('Max'), searched(''), searched('JO31')], [null, null, null, null]);
+});
+test('ages', () => {
+  const h = 3600e3, n = 1e12;
+  assert.deepEqual([since(n - h / 2, n), since(n - 5 * h, n), since(n - 29.5 * h, n), since(n - 73 * h, n)], ['30 min', '5 h', '29 h', '3 days']);
 });
 test('compass', () => assert.deepEqual([0, 44, 350, 180].map(compass), ['N', 'NE', 'N', 'S']));
 test('simple view: every kind of radio has texts in both languages', async () => {

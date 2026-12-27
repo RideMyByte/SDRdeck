@@ -70,6 +70,7 @@ async fn main() -> Result<()> {
     let _ = app.signals.set(signals::start(app.clone()));
     sdrdeck_hub::survey::start(app.clone());
     sdrdeck_hub::satmap::start(app.clone());
+    sdrdeck_hub::infos::start(&app);
     sdrdeck_hub::rounds::start(app.clone());
     sdrdeck_hub::feed::start(app.clone(), a.beast_listen, std::path::absolute(&a.data)?, a.plugins.clone());
     let l = tokio::net::TcpListener::bind(&a.listen).await.with_context(|| format!("listening on {}", a.listen))?;
