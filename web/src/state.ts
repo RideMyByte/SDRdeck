@@ -573,7 +573,7 @@ export function setView(center: number, width: number) {
   queueView();
 }
 /** Accounts may drag the receiver along; everybody else stays inside what is received. */
-const mayPan = () => info.value?.user?.role === 'admin' || info.value?.user?.role === 'listener';
+export const mayPan = () => info.value?.user?.role === 'admin' || info.value?.user?.role === 'listener';
 /** The view was let go outside of what is received, and the receiver is on its way there. */
 let pan = false, panTimer = 0;
 /** Like `setView`, but the view may leave what is received. `dropView` has to follow. */
@@ -596,6 +596,12 @@ export function dropView() {
   panTimer = window.setTimeout(settle, 4000);
   send({ type: 'pan', center: v.center });
 }
+/** Move the receiver somewhere else to look around there. Clicks may come faster than it follows. */
+export function lookAround(center: number) {
+  dragView(center, span.value.full);
+  dropView();
+}
+export const lookStep = (dir: number) => lookAround((pan ? view.value.center : span.value.center) + dir * span.value.usable * 0.9);
 function settle() {
   clearTimeout(panTimer);
   if (!pan) return;

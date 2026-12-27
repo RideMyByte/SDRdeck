@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 (globalThis as any).localStorage = { getItem: () => 'en', setItem() {} };
 (globalThis as any).document = { documentElement: {} };
 const { brief, inARow, moved, searched, since, parseFreq, freqText, km, wav, compass } = await import('../src/format');
-const { BANDS, BLOCKS, PRESETS, SCANS, bandAt, dataMode, fromLink, identify, linkTo, programMode, snap, square, together, usualMode } = await import('../src/bands');
+const { BANDS, BLOCKS, PRESETS, SCANS, bandAt, dataMode, fromLink, identify, linkTo, lookAt, PARTS, programMode, snap, square, together, usualMode } = await import('../src/bands');
 
 test('frequency input', () => {
   const cases: [string, number | null][] = [
@@ -48,6 +48,17 @@ test('band plan is ordered and channels are correct', () => {
     const b = bandAt(p.freq);
     if (b) assert.ok(b.mode === p.mode || p.freq === 14.074e6 || p.freq < 30e6, p.name.en);
   }
+});
+test('every amateur band has a button, and the whole range has no gaps', () => {
+  const ham = PRESETS.find((g) => g.id === 'ham')!.presets;
+  for (const b of BANDS.filter((x) => x.group === 'amateur' && !/^(70 cm|23 cm) amateur$/.test(x.name.en))) assert.ok(ham.some((p) => p.freq >= b.from && p.freq <= b.to), b.name.en);
+  ham.forEach((p, i) => assert.ok(!i || ham[i - 1].freq < p.freq, p.name.en));
+  for (const g of PRESETS) assert.equal(new Set(g.presets.map((p) => p.name.en)).size, g.presets.length, g.id);
+  PARTS.forEach((x, i) => assert.ok(x.from < x.to && (!i || PARTS[i - 1].to === x.from), x.name.en));
+  assert.ok(PARTS[0].from <= 1e3 && PARTS.at(-1)!.to >= 2e9);
+  // A wide part starts at the left edge of the picture, a narrow one lies completely inside and off the middle.
+  assert.equal(lookAt({ from: 470e6, to: 694e6, name: PARTS[0].name }, 2e6), 471e6);
+  assert.ok(Math.abs(lookAt({ from: 144e6, to: 144.2e6, name: PARTS[0].name }, 2e6) - 144.5e6) < 1);
 });
 test('signals are named and tuned correctly', () => {
   const s = (low: number, high: number, peak = (low + high) / 2) => ({ id: 1, active: true, low, high, peak, center: (low + high) / 2, snr: 20, since: 0, last: 0 });

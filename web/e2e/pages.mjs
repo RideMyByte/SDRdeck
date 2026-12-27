@@ -132,6 +132,32 @@ check(r.ok, 'the first account can be set up');
   check(await sent(p, 'pan') === n, 'inside the received range only the picture moves');
   await p.context().close();
 }
+// The whole range: every amateur band, straight to a part, and on by one picture.
+{
+  const p = await signIn();
+  await p.getByRole('button', { name: 'Explore' }).click();
+  await p.waitForFunction(() => window.got.some((m) => m.type === 'status'));
+  await p.waitForTimeout(1500);
+  const centre = () => p.evaluate(() => window.got.filter((m) => m.type === 'status').at(-1).edge.device.tuning.center);
+  const at = (low, high) => p.waitForFunction(([a, b]) => { const c = window.got.filter((m) => m.type === 'status').at(-1).edge.device.tuning.center; return c > a && c < b; }, [low, high], { timeout: 8000 }).then(() => true, () => false);
+  await p.locator('.card.ham .head').click();
+  check(await p.locator('.card.ham .chip').count() === 25, 'all amateur bands that the receiver reaches are offered');
+  if (process.env.SHOTS) await p.locator('.card.ham').screenshot({ path: `${process.env.SHOTS}/ham.png` });
+  await p.locator('.card.ham').getByRole('button', { name: /^6 m/ }).click();
+  check(await at(49e6, 52e6), 'a button of a band moves the receiver there');
+  await p.locator('.card.all .head').click();
+  await p.locator('.card.all').getByRole('button', { name: /^Television/ }).click();
+  check(await at(470e6, 476e6), 'a part of the whole range starts at its beginning');
+  await p.waitForTimeout(1500);
+  const before = await centre();
+  await p.getByRole('button', { name: 'Further up' }).click(); await p.getByRole('button', { name: 'Further up' }).click();
+  await p.waitForTimeout(2500);
+  const usable = await p.evaluate(() => window.got.filter((m) => m.type === 'status').at(-1).edge.device.usable_bandwidth);
+  check(Math.abs(await centre() - before - 1.8 * usable) < 5e3, 'two quick clicks on the arrow go on by two pictures');
+  if (process.env.SHOTS) { await p.locator('.card.all').screenshot({ path: `${process.env.SHOTS}/all.png` }); await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(500); await p.locator('.card.all .head').scrollIntoViewIfNeeded(); await p.screenshot({ path: `${process.env.SHOTS}/all-phone.png` }); }
+  check(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'nothing sticks out of the page');
+  await p.context().close();
+}
 // Additional receivers: one in the network by hand, one that the hub starts itself.
 {
   const p = await signIn();

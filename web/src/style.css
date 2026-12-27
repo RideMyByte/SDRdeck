@@ -68,7 +68,8 @@ nav svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-wi
 .panel { background: var(--panel); border-radius: 10px; padding: .9rem; min-width: 0; }
 .cards { display: grid; gap: .5rem; } .card { background: var(--raise); border-radius: 8px; }
 .card .head { width: 100%; text-align: left; display: grid; padding: .6rem .8rem; border: 0; background: none; } .card small { color: var(--muted); }
-.card.emergency .head b { color: var(--bad); } .card > .chips { padding: 0 .8rem .8rem; }
+.card.emergency .head b { color: var(--bad); } .card > .chips { padding: 0 .8rem .8rem; } .card > p { margin: 0; padding: 0 .8rem .6rem; }
+.along { display: flex; align-items: center; gap: .5rem; padding: 0 .8rem .6rem; } .along output { flex: 1; text-align: center; font-variant-numeric: tabular-nums; } .along button { min-width: 3rem; font-size: 1.2rem; }
 .chips { display: flex; flex-wrap: wrap; gap: .45rem; } .chip { border: 1px solid var(--line); border-radius: 8px; padding: .25rem .6rem; min-height: 38px; background: var(--panel); text-align: left; font-size: .9rem; }
 .chip small { display: block; color: var(--muted); font-variant-numeric: tabular-nums; } .chip[aria-pressed='true'] { background: var(--accent); color: var(--on-accent); } .chip[aria-pressed='true'] small { color: inherit; }
 span.chip { min-height: 0; } .chip.on { color: var(--live); } .pair { display: flex; gap: 2px; }

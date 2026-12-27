@@ -48,7 +48,9 @@ export const BANDS: Band[] = [
   { from: 435 * M, to: 438 * M, name: t('70 cm satellites', '70 cm Satelliten'), mode: 'nfm', step: 5 * k, group: 'space' },
   { from: 438 * M, to: 440 * M, name: t('70 cm repeaters', '70 cm Relais'), mode: 'nfm', step: 12.5 * k, group: 'amateur' },
   { from: 446 * M, to: 446.2 * M, name: t('PMR446'), mode: 'nfm', step: 12.5 * k, base: 446.00625 * M, group: 'citizen' },
-  { from: 1240 * M, to: 1300 * M, name: t('23 cm amateur', '23 cm Amateurfunk'), mode: 'nfm', step: 25 * k, group: 'amateur' },
+  { from: 1240 * M, to: 1296 * M, name: t('23 cm amateur', '23 cm Amateurfunk'), mode: 'nfm', step: 25 * k, group: 'amateur' },
+  { from: 1296 * M, to: 1296.8 * M, name: t('23 cm amateur (SSB)', '23 cm Amateurfunk (SSB)'), mode: 'usb', step: 100, group: 'amateur' },
+  { from: 1296.8 * M, to: 1300 * M, name: t('23 cm amateur', '23 cm Amateurfunk'), mode: 'nfm', step: 25 * k, group: 'amateur' },
 ];
 
 export interface Preset { freq: number; mode: Mode; name: Text }
@@ -66,11 +68,39 @@ export const PRESETS: PresetGroup[] = [
   { id: 'dab', title: t('Digital radio (DAB+)', 'Digitalradio (DAB+)'), hint: t('Choose stations by name, with song titles', 'Sender nach Namen wählen, mit Titelanzeige'), presets: [] },
   { id: 'fm', title: t('FM radio', 'UKW-Radio'), hint: t('Local stations in stereo', 'Sender aus der Region in Stereo'), presets: [p(90 * M, 'wfm', '90 MHz'), p(95 * M, 'wfm', '95 MHz'), p(100 * M, 'wfm', '100 MHz'), p(105 * M, 'wfm', '105 MHz')] },
   { id: 'world', title: t('World radio', 'Radio aus aller Welt'), hint: t('Short wave; 49 m and 41 m work best after dark', 'Kurzwelle; 49 m und 41 m gehen am besten abends und nachts'), presets: [p(6.07 * M, 'am', '49 m band', '49-m-Band'), p(7.3 * M, 'am', '41 m band', '41-m-Band'), p(9.6 * M, 'am', '31 m band', '31-m-Band'), p(11.8 * M, 'am', '25 m band', '25-m-Band'), p(15.4 * M, 'am', '19 m band (daytime)', '19-m-Band (tagsüber)')] },
-  { id: 'ham', title: t('Amateur radio', 'Amateurfunk'), hint: t('Talks between operators, near and far', 'Gespräche zwischen Funkamateuren, nah und fern'), presets: [p(145.5 * M, 'nfm', '2 m calling', '2-m-Anruf'), p(433.5 * M, 'nfm', '70 cm calling', '70-cm-Anruf'), p(438.8 * M, 'nfm', '70 cm repeaters', '70-cm-Relais'), p(3.7 * M, 'lsb', '80 m (evening)', '80 m (abends)'), p(7.1 * M, 'lsb', '40 m'), p(14.2 * M, 'usb', '20 m (daytime)', '20 m (tagsüber)'), p(28.5 * M, 'usb', '10 m')] },
+  { id: 'ham', title: t('Amateur radio', 'Amateurfunk'), hint: t('Talks between operators, near and far: every band from 2200 m up', 'Gespräche zwischen Funkamateuren, nah und fern: alle Bänder ab 2200 m'), presets: [
+    p(136 * k, 'cw', '2200 m (Morse)', '2200 m (Morsen)'), p(473 * k, 'cw', '630 m (Morse)', '630 m (Morsen)'), p(1.86 * M, 'lsb', '160 m (night)', '160 m (nachts)'), p(3.7 * M, 'lsb', '80 m (evening)', '80 m (abends)'), p(5.36 * M, 'usb', '60 m'), p(7.1 * M, 'lsb', '40 m'),
+    p(10.12 * M, 'cw', '30 m (Morse)', '30 m (Morsen)'), p(14.2 * M, 'usb', '20 m (daytime)', '20 m (tagsüber)'), p(18.14 * M, 'usb', '17 m (daytime)', '17 m (tagsüber)'), p(21.3 * M, 'usb', '15 m (daytime)', '15 m (tagsüber)'), p(24.95 * M, 'usb', '12 m (daytime)', '12 m (tagsüber)'), p(28.5 * M, 'usb', '10 m (daytime)', '10 m (tagsüber)'), p(29.6 * M, 'nfm', '10 m FM calling', '10-m-FM-Anruf'),
+    p(50.15 * M, 'usb', '6 m'), p(70.2 * M, 'usb', '4 m'), p(144.3 * M, 'usb', '2 m SSB calling', '2-m-SSB-Anruf'), p(145.5 * M, 'nfm', '2 m calling', '2-m-Anruf'), p(145.7 * M, 'nfm', '2 m repeaters', '2-m-Relais'), p(145.9 * M, 'nfm', '2 m satellites', '2-m-Satelliten'),
+    p(432.2 * M, 'usb', '70 cm SSB calling', '70-cm-SSB-Anruf'), p(433.5 * M, 'nfm', '70 cm calling', '70-cm-Anruf'), p(436.5 * M, 'nfm', '70 cm satellites', '70-cm-Satelliten'), p(438.8 * M, 'nfm', '70 cm repeaters', '70-cm-Relais'),
+    p(1296.2 * M, 'usb', '23 cm SSB calling', '23-cm-SSB-Anruf'), p(1297.5 * M, 'nfm', '23 cm calling', '23-cm-Anruf'),
+    // Only offered by receivers that reach them.
+    p(2320.2 * M, 'usb', '13 cm'), p(3400.1 * M, 'usb', '9 cm'), p(5760.2 * M, 'usb', '6 cm'),
+  ] },
   { id: 'citizen', title: t('CB, PMR and Freenet', 'CB, PMR und Freenet'), hint: t('Licence-free voice radio nearby', 'Anmeldefreier Sprechfunk in der Nähe'), presets: [p(27.065 * M, 'nfm', 'CB channel 9', 'CB-Kanal 9'), p(27.085 * M, 'nfm', 'CB channel 11', 'CB-Kanal 11'), p(27.005 * M, 'nfm', 'CB channel 4', 'CB-Kanal 4'), p(446.00625 * M, 'nfm', 'PMR channel 1', 'PMR-Kanal 1'), p(446.03125 * M, 'nfm', 'PMR channel 3', 'PMR-Kanal 3'), p(149.025 * M, 'nfm', 'Freenet channel 1', 'Freenet-Kanal 1')] },
   { id: 'data', title: t('Digital and space', 'Digital und Weltraum'), hint: t('Aircraft, balloons, satellites and more: choose a service, results appear in the log and on the map', 'Flugzeuge, Wetterballons, Satelliten und mehr: Dienst wählen, Ergebnisse stehen im Protokoll und auf der Karte'), presets: [p(869.525 * M, 'nfm', 'Meshtastic, MeshCore'), p(433.175 * M, 'nfm', 'MeshCom, LoRa APRS'), p(14.074 * M, 'usb', 'FT8 on 20 m', 'FT8 auf 20 m'), p(7.074 * M, 'usb', 'FT8 on 40 m', 'FT8 auf 40 m'), p(3.573 * M, 'usb', 'FT8 on 80 m', 'FT8 auf 80 m'), p(144.8 * M, 'nfm', 'APRS positions', 'APRS-Positionen'), p(402.7 * M, 'nfm', 'Weather balloons', 'Wetterballons'), p(145.8 * M, 'nfm', 'Space station ISS', 'Raumstation ISS')] },
   { id: 'emergency', title: t('In an emergency', 'Für den Notfall'), hint: t('What can still be heard when power and internet are down', 'Was noch zu hören ist, wenn Strom und Internet ausfallen'), presets: [p(98 * M, 'wfm', 'Public radio on FM', 'Öffentlich-rechtliches UKW-Radio'), p(27.005 * M, 'nfm', 'CB channel 4', 'CB-Kanal 4'), p(26.985 * M, 'nfm', 'CB channel 3 (3-3-3 rule)', 'CB-Kanal 3 (3-3-3-Regel)'), p(446.03125 * M, 'nfm', 'PMR channel 3 (3-3-3 rule)', 'PMR-Kanal 3 (3-3-3-Regel)'), p(145.5 * M, 'nfm', '2 m calling channel', '2-m-Anrufkanal'), p(3.76 * M, 'lsb', '80 m emergency centre', '80-m-Notfunkfrequenz'), p(7.11 * M, 'lsb', '40 m emergency centre', '40-m-Notfunkfrequenz'), p(14.3 * M, 'usb', '20 m emergency centre', '20-m-Notfunkfrequenz')] },
+  { id: 'all', title: t('Everything', 'Alles'), hint: t('The whole range of the receiver, from one end to the other', 'Der ganze Bereich des Empfängers, von einem Ende zum anderen'), presets: [] },
 ];
+
+/**
+ * The whole range without gaps, to look around in. A name tells what is mainly found there. Not part of
+ * the band plan, because these parts have no common mode or channels.
+ */
+export interface Part { from: number; to: number; name: Text }
+const ends: [number, string, string?][] = [
+  [0.001, 'Very long wave, time signals', 'Längstwelle, Zeitzeichen'], [0.1485, 'Long wave', 'Langwelle'], [0.2835, 'Beacons, Navtex', 'Funkfeuer, Navtex'], [0.5265, 'Medium wave', 'Mittelwelle'], [1.6065, '160 m amateur, marine', '160 m Amateurfunk, Seefunk'],
+  [3.5, '80 m amateur', '80 m Amateurfunk'], [3.8, '75 m broadcast', '75 m Rundfunk'], [5.06, '60 m amateur', '60 m Amateurfunk'], [5.9, '49 m broadcast', '49 m Rundfunk'], [7, '40 m amateur', '40 m Amateurfunk'], [7.2, '41 m broadcast', '41 m Rundfunk'], [9.4, '31 m broadcast', '31 m Rundfunk'],
+  [10.1, '30 m amateur', '30 m Amateurfunk'], [11.6, '25 m broadcast', '25 m Rundfunk'], [13.57, '22 m broadcast', '22 m Rundfunk'], [14, '20 m amateur', '20 m Amateurfunk'], [15.1, '19 m broadcast', '19 m Rundfunk'], [17.48, '16 m broadcast', '16 m Rundfunk'], [18.068, '17 m amateur', '17 m Amateurfunk'],
+  [21, '15 m amateur', '15 m Amateurfunk'], [24.89, '12 m amateur', '12 m Amateurfunk'], [26.5, 'CB radio', 'CB-Funk'], [28, '10 m amateur', '10 m Amateurfunk'],
+  [30, 'Other services', 'Weitere Dienste'], [50, '6 m amateur', '6 m Amateurfunk'], [52, 'Other services', 'Weitere Dienste'], [70, '4 m amateur', '4 m Amateurfunk'], [70.5, 'Other services', 'Weitere Dienste'], [87.5, 'FM radio', 'UKW-Radio'], [108, 'Air navigation', 'Flugnavigation'], [118, 'Aviation', 'Luftfahrt'],
+  [137, 'Weather satellites', 'Wettersatelliten'], [138, 'Other services', 'Weitere Dienste'], [144, '2 m amateur', '2 m Amateurfunk'], [146, 'Freenet, other services', 'Freenet, weitere Dienste'], [156, 'Marine, AIS', 'Seefunk, AIS'], [163, 'Other services', 'Weitere Dienste'], [174, 'Digital radio (DAB+)', 'Digitalradio (DAB+)'], [240, 'Other services', 'Weitere Dienste'],
+  [400, 'Weather balloons', 'Wetterballons'], [406, 'Other services', 'Weitere Dienste'], [430, '70 cm amateur', '70 cm Amateurfunk'], [440, 'PMR446, other services', 'PMR446, weitere Dienste'], [470, 'Television', 'Fernsehen'], [694, 'Mobile networks', 'Mobilfunk'], [863, 'LoRa, sensors', 'LoRa, Sensoren'], [870, 'Mobile networks', 'Mobilfunk'],
+  [960, 'Aircraft (ADS-B)', 'Flugzeuge (ADS-B)'], [1164, 'Navigation satellites', 'Navigationssatelliten'], [1240, '23 cm amateur', '23 cm Amateurfunk'], [1300, 'Radar, other services', 'Radar, weitere Dienste'], [1525, 'Satellites, GPS', 'Satelliten, GPS'], [1670, 'Weather satellites', 'Wettersatelliten'], [1710, 'Mobile networks', 'Mobilfunk'], [2000, 'Above 2 GHz', 'Über 2 GHz'],
+];
+export const PARTS: Part[] = ends.map(([from, en, de], i) => ({ from: Math.round(from * M), to: Math.round((ends[i + 1]?.[0] ?? 6000) * M), name: t(en, de) }));
+/** Where the receiver has to stand to show a part from its beginning; a narrow one stays clear of the line in the middle. */
+export const lookAt = (x: Part, usable: number) => x.from + Math.min(usable / 2, (x.to - x.from) / 2 + usable * 0.2);
 
 /** Ranges for the scanner: voice channels only, without beacons, data and satellites. */
 export interface ScanRange { id: string; name: Text; from: number; to: number; step: number; base: number; mode: Mode }

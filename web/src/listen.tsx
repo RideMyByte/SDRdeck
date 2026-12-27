@@ -1,7 +1,7 @@
 import { serverNow } from './clock';
 import { Arriving } from './arriving';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { bandAt, dataMode, identify, isDigital, isSpur, PRESETS, voiceBand, type Mode } from './bands';
+import { bandAt, dataMode, identify, isDigital, isSpur, lookAt, PARTS, PRESETS, voiceBand, type Mode } from './bands';
 import { nowPlaying, programsAt, radioAt, useSchedule } from './onair';
 import { Block, dabName, Stations, waitText } from './dab';
 import { Catalogue } from './catalogue';
@@ -16,7 +16,7 @@ import { ago, digits, freqText, parseFreq } from './format';
 import { category, decoderName, lang, tr, type Key } from './i18n';
 import { Receiver } from './receiver';
 import { Icon, type Symbol } from './symbols';
-import { admin, api, autoSquelch, blanker, dab, decoders, digitalOnly, denoise, digital, edge, hear, events, freq, info, loadDecoders, meter, mode, notch, pass, play, playing, record, recordingSince, ripple, say, scan, setMode, setVolume, signals, soundBlocked, span, squelch, skipScan, stayHere, stop, stored, tune, update, volume, type Active } from './state';
+import { admin, api, autoSquelch, blanker, dab, decoders, digitalOnly, denoise, digital, edge, hear, events, freq, info, loadDecoders, lookAround, lookStep, mayPan, meter, mode, notch, pass, play, playing, record, recordingSince, ripple, say, scan, setMode, setVolume, signals, soundBlocked, span, squelch, skipScan, stayHere, stop, stored, tune, update, volume, type Active } from './state';
 import { Help, help, share, stepFreq, STEPS, stepSize } from './keys';
 import { Waterfall } from './waterfall';
 import { every } from './poll';
@@ -125,17 +125,28 @@ function talking(): string | null {
   return `${d.system}: ${who.length ? who.join(' · ') : tr('noVoice')}`;
 }
 
-const SIGNS: Record<string, Symbol> = { dab: 'disc', fm: 'radio', world: 'globe', ham: 'antenna', citizen: 'voice', data: 'satellite', emergency: 'alarm' };
+const SIGNS: Record<string, Symbol> = { dab: 'disc', fm: 'radio', world: 'globe', ham: 'antenna', citizen: 'voice', data: 'satellite', emergency: 'alarm', all: 'beacon' };
+/** From one end of the receiver to the other, step by step or straight to a part. */
+function Everything({ min, max }: { min: number; max: number }) {
+  const l = lang.value, s = span.value, low = s.center - s.usable / 2, high = s.center + s.usable / 2;
+  // Both values in the unit of the larger one, short enough for a button.
+  const range = (a: number, b: number) => { const u = b <= 1e6 ? 1e3 : 1e6, n = (v: number) => (v / u).toLocaleString(l, { maximumFractionDigits: u === 1e3 ? 1 : 2, useGrouping: false }); return `${n(a)} – ${n(b)} ${u === 1e3 ? 'kHz' : 'MHz'}`; };
+  return <>
+    <div class="along"><button aria-label={tr('allDown')} disabled={!s.full || s.center <= min} onClick={() => lookStep(-1)}>‹</button><output>{s.full ? range(Math.max(0, low), high) : '–'}</output><button aria-label={tr('allUp')} disabled={!s.full || s.center >= max} onClick={() => lookStep(1)}>›</button></div>
+    <p class="muted">{tr('allHint')}</p>
+    <div class="chips">{PARTS.filter((x) => x.to > min && x.from < max).map((x) => <button key={x.from} class="chip" disabled={!s.full} aria-pressed={s.center >= x.from && s.center < x.to} onClick={() => lookAround(lookAt(x, s.usable))}>{x.name[l]}<small>{range(Math.max(x.from, min), Math.min(x.to, max))}</small></button>)}</div>
+  </>;
+}
 function Presets() {
   const [open, setOpen] = useState<string | null>(null);
-  const l = lang.value;
+  const l = lang.value, i = edge.value?.device.info, [min, max] = i && i.freq_max > i.freq_min ? [i.freq_min, i.freq_max] : [0, Infinity];
   return (
     <section class="panel presets">
       <h2>{tr('whatToHear')}</h2>
-      <div class="cards">{PRESETS.map((g) => (
+      <div class="cards">{PRESETS.filter((g) => g.id !== 'all' || mayPan()).map((g) => (
         <div key={g.id} class={`card ${g.id} ${open === g.id ? 'open' : ''}`}>
           <button class="head" aria-expanded={open === g.id} onClick={() => setOpen(open === g.id ? null : g.id)}><Icon of={SIGNS[g.id] ?? 'radio'} /><b>{g.title[l]}</b><small>{g.hint[l]}</small></button>
-          {open === g.id && g.id === 'dab' ? <Stations /> : open === g.id && g.id === 'fm' ? <FmStations /> : open === g.id && g.id === 'data' ? <Catalogue /> : open === g.id && <div class="chips">{g.presets.map((p) => <button key={p.name.en} class="chip" aria-pressed={freq.value === p.freq} onClick={() => hear(p.freq, p.mode)}>{p.name[l]}<small>{freqText(p.freq)}</small></button>)}</div>}
+          {open === g.id && g.id === 'dab' ? <Stations /> : open === g.id && g.id === 'fm' ? <FmStations /> : open === g.id && g.id === 'data' ? <Catalogue /> : open === g.id && g.id === 'all' ? <Everything min={min} max={max} /> : open === g.id && <div class="chips">{g.presets.filter((p) => p.freq >= min && p.freq <= max).map((p) => <button key={p.name.en} class="chip" aria-pressed={freq.value === p.freq} onClick={() => hear(p.freq, p.mode)}>{p.name[l]}<small>{freqText(p.freq)}</small></button>)}</div>}
         </div>))}
       </div>
     </section>
