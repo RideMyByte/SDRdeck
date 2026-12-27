@@ -12,7 +12,7 @@ import { focus, mapMinutes as minutes, mapUntil as until, timeline } from './foc
 import { SPANS, spanName, Timeline } from './timeline';
 import { ago, freqText, kmText } from './format';
 import { category, lang, tr } from './i18n';
-import { SatLayer } from './satmap';
+import { LayerChip, Layers } from './layers';
 import { api, events, hear, info, tiles } from './state';
 import { every } from './poll';
 
@@ -145,7 +145,8 @@ export function MapPage() {
     }
     layer.current = L.layerGroup().addTo(m);
     focus.value = null;
-    return () => { gone = true; outlined.value = false; shapes.current.clear(); m.remove(); };
+    // After a change of size Leaflet reports a move a little later, even if the map is gone by then.
+    return () => { gone = true; outlined.value = false; shapes.current.clear(); m.off('moveend'); m.remove(); };
   }, []);
 
   // Place names for the outline map, the largest ones in view.
@@ -292,7 +293,7 @@ export function MapPage() {
           {SPANS.map((m) => <option key={m} value={m}>{spanName(m)}</option>)}
         </select>
         {!book.value && <button class="chip" aria-pressed={timeline.value} style={{ '--hue': 'var(--accent)' }} onClick={() => (timeline.value = !timeline.value)}><Icon of="clock" />{tr('tlTitle')}</button>}
-        {!book.value && <SatLayer map={map} until={until.value} />}
+        {!book.value && <LayerChip />}
         {!book.value && cats.map((c) => (
           <button key={c} class="chip" aria-pressed={!hiddenCats.value.has(c)} style={{ '--hue': hueOf(...(c.split(':') as [string, string?])) }} onClick={() => { const s = new Set(hiddenCats.value); if (!s.delete(c)) s.add(c); hiddenCats.value = s; }}>
             <Icon of={symbolOf(c.split(':')[0], null, c.split(':')[1])} />{kindName(c)} <small>{all.filter((p) => kindOf(p) === c).length}</small>
@@ -300,6 +301,7 @@ export function MapPage() {
         {!book.value && <button class="chip" aria-pressed={fixed.value} style={{ '--hue': HUE.voice }} onClick={() => (fixed.value = !fixed.value)}><Icon of="tower" />{tr('mapFixed')}</button>}
         {info.value?.user?.role !== 'guest' && <button class="chip" aria-pressed={book.value} style={{ '--hue': HUE.spot }} onClick={() => (book.value = !book.value)}><Icon of="house" />{tr('bookOnMap')}</button>}
       </div>
+      {!book.value && <Layers map={map} until={until.value} outlined={outlined.value} />}
       {timeline.value && !book.value && <Timeline hidden={hiddenCats.value} />}
     </div>
   );

@@ -87,7 +87,7 @@ function situation(b: Bulletin): Digest['situation'][number] | null {
 }
 function warnings(b: Bulletin): Digest['warnings'] {
   if (!/WARNINGS? FOR SEA AREAS|WARNUNGEN? FUER/.test(b.text)) return null;
-  const list = sections(b.text.slice(b.text.search(/WARNINGS? FOR SEA AREAS|WARNUNGEN? FUER/))).filter((s) => s.head && s.body && !/WARNING|WARNUNG|AREAS/.test(s.head)).map((s) => ({ place: s.head!, text: s.body, none: /^(NO WARNING|KEINE WARNUNG)\W*$/.test(s.body) }));
+  const list = sections(b.text.slice(b.text.search(/WARNINGS? FOR SEA AREAS|WARNUNGEN? FUER/))).filter((s) => s.head && s.body && !/WARNING|WARNUNG|AREAS/.test(s.head)).map((s) => ({ place: s.head!, body: s.body.replace(/\s*(?:\bNR\W*\d+\W*)?(?:\bAMTLICHE [A-Z]+-WARNUNG|\bSEEWETTERDIENST HAMBURG)[\s\S]*$/, '') })).map((s) => ({ place: s.place, text: s.body, none: /^(NO WARNING|KEINE WARNUNG)\W*$/.test(s.body) }));
   return list.length ? { time: b.time, list } : null;
 }
 

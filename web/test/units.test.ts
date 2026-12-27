@@ -1,3 +1,4 @@
+import { coastAt, locate, pressures, stationAt, stepAt, strongest as strongestIn } from '../src/chart';
 import { dayOf } from '../src/satday';
 import { inside, NETWORKS } from '../src/presets';
 import test from 'node:test';
@@ -212,4 +213,23 @@ test('presets of additional receivers reach their channels, away from the middle
     assert.ok(inside({ frequencies: [f], input: { low: -of[d][1], high: of[d][1] } }, p.center, p.rate * 0.85), d);
     assert.ok(Math.abs(f - p.center) > of[d][1], d);
   }
+});
+
+test('pressure systems are placed where the report names a region', () => {
+  const v = pressures('EIN HOCH 1044 UEBER KASACHSTAN MIT KEIL ZUR UKRAINE SCHWAECHT SICH AB. EIN STURMTIEF 978 UEBER DER ZENTRALEN\nNORWEGISCHEN SEE ZIEHT UNTER VERTIEFUNG ZUR BARENTSSEE. EIN TEILTIEF 979 BILDET SICH AM VORMITTAG DICHT SUEDOESTLICH VON ISLAND UND ZIEHT IN RICHTUNG MITTELNORWEGEN. EIN KEIL DES AZORENHOCHS 1041 ERSTRECKT SICH ZU DEN ALPEN. EIN HOCH 141 UEBER POLEN. TIEF 990 UEBER DER IYMWNXER SEE.');
+  assert.deepEqual(v.map((p) => [p.high, p.value]), [[true, 1044], [false, 978], [false, 979], [true, 1041]], 'neither damaged values nor damaged places');
+  assert.deepEqual([v[0].to, v[1].at, v[1].to], [null, [67, 2], [74, 38]]);
+  assert.ok(v[2].at[0] < 65 && v[2].at[1] > -18.5, 'south-east of Iceland');
+  assert.ok(v[2].to && v[2].to[1] > 5);
+  assert.deepEqual(v[3].at, [38.5, -28]);
+  const north = locate('NOERDLICH DER FAEROEER-INSELN')!;
+  assert.ok(north[0] > 63 && Math.abs(north[1] + 7) < 0.1);
+  assert.equal(locate('ZWISCHEN ISLAND UND SCHOTTLAND'), null);
+});
+test('stations and coasts are found in spite of one damaged character', () => {
+  assert.deepEqual([stationAt('CUXHAVEN'), stationAt('CUXHXVEN')], [stationAt('CUXHAVEN'), stationAt('CUXHAVEN')]);
+  assert.ok(stationAt('CUXHAVEN') && coastAt('SEEGEBIET HELGOLAND') && !stationAt('HXL') && !stationAt('NOWHERE'));
+  assert.deepEqual([strongestIn('SW TO W 7 SOON'), strongestIn('SUEDWEST 6, DABEI BOEEN VON 8 BEAUFORT.'), strongestIn('NO WARNING.')], [7, 8, 0]);
+  const s: any = { steps: [{ time: 12 * 3600e3, from: 90, force: [4, 5] }, { time: 24 * 3600e3, from: 180, force: null }] };
+  assert.deepEqual([stepAt(s, 13 * 3600e3)?.from, stepAt(s, 20 * 3600e3)?.from, stepAt(s, 31 * 3600e3)], [90, 180, null]);
 });

@@ -161,14 +161,35 @@ check(r.ok, 'the first account can be set up');
   await p.route('**/api/satmaps**', (r) => r.fulfill({ json: { passes: [{ recording: 2, name: 'M2', time: now, layers: { clouds: corners } }, { recording: 1, name: 'M1', time: now - 3600e3, layers: { clouds: corners } }], europe: { clouds: { times: [now] } } } }));
   await p.route('**/api/satmaps/**', (r) => r.fulfill(shots ? { path: r.request().url().includes('europe') ? `${shots}/eu/europe-clouds.jpg` : `${shots}/114/map-clouds.webp` } : { body: px, contentType: 'image/png' }));
   await p.getByRole('button', { name: 'Explore' }).click();
+  const soon = new Date(Math.round(now / 432e5) * 432e5), z = `${soon.getUTCDate()}. ${String(soon.getUTCHours()).padStart(2, '0')}Z`;
+  const report = (id, minutes, text) => ({ id, time: now - minutes * 60e3, category: 'weather', decoder: 'dwd-lf', freq: 147300, source: null, name: null, lat: null, lon: null, alt: null, snr: null, valid: true, text, data: null });
+  const heard = shots ? JSON.parse(readFileSync(`${shots}/../wx.json`)).map((e, id) => ({ ...report(id, 0, e.text), time: e.time, decoder: e.decoder })) : [
+    report(3, 50, 'WETTERLAGE:\nEIN STURMTIEF 978 UEBER DER ZENTRALEN NORWEGISCHEN SEE ZIEHT ZUR BARENTSSEE. EIN HOCH 1036 UEBER NORDSPANIEN AENDERT SICH KAUM.\nVORHERSAGE FUER SONNTAG:\n'),
+    report(2, 100, `FISCHER (57.0N 6.2E) WT: 7 C\nMO ${z}: SW-W 5-6 7-8 2.5 M\n`)];
+  await p.route('**/api/events?category=weather**', (r) => r.fulfill({ json: heard }));
   await p.evaluate(() => { location.hash = '#/map'; });
-  await p.locator('select.satellite').selectOption('clouds');
-  const on = p.locator('.leaflet-satellite-pane img');
+  await p.getByRole('button', { name: 'Layers', exact: true }).click();
+  const box = p.locator('.maplayers'), on = p.locator('.leaflet-satellite-pane img');
+  await box.getByRole('button', { name: 'Clouds' }).click();
   await p.waitForTimeout(1500);
   check(await on.count() === 2 && /satmaps\/2\//.test(await on.last().getAttribute('src')), 'both passes lie on the map');
-  if (shots) await p.screenshot({ path: `${process.env.SHOTS}/map.png` });
-  await p.locator('select.satellite').selectOption('');
-  check(await on.count() === 0, 'and can be taken away');
+  await box.getByRole('checkbox', { name: /M1/ }).uncheck();
+  check(await on.count() === 1, 'one of them can be taken away');
+  await box.getByLabel('Picture strength').fill('40');
+  check(await p.waitForFunction(() => getComputedStyle(document.querySelector('.leaflet-satellite-pane')).opacity === '0.4', null, { timeout: 5000 }).then(() => true, () => false), 'its strength can be set');
+  for (const name of ['Highs and lows', 'Warnings', 'Wind at sea', 'Measurements']) await box.getByLabel(name).check();
+  await p.waitForTimeout(1200);
+  check(await p.locator('.wxa').count() >= 1 && await p.locator('.wxp').count() >= 1, 'wind and pressure systems from the reports');
+  if (shots) await p.screenshot({ path: `${process.env.SHOTS}/layers.png` });
+  await box.getByRole('button', { name: 'Close' }).click();
+  check(/Clouds:.*\d:\d\d/.test(await p.locator('.maplegend').innerText()), 'the map says how old everything is');
+  await p.locator('.wxp').first().dispatchEvent('click');
+  check(await p.locator('.leaflet-popup .details').innerText().then((t) => /received/.test(t), () => false), 'a pressure system tells where it comes from');
+  if (shots) {
+    await p.screenshot({ path: `${process.env.SHOTS}/map.png` });
+    await p.keyboard.press('Escape');
+    await p.setViewportSize({ width: 1300, height: 900 }); await p.reload(); await p.waitForTimeout(5000); await p.screenshot({ path: `${process.env.SHOTS}/wide.png` }); await p.setViewportSize({ width: 390, height: 844 });
+  }
   await p.evaluate(() => { location.hash = '#/log'; });
   await p.getByRole('tab', { name: 'Weather', exact: true }).click();
   check(await p.locator('.europe img').waitFor({ timeout: 8000 }).then(() => true, () => false), 'the picture of Europe is on the weather page');
