@@ -9,6 +9,7 @@ The limit today is the single receiver: it hears one band at a time, so mesh net
 3. **Tell people** (mostly done): rules for notifications, MQTT and the overview of the day exist. Open: a documented API.
 4. **More signals**: DRM (with dream) and FreeDV RADE (with the C library of the FreeDV team) are built in, RADE still waits for a signal on air; meters of one's own (wM-Bus). Each counts only after real reception.
 5. **L band**: Inmarsat STD-C safety messages with an extra antenna; later perhaps Orbcomm and Iridium satellite positions.
-6. **Release**: licences of data sources and programs, security review, images for arm64 and amd64.
+6. **Learning**: the course for the German exam has lessons for class N; lessons for classes E and A follow, so far these have the questions by topic.
+7. **Release**: licences of data sources and programs, security review, images for arm64 and amd64.
 
 Not planned: public-safety networks, mobile phones, DECT, satellite calls, pagers with personal data. These messages are not meant for the public, and receiving them is an offence in Germany (section 5 TDDDG).

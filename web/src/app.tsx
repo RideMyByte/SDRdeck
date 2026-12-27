@@ -23,6 +23,8 @@ import { admin, api, edge, freq, info, listeners, online, planned, present, play
 const BandsPage = lazy(() => import('./bandview').then((m) => ({ default: m.BandsPage })));
 const Explanation = lazy(() => import('./learn'));
 const LearnPage = lazy(() => import('./learn').then((m) => ({ default: m.LearnPage })));
+const CoursePage = lazy(() => import('./course/page'));
+const AidsPage = lazy(() => import('./course/page').then((m) => ({ default: m.AidsPage })));
 const MapPage = lazy(() => import('./map').then((m) => ({ default: m.MapPage })));
 /** A link may name a frequency; afterwards the address is plain again, so that a reload does not go back there. */
 function link() {
@@ -45,6 +47,7 @@ const ICONS: Record<Page, string> = {
   decoders: 'M3 12h3l2-6 4 12 3-9 2 3h4',
   plans: 'M5 5h14v15H5zM5 10h14M9 3v4M15 3v4',
   system: 'M5 4h14v6H5zM5 14h14v6H5zM8 7h.01M8 17h.01',
+  learn: 'M12 5 2 10l10 5 10-5zM6 12.2V17c3.5 2.6 8.5 2.6 12 0v-4.8M22 10v6',
   infos: 'M12 6c-2-1.6-5-2-9-2v14c4 0 7 .4 9 2 2-1.6 5-2 9-2V4c-4 0-7 .4-9 2zM12 6v14',
   settings: 'M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6',
 };
@@ -155,7 +158,7 @@ export function App() {
         {page === 'listen' && <Listen />}
         {page === 'find' && part === 'stations' && <StationsPage />}
         {page === 'find' && part === 'bands' && <Suspense fallback={<div class="splash">{tr('loading')}</div>}><BandsPage /></Suspense>}
-        {page === 'find' && part === 'learn' && <Suspense fallback={<div class="splash">{tr('loading')}</div>}><LearnPage /></Suspense>}
+        {page === 'learn' && <Suspense fallback={<div class="splash">{tr('loading')}</div>}>{part === 'path' ? <CoursePage /> : part === 'aids' ? <AidsPage /> : <LearnPage />}</Suspense>}
         {page === 'map' && <Suspense fallback={<div class="splash">{tr('loading')}</div>}><MapPage /></Suspense>}
         {page === 'results' && <Results part={part} />}
         {page === 'infos' && <InfosPage />}

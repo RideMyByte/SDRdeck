@@ -92,6 +92,7 @@ pub fn router(app: Shared, web: &std::path::Path) -> Router {
         .route("/positions/hours", get(position_hours))
         .route("/bookmarks", get(bookmarks).post(add_bookmark))
         .route("/bookmarks/{id}", delete(remove_bookmark))
+        .route("/learned", get(learned).post(learn))
         .route("/calls", get(list_calls).post(add_call))
         .route("/calls.csv", get(calls_csv))
         .route("/calls/{call}", get(call_activity).put(describe_call).delete(remove_call))
@@ -505,6 +506,32 @@ struct Bookmark {
     mode: String,
     #[serde(default)]
     note: String,
+}
+/// Progress in the exam course, one entry per question, step or exercise: a short state only the web interface
+/// understands, and when it was reached.
+type Learned = std::collections::BTreeMap<String, (Vec<f64>, i64)>;
+async fn learned(State(a): State<Shared>, h: HeaderMap) -> Result<Json<Learned>> {
+    let u = user(&a, &h, Role::Listener)?;
+    let c = a.db.conn();
+    let mut s = c.prepare("SELECT item,state,time FROM learned WHERE user=?")?;
+    let v = s.query_map([u.id], |r| Ok((r.get::<_, String>(0)?, (serde_json::from_str(&r.get::<_, String>(1)?).unwrap_or_default(), r.get(2)?))))?.collect::<std::result::Result<_, _>>()?;
+    Ok(Json(v))
+}
+/// Several devices may learn at the same time; for every entry the newer state wins.
+async fn learn(State(a): State<Shared>, h: HeaderMap, Json(v): Json<Learned>) -> Result {
+    let u = user(&a, &h, Role::Listener)?;
+    let fits = |k: &str| !k.is_empty() && k.len() <= 40 && k.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_:.".contains(&b));
+    if v.len() > 4000 || v.iter().any(|(k, (s, _))| !fits(k) || s.len() > 6) {
+        return Err(ApiError(StatusCode::BAD_REQUEST, "not a learning state".into()));
+    }
+    let mut c = a.db.conn();
+    let t = c.transaction()?;
+    for (k, (s, time)) in &v {
+        // A clock that runs ahead must not block later changes for good.
+        t.execute("INSERT INTO learned(user,item,state,time) VALUES (?1,?2,?3,?4) ON CONFLICT(user,item) DO UPDATE SET state=excluded.state,time=excluded.time WHERE excluded.time>=time", params![u.id, k, json!(s).to_string(), (*time).min(now_ms())])?;
+    }
+    t.commit()?;
+    Ok(Json(json!({"ok": true})))
 }
 async fn bookmarks(State(a): State<Shared>, h: HeaderMap) -> Result<Json<Vec<Bookmark>>> {
     user(&a, &h, Role::Guest)?;

@@ -254,7 +254,7 @@ check(r.ok, 'the first account can be set up');
   await own.locator('form [name=name]').fill('Evening'); await own.locator('form button.primary').click();
   check(await own.getByText('Evening').first().waitFor({ timeout: 8000 }).then(() => true, () => false), 'a plan can be made there');
   const wide = [];
-  for (const h of ['listen', 'find/stations', 'find/bands', 'find/learn', 'results/overview', 'results/messages', 'results/media', 'results/weather', 'results/sondes', 'results/chat', 'results/nodes', 'results/calls', 'results/ahead', 'infos', 'plans', 'device', 'decoders/setup', 'decoders/check', 'station', 'system/alerts', 'system/storage', 'system/accounts', 'settings']) {
+  for (const h of ['listen', 'find/stations', 'find/bands', 'learn/path', 'learn/path/am-ssb', 'learn/path/bands/2', 'learn/lookup', 'learn/aids', 'results/overview', 'results/messages', 'results/media', 'results/weather', 'results/sondes', 'results/chat', 'results/nodes', 'results/calls', 'results/ahead', 'infos', 'plans', 'device', 'decoders/setup', 'decoders/check', 'station', 'system/alerts', 'system/storage', 'system/accounts', 'settings']) {
     await own.evaluate((h) => { location.hash = `#/${h}`; }, h); await own.waitForTimeout(500);
     const w = await own.evaluate(() => [document.documentElement.scrollWidth, document.querySelector('header').scrollWidth - document.querySelector('header').clientWidth, document.querySelector('main').scrollWidth - document.querySelector('main').clientWidth, document.querySelector('[role=alert]')?.textContent ?? '']);
     if (w[0] > 390 || w[1] > 0 || w[2] > 0 || w[3]) wide.push(`${h} ${w}`);
@@ -480,6 +480,44 @@ check(r.ok, 'the first account can be set up');
   await other.context().close();
   await p.context().close();
 }
+// The course: the map, a lesson with a model, the radio and questions, the aids, and progress that follows the account.
+{
+  const p = await signIn(), shot = async (n) => { if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/${n}.png` }); };
+  await p.evaluate(() => { localStorage.setItem('pro', JSON.stringify({ v: true })); location.hash = '#/find/learn'; }); await p.reload();
+  check(await p.locator('.topics').first().waitFor({ timeout: 8000 }).then(() => true, () => false), 'the earlier address of the explanations still works');
+  await p.getByRole('link', { name: 'Course' }).first().click(); await p.locator('.chapter').first().waitFor();
+  check(await p.locator('.chapter li').count() === 51, 'every lesson is on the map'); await shot('course-map');
+  await p.getByRole('link', { name: 'Von AM zu SSB' }).click();
+  check(await p.locator('.model canvas').count() === 2, 'a lesson begins with something to play with');
+  // Answer everything in the first step; a wrong answer brings the question back.
+  const solve = async () => { for (let i = 0; i < 24 && await p.locator('.checkup .answers').count(); i++) { const id = (await p.locator('.asked small').innerText()).slice(0, 5); const wrong = i === 0; const at = await p.evaluate(async ([id, wrong]) => { const right = window.course[id]; return [...document.querySelectorAll('.checkup .answers button > span')].findIndex((x) => (x.innerHTML.trim() === right) !== wrong); }, [id, wrong]); await p.locator('.checkup .answers button').nth(at).click(); await p.locator('.verdict .primary').click(); } };
+  await p.evaluate(async (all) => { const d = document.createElement('span'); window.course = Object.fromEntries(Object.entries(all).map(([k, q]) => { d.innerHTML = `<span>${q.a[0]}</span>`; return [k, d.innerHTML]; })); }, JSON.parse(readFileSync(new URL('../src/course/q-N.json', import.meta.url), 'utf8')));
+  await p.locator('.checkup .answers').waitFor(); await solve();
+  check(await p.locator('.checkup .verdict.ok').isVisible() && /auf Anhieb/.test(await p.locator('.checkup').innerText()), 'questions of a step, the wrong ones again');
+  await p.getByRole('link', { name: 'Nächster Schritt' }).click(); await p.locator('.practice').waitFor();
+  check(await p.locator('.trail .done').count() === 1, 'the finished step is marked'); await shot('course-step');
+  await p.locator('.practice .chips .chip').first().click();
+  check(await p.locator('.practice .goals .met').first().waitFor({ timeout: 9000 }).then(() => true, () => false), 'the radio in the lesson notices what somebody does');
+  for (const m of ['LSB', 'USB']) { await p.locator('.practice .modes').getByRole('button', { name: m }).click(); await p.waitForTimeout(900); }
+  check(await p.locator('.practice > .verdict.ok').waitFor({ timeout: 5000 }).then(() => true, () => false), 'the exercise is done'); await p.locator('.practice .set').scrollIntoViewIfNeeded(); await shot('course-radio');
+  await p.locator('.practice .dial .primary').click();
+  await p.getByRole('button', { name: 'Hilfsmittel', exact: true }).first().click();
+  check(await p.locator('.aids img').evaluate(async (i) => { await i.decode(); return i.naturalWidth > 500; }), 'the aids can be faded in'); await shot('course-aids');
+  await p.locator('.aids').getByRole('button', { name: 'Rechner' }).click(); await p.locator('.calc input').fill('300/145,5'); await p.locator('.calc input').press('Enter');
+  check(/2,0618557/.test(await p.locator('.calc output').innerText()), 'the calculator calculates'); await shot('course-calculator');
+  await p.keyboard.press('Escape'); check(await p.locator('.aids').count() === 0, 'and put away again');
+  await p.waitForTimeout(2500);
+  const kept = await p.evaluate(async () => (await fetch('/api/learned')).json());
+  check(kept['s:am-ssb.0'] && kept['x:am'] && Object.keys(kept).some((k) => /^NE/.test(k)), 'the account keeps the progress');
+  const other = await signIn(); await other.evaluate(() => { localStorage.setItem('pro', JSON.stringify({ v: true })); location.hash = '#/learn/path'; }); await other.reload();
+  check(await other.getByText('Hier wackelt es noch').waitFor({ timeout: 8000 }).then(() => true, () => false), 'another device shows it, with what is shaky'); await other.context().close();
+  await p.evaluate(() => { location.hash = '#/learn/path/am-ssb/4'; }); await p.getByRole('heading', { name: 'SSB richtig einstellen' }).waitFor(); await p.locator('.checkup .answers').waitFor(); await solve();
+  await p.evaluate(() => { location.hash = '#/learn/path/today'; }); check(await p.locator('.answers').waitFor({ timeout: 8000 }).then(() => true, () => false), 'questions of finished steps come back for repetition');
+  await p.evaluate(() => { location.hash = '#/learn/path'; }); await p.getByRole('button', { name: 'A', exact: true }).click(); await p.getByRole('button', { name: 'Themen Klasse A' }).click();
+  check(await p.locator('.chapter li').count() === 91, 'the topics of class A'); await p.locator('.chapter li a').nth(20).click();
+  check(await p.locator('.answers').waitFor({ timeout: 8000 }).then(() => true, () => false), 'with their questions'); await shot('course-a');
+  await p.context().close();
+}
 // Explanations: the "i" beside a service, the page of all of them, and the questions of the exam.
 {
   const p = await signIn();
@@ -500,20 +538,17 @@ check(r.ok, 'the first account can be set up');
   check(await box.getByText('Computers of radio amateurs').waitFor({ timeout: 8000 }).then(() => true, () => false), 'the "i" beside FT8 explains it');
   check(await box.locator('td').first().innerText() === '12.6 s', 'numbers are written in the English way');
   check(/1\.84 MHz/.test(await box.locator('.chips .chip').first().innerText()), 'the first place to receive it belongs to FT8');
-  const answers = box.locator('.answers button'), done = () => p.evaluate(() => JSON.parse(localStorage.getItem('examSolved') ?? '[]').length);
+  const answers = box.locator('.answers button');
+  await box.getByRole('button', { name: 'N', exact: true }).click(); await answers.first().waitFor();
   check(await answers.count() === 4, 'a question of the exam with four answers');
-  await box.getByRole('button', { name: 'N', exact: true }).click();
   check(/NF114|BC213/.test(await box.locator('.exam').innerText()), 'only questions for the chosen class');
   await answers.first().click();
-  const right = box.locator('.answers .right'), text = (await right.innerText()).replace('✓ ', '');
-  check(await right.count() === 1, 'the right answer is marked');
-  if (await box.getByRole('button', { name: 'Try again' }).isVisible()) { await box.getByRole('button', { name: 'Try again' }).click(); await box.locator('.answers button', { hasText: text }).click(); }
-  check(await box.getByText('Correct!').isVisible() && await done() === 1, 'a right answer counts');
+  check(await box.locator('.answers .right').count() === 1 && await box.locator('.verdict').isVisible(), 'the right answer is marked');
   if (process.env.SHOTS) { await box.screenshot({ path: `${process.env.SHOTS}/explain-exam.png` }); await box.evaluate((d) => { d.scrollTop = 0; }); await p.screenshot({ path: `${process.env.SHOTS}/explain-phone.png` }); }
   check(await box.evaluate((d) => d.scrollWidth <= d.clientWidth), 'the window fits a phone');
   await box.getByRole('link', { name: 'All explanations' }).click();
   await p.locator('.topics').first().waitFor();
-  check(await p.locator('dialog.explain').count() === 0 && /Answered correctly: 1 \/ /.test(await p.locator('.learn').innerText()), 'the page of all explanations shows the progress');
+  check(await p.locator('dialog.explain').count() === 0 && /Answered correctly: [01] \/ /.test(await p.locator('.learn').innerText()), 'the page of all explanations shows the progress');
   await p.locator('.learn input[type=search]').fill('shooting'); await p.waitForTimeout(200);
   check(await p.locator('.topics li').count() === 1, 'explanations can be searched');
   await p.locator('.topics button').click();

@@ -226,7 +226,7 @@ async fn the_public_entrance_only_lets_people_listen() {
     // Nothing but the simple view, not even with the cookie of the administrator.
     let (s, _, t) = http(p, "GET", "/state", &admin, Value::Null).await;
     assert!(s == 200 && t.contains("Open ears") && t.contains("\"role\":\"public\"") && !t.contains("Private") && !t.contains("51."), "{t}");
-    for path in ["/settings", "/users", "/events", "/events.csv", "/today", "/positions", "/decoders", "/check", "/planner", "/receptions", "/recordings/1/audio.ogg", "/bookmarks", "/calls", "/backups", "/compare", "/places", "/pictures/a.jpg", "/health"] {
+    for path in ["/settings", "/users", "/events", "/events.csv", "/today", "/positions", "/decoders", "/check", "/planner", "/receptions", "/recordings/1/audio.ogg", "/bookmarks", "/learned", "/calls", "/backups", "/compare", "/places", "/pictures/a.jpg", "/health"] {
         assert_eq!(http(p, "GET", path, &admin, Value::Null).await.0, 404, "{path}");
     }
     for path in ["/login", "/setup", "/settings", "/planner", "/decoders/run"] {
@@ -525,4 +525,22 @@ async fn infos_are_for_accounts_only() {
     assert_eq!(http(a, "POST", "/basemap", &admin, json!({"km": 51})).await.0, 400);
     assert_eq!(http(p, "GET", "/basemap", &admin, Value::Null).await.0, 404);
     assert_eq!(http(a, "GET", &file, &ann, Value::Null).await.0, 404);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn everybody_has_their_own_progress_in_the_course() {
+    let _alone = ALONE.lock().await;
+    let (a, code, _app) = start().await;
+    let (_, admin, _) = http(a, "POST", "/setup", "", json!({"code": code, "name": "op", "password": "correct horse"})).await;
+    assert_eq!(http(a, "POST", "/users", &admin, json!({"name": "ann", "password": "battery staple", "role": "listener"})).await.0, 200);
+    let (_, ann, _) = http(a, "POST", "/login", "", json!({"name": "ann", "password": "battery staple"})).await;
+    let get = |c: String| async move { serde_json::from_str::<Value>(&http(a, "GET", "/learned", &c, Value::Null).await.2).unwrap() };
+    assert_eq!(http(a, "POST", "/learned", &ann, json!({"NE203": [[1, 5000, 0], 2000], "s:ssb.1": [[1], 1000]})).await.0, 200);
+    // A device that was offline sends an older state for one entry and a new one.
+    assert_eq!(http(a, "POST", "/learned", &ann, json!({"NE203": [[0], 1000], "NE204": [[2], 1500]})).await.0, 200);
+    let v = get(ann.clone()).await;
+    assert_eq!((v["NE203"][0][0].as_f64(), v["NE203"][1].as_i64(), v["NE204"][0][0].as_f64()), (Some(1.0), Some(2000), Some(2.0)), "{v}");
+    assert_eq!(get(admin.clone()).await, json!({}));
+    assert_eq!(http(a, "POST", "/learned", &ann, json!({"<b>": [[1], 1]})).await.0, 400);
+    assert_eq!(http(a, "GET", "/learned", "", Value::Null).await.0, 401);
 }

@@ -3,13 +3,14 @@
 import { signal } from '@preact/signals';
 import type { Key } from './i18n';
 
-export const EXPLORE = ['listen', 'find', 'map', 'results', 'infos'] as const;
+export const EXPLORE = ['listen', 'find', 'map', 'results', 'learn', 'infos'] as const;
 /** Running the station, for administrators. */
 export const OPERATE = ['plans', 'device', 'decoders', 'station', 'system'] as const;
 export type Page = (typeof EXPLORE)[number] | (typeof OPERATE)[number] | 'settings';
 export interface Part { id: string; name: Key; /** Not for guests; for people with an account who are not administrators. */ only?: 'account' | 'listener' }
 export const PARTS: Partial<Record<Page, Part[]>> = {
-  find: [{ id: 'stations', name: 'stations' }, { id: 'bands', name: 'bands' }, { id: 'learn', name: 'learn' }],
+  find: [{ id: 'stations', name: 'stations' }, { id: 'bands', name: 'bands' }],
+  learn: [{ id: 'path', name: 'lnPath' }, { id: 'lookup', name: 'learn' }, { id: 'aids', name: 'lnAids' }],
   results: [
     { id: 'overview', name: 'overview' }, { id: 'messages', name: 'messages' }, { id: 'media', name: 'mediaAll' }, { id: 'weather', name: 'c_weather' }, { id: 'sondes', name: 'c_sonde' },
     { id: 'chat', name: 'chat' }, { id: 'nodes', name: 'nodes', only: 'account' }, { id: 'calls', name: 'calls', only: 'account' }, { id: 'ahead', name: 'upcoming' }, { id: 'check', name: 'check', only: 'listener' },
@@ -18,11 +19,12 @@ export const PARTS: Partial<Record<Page, Part[]>> = {
   system: [{ id: 'alerts', name: 's_alerts' }, { id: 'storage', name: 's_storage' }, { id: 'accounts', name: 's_account' }],
 };
 /** Addresses of earlier versions, for bookmarks and links that people have. */
-const OLD: Record<string, string> = { stations: 'find/stations', bands: 'find/bands', plan: 'results/ahead', media: 'results/media', log: 'results/overview', situation: 'results/overview' };
+const OLD: Record<string, string> = { stations: 'find/stations', bands: 'find/bands', plan: 'results/ahead', media: 'results/media', log: 'results/overview', situation: 'results/overview', 'find/learn': 'learn/lookup' };
 
 export interface Route { page: Page; part: string }
 export function parse(hash: string): Route {
   let [page, part = ''] = hash.replace(/^#?\/?/, '').split('?')[0].split('/');
+  if (Object.hasOwn(OLD, `${page}/${part}`)) page = `${page}/${part}`;
   if (Object.hasOwn(OLD, page)) [page, part] = OLD[page].split('/');
   const known = [...EXPLORE, ...OPERATE, 'settings'].includes(page as Page) ? (page as Page) : 'listen';
   const parts = PARTS[known];

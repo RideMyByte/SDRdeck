@@ -81,6 +81,9 @@ CREATE INDEX trails_time ON trails(time);
 ", "
 -- The satellite sent a carrier instead of data.
 ALTER TABLE receptions ADD COLUMN carrier INTEGER NOT NULL DEFAULT 0;
+", "
+-- What an account has learned for the amateur radio exam: questions, steps of lessons, exercises with the receiver.
+CREATE TABLE learned (user INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, item TEXT NOT NULL, state TEXT NOT NULL, time INTEGER NOT NULL, PRIMARY KEY (user, item)) WITHOUT ROWID;
 "];
 
 impl Db {

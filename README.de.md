@@ -51,11 +51,15 @@ Decoder starten von selbst, sobald ihre Frequenz im Empfangsbereich liegt. Was s
 
 ## Nebenbei lernen
 
-Was ist FT8? Drück auf das kleine *i* neben einem Dienst: erst ein einfacher Satz für den Einstieg, dann woran du ihn erkennst, wie er funktioniert und die technischen Daten. Die Seite *Wissen* ergänzt die Grundlagen, von der Wellenlänge bis zur Ausbreitung. Wer für die Amateurfunkprüfung lernt, findet passende amtliche Fragen für die Klassen N, E und A.
+Was ist FT8? Drück auf das kleine *i* neben einem Dienst: erst ein einfacher Satz für den Einstieg, dann woran du ihn erkennst, wie er funktioniert und die technischen Daten. Die Seite *Wissen* ergänzt die Grundlagen, von der Wellenlänge bis zur Ausbreitung.
+
+**Du lernst für die Amateurfunkprüfung?** Unter *Lernen* wartet ein ganzer Kurs für Klasse N (für Prüfungen ab April 2027): 51 kurze Lektionen mit Modellen zum Ausprobieren, Aufgaben am eigenen Empfänger, die SDRdeck selbst prüft, und alle 570 amtlichen Fragen, jede bei ihrer Erklärung. Eine Karte zeigt, was sitzt, was wackelt und was wieder dran ist. Die erlaubten Hilfsmittel und ein Rechner lassen sich neben jeder Frage einblenden. Für die Klassen E und A sind alle amtlichen Fragen dabei, viele mit Lösungsweg.
 
 <table><tr>
+<td width="50%" valign="top"><img src="docs/images/de/course.webp" alt="Der Lernweg mit Themen und Fortschritt"><br><b>Dein Weg durch die Themen</b><br>Was sitzt, was wackelt, was kommt als Nächstes. Der Stand gehört zu deinem Konto.</td>
+<td width="50%" valign="top"><img src="docs/images/de/lesson.webp" alt="Eine Lektion über den Dipol, daneben die Formeln der Prüfung"><br><b>Ausprobieren, dann antworten</b><br>Einen Dipol zuschneiden, die erlaubten Formeln gleich daneben.</td>
+</tr><tr>
 <td width="50%" valign="top"><img src="docs/images/de/explain.webp" alt="Erklärung zu FT8 mit technischen Daten"><br><b>Jeder Dienst erklärt</b><br>Zuerst in einfachen Worten, darunter mit allen Einzelheiten.</td>
-<td width="50%" valign="top"><img src="docs/images/de/exam.webp" alt="Eine Prüfungsfrage mit vier Antworten"><br><b>Fragen aus der Prüfung</b><br>Dein Fortschritt bleibt im Browser gespeichert.</td>
 </tr></table>
 
 ## Keinen Satelliten mehr verpassen

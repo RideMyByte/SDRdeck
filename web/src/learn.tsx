@@ -1,55 +1,29 @@
 // Explanations of the services and of the basics, with matching questions of the German amateur radio exam.
-import { signal } from '@preact/signals';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { dataMode } from './bands';
-import questions from './exam.json';
+import { Aids } from './course/aids';
+import { goal, LEVELS, levelOf, of, open, setGoal, wanted } from './course/progress';
+import { Round, shuffle, SOURCE } from './course/question';
 import { explained } from './explain';
 import { freqText } from './format';
 import { lang, tr, type Key } from './i18n';
 import { KNOWLEDGE, entryFor, type Entry, type Topic } from './knowledge';
 import { decoders, hear, loadDecoders } from './state';
 
-type Class = 'N' | 'E' | 'A';
-/** Class, question, the right answer, three wrong ones. */
-const EXAM = questions as unknown as Record<string, [Class, string, string, string, string, string]>;
-const CLASSES: Class[] = ['N', 'E', 'A'];
-const read = <T,>(k: string, none: T): T => { try { return JSON.parse(localStorage.getItem(k) ?? '') as T; } catch { return none; } };
-const solved = signal<string[]>(read('examSolved', []));
-/** What somebody learns for. The classes build on each other: E includes the questions for N, A includes all. */
-const level = signal<Class>(read<Class>('examClass', 'A'));
-const mark = (n: string, ok: boolean) => { const v = solved.value.filter((x) => x !== n); solved.value = ok ? [...v, n] : v; localStorage.setItem('examSolved', JSON.stringify(solved.value)); };
-const mine = (v: string[]) => v.filter((n) => EXAM[n] && CLASSES.indexOf(EXAM[n][0]) <= CLASSES.indexOf(level.value));
-const count = (v: string[]) => `${v.filter((n) => solved.value.includes(n)).length} / ${v.length}`;
+const mine = (v: string[]) => v.filter((n) => wanted(levelOf(n)));
+const known = (v: string[]) => v.filter((n) => of(n) === 'fresh' || of(n) === 'solid').length;
+const count = (v: string[]) => `${known(v)} / ${v.length}`;
 const ALL = [...new Set(KNOWLEDGE.flatMap((k) => k.exam))];
 /** Numbers are written the German way in the entries. */
 const local = (s: string) => (lang.value === 'en' ? s.replace(/(\d),(\d)/g, '$1.$2') : s);
 
-function shuffle<T>(v: T[]): T[] { const a = [...v]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
-
 function Levels() {
-  return <div class="chips" role="group" aria-label={tr('lnClass')}><span class="muted">{tr('lnClass')}</span>{CLASSES.map((c) => <button key={c} class="chip" aria-pressed={level.value === c} onClick={() => { level.value = c; localStorage.setItem('examClass', JSON.stringify(c)); }}>{c}</button>)}</div>;
+  return <div class="chips" role="group" aria-label={tr('lnClass')}><span class="muted">{tr('lnClass')}</span>{LEVELS.map((c) => <button key={c} class="chip" aria-pressed={goal.value === c} onClick={() => setGoal(c)}>{c}</button>)}</div>;
 }
 function Exam({ list }: { list: string[] }) {
-  const v = mine(list), [at, setAt] = useState(() => Math.max(0, v.findIndex((n) => !solved.value.includes(n)))), [chosen, choose] = useState<string | null>(null), [round, again] = useState(0);
-  const n = v[Math.min(at, v.length - 1)], q = n ? EXAM[n] : undefined;
-  const answers = useMemo(() => (q ? shuffle(q.slice(2)) : []), [n, round]);
-  const move = (d: number) => { setAt((Math.min(at, v.length - 1) + d + v.length) % v.length); choose(null); };
-  if (!list.some((x) => EXAM[x])) return null;
-  return (
-    <section class="exam"><h3>{tr('lnExam')}</h3>
-      <Levels />
-      {!q ? <p class="muted">{tr('lnExamNone')}</p> : <>
-        <p class="muted"><small>{Math.min(at, v.length - 1) + 1} / {v.length} · {n} · {tr('lnClass')} {q[0]}{solved.value.includes(n) && ` · ✓ ${tr('lnSolved')}`}</small></p>
-        <p lang="de"><b>{q[1]}</b></p>
-        <ul class="answers" lang="de">{answers.map((a) => { const right = a === q[2]; return (
-          <li key={a}><button class={chosen === null ? '' : right ? 'right' : a === chosen ? 'wrong' : ''} disabled={chosen !== null} onClick={() => { choose(a); mark(n, right); }}>{chosen !== null && (right ? '✓ ' : a === chosen ? '✗ ' : '')}{a}</button></li>); })}</ul>
-        <p role="status">{chosen !== null && (chosen === q[2] ? tr('lnRight') : tr('lnWrong'))}</p>
-        <div class="chips">{chosen !== null && chosen !== q[2] && <button class="chip" onClick={() => { choose(null); again(round + 1); }}>{tr('lnAgain')}</button>}
-          {v.length > 1 && <><button class="chip" onClick={() => move(-1)}>‹ {tr('lnBack')}</button><button class="chip" onClick={() => move(1)}>{tr('lnNext')} ›</button></>}</div>
-      </>}
-      <p class="muted"><small>{tr('lnSource')} <a href="https://www.bundesnetzagentur.de/amateurfunk" target="_blank" rel="noreferrer">Bundesnetzagentur</a>, <a href="https://www.govdata.de/dl-de/by-2-0" target="_blank" rel="noreferrer">dl-de/by-2-0</a></small></p>
-    </section>
-  );
+  const v = useMemo(() => { const m = mine(list), left = m.filter((n) => of(n) === 'new' || of(n) === 'shaky'); return shuffle(left.length ? left : m).slice(0, 5); }, [list, goal.value]);
+  if (!list.length) return null;
+  return <section class="exam"><h3>{tr('lnExam')}</h3><Levels />{v.length ? <Round key={v.join()} list={v} /> : <p class="muted">{tr('lnExamNone')}</p>}{SOURCE}</section>;
 }
 /** Frequencies at which the station can receive it right away. */
 function Hear({ k, close }: { k: Entry; close: () => void }) {
@@ -60,7 +34,7 @@ function Hear({ k, close }: { k: Entry; close: () => void }) {
 
 export default function Explanation() {
   const box = useRef<HTMLDialogElement>(null), k = explained.value ? entryFor(explained.value) : undefined, l = lang.value;
-  useEffect(() => { void loadDecoders(); if (!box.current?.open) box.current?.showModal(); }, []);
+  useEffect(() => { void loadDecoders(); void open(); if (!box.current?.open) box.current?.showModal(); }, []);
   const close = () => box.current?.close();
   return (
     <dialog ref={box} class="viewer detail explain" aria-label={k?.name[l] ?? tr('learn')} onClose={() => (explained.value = null)} onClick={(e) => e.target === box.current && close()}>
@@ -73,8 +47,9 @@ export default function Explanation() {
         {k.facts.length > 0 && <table><tbody>{k.facts.map(([n, v]) => <tr key={n.en}><th>{local(n[l])}</th><td>{typeof v === 'string' ? local(v) : v[l]}</td></tr>)}</tbody></table>}
         <Hear k={k} close={close} />
         <Exam key={k.id} list={k.exam} />
-        <p>{k.link && <><a href={k.link} target="_blank" rel="noreferrer">{tr('lnMore')}</a> · </>}<a href="#/find/learn" onClick={close}>{tr('lnAll')}</a></p>
+        <p>{k.link && <><a href={k.link} target="_blank" rel="noreferrer">{tr('lnMore')}</a> · </>}<a href="#/learn/lookup" onClick={close}>{tr('lnAll')}</a></p>
       </>}</div>
+      <Aids />
     </dialog>
   );
 }
@@ -84,7 +59,7 @@ const TOPICS: Topic[] = ['basics', 'operating', 'digital', 'voice', 'pictures', 
 const MAYBE: Topic[] = ['air', 'sea', 'weather', 'other'];
 export function LearnPage() {
   const [q, setQ] = useState(''), l = lang.value, s = q.trim().toLowerCase();
-  useEffect(() => void loadDecoders(), []);
+  useEffect(() => { void loadDecoders(); void open(); }, []);
   const have = new Set(decoders.value.decoders.map((d) => d.id));
   const list = KNOWLEDGE.filter((k) => (!MAYBE.includes(k.topic) || k.ids.some((i) => have.has(i))) && (!s || [k.name[l], k.what[l], k.sense[l], k.how[l], ...k.ids].join(' ').toLowerCase().includes(s)));
   return (
@@ -94,8 +69,8 @@ export function LearnPage() {
         <p>{tr('lnHint')}</p>
         <Levels />
         <p>{tr('lnProgress')}: <b>{count(mine(ALL))}</b></p>
-        <progress max={mine(ALL).length} value={mine(ALL).filter((n) => solved.value.includes(n)).length} aria-label={tr('lnProgress')} />
-        <p class="muted"><small>{tr('lnEdition')} <a href="https://50ohm.de/" target="_blank" rel="noreferrer">50ohm.de</a></small></p>
+        <progress max={mine(ALL).length} value={known(mine(ALL))} aria-label={tr('lnProgress')} />
+        <p class="muted"><small>{tr('lnEdition')}</small> <a href="#/learn/path">{tr('lnPath')}</a></p>
       </section>
       <input type="search" placeholder={tr('lnSearch')} aria-label={tr('lnSearch')} value={q} onInput={(e) => setQ(e.currentTarget.value)} />
       {!list.length && <p class="muted">{tr('noResults')}</p>}

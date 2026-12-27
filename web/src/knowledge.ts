@@ -1,6 +1,6 @@
 // What the services are, in short own words, for people who hear of them for the first time and for those who learn for
 // the amateur radio exam. Loaded only when somebody opens an explanation. Every decoder has an entry (see the tests).
-// `exam` lists questions of the German catalogue; scripts/make-exam.py puts them into exam.json.
+// `exam` lists questions of the German catalogue; scripts/make-course.mjs converts all of them.
 import type { Lang } from './i18n';
 
 type Text = Record<Lang, string>;

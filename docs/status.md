@@ -121,7 +121,9 @@ Measured load on a Raspberry Pi 4 (four cores = 400 %): edge 38 % at 2 MS/s with
 | Weather reports on the map: wind at sea for any time up to three days ahead, highs and lows, warnings, measurements, with adjustable layers next to the satellite pictures | works, young | tried with all reports one station received in eight days; pressure systems and coasts stand where the text names them, so only roughly |
 | Map without internet: streets around the station (25 to 400 km) from the free Protomaps map, drawn by the browser | works, young | automated tests, one real area fetched |
 | Shelf for saved web pages, screenshots and manuals (PDF), readable without internet by everybody with an account | works, young | automated tests; a page is saved without scripts, so pages built by scripts stay empty and have to be uploaded as a file |
-| Explanations of all services, questions of the German exam | work | browser and unit tests; texts written with an AI assistant from general knowledge, not yet checked by an experienced operator |
+| Explanations of all services | work | browser and unit tests; texts written with an AI assistant from general knowledge, not yet checked by an experienced operator |
+| Course for the German exam, class N | works | 51 lessons with models and exercises at the receiver; a test makes sure that each of the 570 questions belongs to exactly one step. Texts written with an AI assistant and compared with the official right answers, not yet checked by a teacher |
+| Questions of classes E and A | work | all 1174 questions by topic, some with worked solutions by 50ohm.de; no lessons of their own yet |
 | Quick start with Docker | works | every change to it is tried on an empty x86-64 machine with the simulator; real receivers in Docker are untested |
 | Additional receivers with a fixed frequency that only decode, at the same computer or in the network | works with simulated receivers | automated test with two of them beside the main one; not yet tried with a real stick |
 | Own decoders in the data folder | works | automated test; read when the hub starts |

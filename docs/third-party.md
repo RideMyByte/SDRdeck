@@ -16,4 +16,10 @@ FM and DAB transmitters in `plugins/helpers/transmitters.tsv` were taken from ar
 
 Amateur repeaters come from [HearHam](https://hearham.com/), if switched on.
 
-Questions of the German amateur radio exam in `web/src/exam.json` were picked and changed to plain text with `scripts/make-exam.py` from: Prüfungsfragen zum Erwerb von Amateurfunkprüfungsbescheinigungen, Bundesnetzagentur, 4. Auflage, Dezember 2026 (<https://www.bundesnetzagentur.de/amateurfunk>), [Datenlizenz Deutschland – Namensnennung – Version 2.0](https://www.govdata.de/dl-de/by-2-0). The data was changed: a selection without pictures, formulas as text.
+The learning area is made with `scripts/make-course.mjs` from these sources (`web/src/course/q-*.json`, `map.json`, `web/public/exam`, `web/public/aids`):
+
+- Questions, answers and drawings: Prüfungsfragen zum Erwerb von Amateurfunkprüfungsbescheinigungen, Bundesnetzagentur, 4. Auflage, Dezember 2026, (<https://www.bundesnetzagentur.de/amateurfunk>), [Datenlizenz Deutschland – Namensnennung – Version 2.0](https://www.govdata.de/dl-de/by-2-0). The data was changed: converted to HTML and MathML, drawings made smaller, sorted by topic.
+- Exam aids: pages of the annex of the same catalogue (formulas, tables, band plans), and Annex 1 of the AFuV and the call sign plan (order 61/2024) from the folder of aids of the Bundesnetzagentur, June 2024. Cut out and converted to WebP.
+- Worked solutions and the order of topics for classes E and A: 50ohm.de–Autorenteam, koordiniert durch das AJW-Referat des DARC e. V. ([50ohm.de](https://50ohm.de/), [source](https://github.com/DARC-e-V/50ohm-contents-dl)), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed: converted to HTML, some left out. This content is under CC BY 4.0, not under the licence of the program.
+
+The lessons for class N (`web/src/course/lessons.tsx`) were written for this program. [Temml](https://temml.org/) (MIT) converts the formulas when the data is made; it is not part of the program.

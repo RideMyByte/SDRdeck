@@ -321,16 +321,68 @@ test('spectrum: the scale', () => {
 test('explanations: every decoder has one, every exam question exists', async () => {
   const { KNOWLEDGE, entryFor } = await import('../src/knowledge'), { USE_ENTRY } = await import('../src/explain');
   const { readdirSync, readFileSync } = await import('node:fs');
-  const exam = JSON.parse(readFileSync('src/exam.json', 'utf8')) as Record<string, string[]>;
+  const exam = Object.assign({}, ...['N', 'E', 'A'].map((l) => JSON.parse(readFileSync(`src/course/q-${l}.json`, 'utf8')))) as Record<string, unknown>;
   const decoders = readdirSync('../plugins').filter((f) => f.endsWith('.toml')).map((f) => /^id = "(.+)"/m.exec(readFileSync(`../plugins/${f}`, 'utf8'))![1]);
   assert.ok(decoders.length > 50);
   assert.deepEqual(decoders.filter((d) => !entryFor(d)), []);
   assert.deepEqual(KNOWLEDGE.flatMap((k) => k.ids).filter((i) => !decoders.includes(i)), []);
   const used = KNOWLEDGE.flatMap((k) => k.exam);
   assert.deepEqual(used.filter((n) => !exam[n]), []);
-  assert.deepEqual(Object.keys(exam).filter((n) => !used.includes(n)), []);
-  for (const [n, q] of Object.entries(exam)) { assert.equal(q.length, 6, n); assert.equal(new Set(q.slice(2)).size, 4, n); assert.ok(!q.some((x) => /[\\{}$]/.test(x)), n); }
   assert.equal(new Set(KNOWLEDGE.map((k) => k.id)).size, KNOWLEDGE.length);
   for (const k of KNOWLEDGE) for (const v of [k.name, k.what, k.sense, k.how]) assert.ok(v.en && v.de, k.id);
   assert.deepEqual([...Object.values(USE_ENTRY), ...['fmradio', 'dab', 'swl', 'repeater', 'beacons', 'everybody']].filter((i) => !entryFor(i)), []);
+});
+
+/** Just enough of a browser for modules that listen to it when they are loaded. */
+function pretend() {
+  const g = globalThis as Record<string, any>, none = () => undefined;
+  g.document ??= {}; g.document.addEventListener ??= none; g.addEventListener ??= none; g.localStorage ??= { getItem: () => null, setItem: none, removeItem: none }; g.location ??= { hash: '', protocol: 'http:', host: '' };
+}
+
+test('course: every question of class N is explained in exactly one step', async () => {
+  pretend();
+  const { existsSync, readFileSync } = await import('node:fs');
+  const { COURSE_N } = await import('../src/course/lessons'), { SHEET_FILES, aidFor } = await import('../src/course/aids');
+  type Q = { t: string; a: string[]; p?: string; ap?: string[] };
+  const all = Object.fromEntries(['N', 'E', 'A'].map((l) => [l, JSON.parse(readFileSync(`src/course/q-${l}.json`, 'utf8')) as Record<string, Q>]));
+  assert.deepEqual(Object.values(all).map((x) => Object.keys(x).length), [570, 459, 715]);
+  const lessons = COURSE_N.flatMap((c) => c.lessons), steps = lessons.flatMap((l) => l.steps), used = steps.flatMap((s) => s.q?.split(' ') ?? []);
+  assert.deepEqual([...used].sort(), Object.keys(all.N).sort());
+  assert.equal(new Set(lessons.map((l) => l.id)).size, lessons.length);
+  const tasks = steps.flatMap((s) => (s.x ? [s.x.id] : [])); assert.equal(new Set(tasks).size, tasks.length);
+  const map = JSON.parse(readFileSync('src/course/map.json', 'utf8')) as Record<string, { units: { id: string; q: string[] }[] }[]>;
+  for (const l of ['E', 'A']) assert.deepEqual(map[l].flatMap((c) => c.units.flatMap((u) => u.q)).sort(), Object.keys(all[l]).sort());
+  assert.ok(Object.values(map).flat().flatMap((c) => c.units).every((u) => !lessons.some((x) => x.id === u.id)));
+  for (const [n, q] of Object.values(all).flatMap(Object.entries) as [string, Q][]) {
+    assert.ok(q.t && q.a.length === 4 && (q.ap || q.a.every(Boolean)), n);
+    for (const f of [q.p, ...(q.ap ?? [])]) assert.ok(!f || existsSync(`public/exam/${f}.svg`), `${n} ${f}`);
+    const s = aidFor(n, q.t); assert.ok(!s || SHEET_FILES.includes(s), `${n} ${s}`);
+  }
+  assert.deepEqual(['NG401', 'NC107', 'VD724', 'BD105', 'BC205', 'BC206', 'NB302'].map((n) => aidFor(n, all.N[n].t)), ['formeln-5', 'formeln-1', 'afuv-2', 'rufzeichen-2', 'bandplan-2m', 'bandplan-70cm', 'formeln-7']);
+  for (const f of SHEET_FILES) assert.ok(existsSync(`public/aids/${f}.webp`), f);
+});
+
+test('course: what somebody knows grows only over days', async () => {
+  pretend();
+  const { next, standing, merge } = await import('../src/course/progress'), day = 86400e3;
+  const a = next(undefined, true, 0)!; assert.deepEqual([a[0], standing(a)], [1, 'fresh']);
+  assert.equal(next(a, true, 3600e3), null, 'right again at once proves nothing');
+  const b = next(a, true, day)!; assert.deepEqual([b[0], standing(b)], [2, 'solid']); assert.ok(b[1] > 3 * day);
+  const c = next(b, false, 2 * day)!; assert.deepEqual([c[0], c[2], standing(c)], [0, 1, 'shaky']);
+  assert.deepEqual(merge({ x: [[1], 5], y: [[1], 5] }, { x: [[2], 4], y: [[2], 6] }), { x: [[1], 5], y: [[2], 6] });
+});
+
+test('course: the calculator and the models give the official numbers', async () => {
+  pretend();
+  const { calculate, show } = await import('../src/course/calc');
+  for (const [s, v] of [['300÷145,5', 2.0618557], ['2+3×4', 14], ['√(16)+2²', 8], ['−3²', -9], ['10^(3÷10)', 1.9952623], ['10×log(2)', 3.0103], ['2π', 6.2831853], ['1÷(1÷100+1÷100)', 50], ['13,8×1,5', 20.7], ['2^3^2', 512], ['5E3×2', 1e4], ['sin(30)', 0.5]] as const) assert.ok(Math.abs(calculate(s) - v) < 1e-5, `${s} = ${calculate(s)}`);
+  assert.ok(Number.isNaN(calculate('2+')) && Number.isNaN(calculate('alert(1)'))); assert.equal(calculate('Ans×2', 21), 42);
+  assert.deepEqual([show(20.7), show(4.7e-9), show(NaN)], ['20,7', '4,7E−9', 'Fehler']);
+  const w = await import('../src/course/widgets');
+  assert.deepEqual([w.spell('DN9RO/p'), w.spell('IG9/DL4HR')], ['Delta November 9 Romeo Oscar Stroke portable', 'India Golf 9 Stroke Delta Lima 4 Hotel Romeo']);
+  assert.equal(w.ringValue(4, 7, 2), 4700); assert.equal(w.reflected(3), 0.25); assert.equal(w.si(0.0875, 'A'), '87,5 mA');
+  const am = w.lines('am', [500, 2200], 100).map((x) => x[0]), usb = w.lines('usb', [500, 2200], 100).map((x) => x[0]), fm = w.lines('fm', [500, 1200, 2200], 80).map((x) => x[0]);
+  assert.deepEqual([Math.min(...am), Math.max(...am)], [-2200, 2200]); assert.ok(Math.min(...usb) > 0); assert.ok(Math.max(...fm) - Math.min(...fm) > 5000);
+  assert.deepEqual(['DN9ABC', 'DO5XY', 'DL0ABC/p', 'DB0XYZ', 'DA5ABC', 'DP0GVN', 'DF0AB'].map((c) => w.readCall(c)!.kind), ['personengebunden, Klasse N', 'personengebunden, Klasse E', 'Klubstation, Klasse A', 'Relaisfunkstelle oder Funkbake, Klasse A', 'besondere experimentelle Studien, Klasse A', 'exterritorialer Standort, Klasse A', 'Klubstation, Klasse A']);
+  assert.deepEqual(['HB9TT', '4X1AB', 'OE3WVU', 'DS1ABC', 'F5KLM', 'K8PYD'].map((c) => w.readCall(c)!.country), ['Schweiz', 'Israel', 'Österreich', 'Südkorea', 'Frankreich', 'USA']);
 });
