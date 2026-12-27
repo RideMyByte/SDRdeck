@@ -239,6 +239,7 @@ check(r.ok, 'the first account can be set up');
   const names = (p, sel) => p.locator(sel).allTextContents().then((v) => v.map((t) => t.trim()).join('|'));
   const own = await signIn(), asked = [];
   await own.getByRole('button', { name: 'Explore' }).click();
+  await own.locator('.shell > nav a').first().waitFor();
   check(await names(own, '.shell > nav a') === 'Listen|Find|Map|Results|Info', 'five places to explore');
   const now = () => own.evaluate(() => `${document.querySelector('main').className}/${document.querySelector('.parts [aria-current]')?.textContent ?? ''}`);
   const old = { stations: 'page-find/Stations', bands: 'page-find/Bands', plan: 'page-results/Coming up', media: 'page-results/Pictures and recordings', log: 'page-results/Overview', situation: 'page-results/Overview' };
@@ -248,6 +249,7 @@ check(r.ok, 'the first account can be set up');
   await own.goBack(); await own.goBack(); await own.waitForTimeout(300);
   check(await now() === old.media, 'the back button of the browser goes from part to part');
   await own.getByRole('button', { name: 'Operate' }).click();
+  await own.locator('main.page-plans').waitFor();
   check(await names(own, '.shell > nav a') === 'Plans|Receiver|Decoders|Station|System', 'five places to run the station');
   await own.locator('form [name=name]').fill('Evening'); await own.locator('form button.primary').click();
   check(await own.getByText('Evening').first().waitFor({ timeout: 8000 }).then(() => true, () => false), 'a plan can be made there');
@@ -263,16 +265,44 @@ check(r.ok, 'the first account can be set up');
   for (const h of ['results', 'plans']) { await own.evaluate((h) => { location.hash = `#/${h}`; }, h); await own.locator(`main.page-${h}`).waitFor(); await own.waitForTimeout(800); if (await own.evaluate(() => { const b = document.querySelector('header'); return b.scrollWidth > b.clientWidth; })) wide.push(`${h}, German`); }
   check(!wide.length, `every page fits on a phone ${wide.join('; ')}`);
   await own.evaluate(async () => { for (const x of (await (await fetch('/api/planner')).json()).plans) await fetch(`/api/planner/${x.id}`, { method: 'DELETE' }); });
+  // On a phone the header holds for everybody, in both languages, with a long frequency, and sound can be stopped anywhere.
+  const heads = async (p, who, pages) => {
+    const bad = [];
+    for (const l of ['de', 'en']) {
+      await p.evaluate((l) => localStorage.setItem('lang', l), l); await p.reload(); await p.evaluate(() => { location.hash = '#/listen?f=14095600&m=usb'; }); await p.locator('main.page-listen').waitFor();
+      for (const h of pages) for (const width of [360, 390]) {
+        await p.setViewportSize({ width, height: 844 }); await p.evaluate((h) => { location.hash = `#/${h}`; }, h); await p.locator(`main.page-${h}`).waitFor(); await p.waitForTimeout(400);
+        const over = await p.evaluate(() => { const b = document.querySelector('header'); return b.scrollWidth - b.clientWidth; }); if (over > 0) bad.push(`${who} ${l} ${h} ${width}: ${over}`);
+      }
+    }
+    return bad;
+  };
+  let tight = await heads(own, 'admin', ['find', 'plans']);
+  await own.evaluate(() => { location.hash = '#/find'; }); await own.locator('header .tuned').click(); await own.waitForTimeout(500);
+  await own.evaluate(() => { location.hash = '#/plans'; }); await own.locator('main.page-plans').waitFor(); await own.waitForTimeout(300);
+  check(await own.locator('header .tuned').isVisible() && await own.evaluate(() => { const b = document.querySelector('header'); return b.scrollWidth <= b.clientWidth; }), 'sound can be stopped while running the station');
+  await own.locator('header .tuned').click(); await own.waitForTimeout(500);
+  check(!await own.locator('header .tuned').isVisible(), 'and then the button is gone');
+  // A busy day.
+  const t0 = Date.now(), some = (n, f) => Array.from({ length: n }, (_, i) => f(i)), entry = (i, category, text) => ({ id: 9000 + i, time: t0 - i * 6e4, category, decoder: 'x', freq: 145.5e6, source: `S${i}`, name: null, lat: null, lon: null, alt: null, snr: 9, valid: true, text, data: null });
+  await own.route('**/api/today**', (r) => r.fulfill({ json: { counts: ['spot', 'mesh', 'aprs', 'voice', 'sonde', 'weather'].map((category, i) => ({ category, events: 15000 >> i, sources: 900 >> i })), alerts: [], chat: some(5, (i) => entry(i, 'mesh', 'Good evening from the hill, does anybody copy this?')), media: some(4, (i) => entry(20 + i, 'weather', 'Sea weather report')), calls: { count: 312, latest: some(12, (i) => `DL${i}ABC`) } } }));
+  await own.route('**/api/situation**', (r) => r.fulfill({ json: { calls: some(200, (i) => ({ call: `DL${i}XY`, khz: 145500, band: '2 m', mode: i % 2 ? 'FM' : 'FT8', last: t0 - i * 6e4, count: i, km: i * 10, locator: 'JO31', name: null })), bands: ['80 m', '40 m', '20 m'].map((band, i) => ({ band, stations: 40 + i, km: 1800, farthest: 'EA8XYZ', sectors: [1, 4, 2, 0, 3, 8, 2, 1], last: t0, heard: t0 })), radio: some(20, (i) => ({ freq: 88e6 + i * 1e6, name: `Radio ${i}`, kind: '', last: t0 })), dab: [], services: some(15, (i) => ({ decoder: `d${i}`, category: 'spot', events: 99, last: t0 })), mesh: [] } }));
+  await own.evaluate(() => { location.hash = '#/results'; }); await own.locator('.situation table').first().waitFor();
+  check(await own.locator('.situation table').nth(1).locator('tbody tr').count() === 10 && await own.evaluate(() => document.querySelector('main').scrollWidth <= document.querySelector('main').clientWidth), 'a busy day stays readable');
+  if (process.env.PAGES) for (const [k, w] of [['h', 390], ['b', 1300]]) { await own.setViewportSize({ width: w, height: 844 }); const h = await own.evaluate(() => document.querySelector('main').scrollHeight + 150); await own.setViewportSize({ width: w, height: h }); await own.waitForTimeout(400); await own.screenshot({ path: `${process.env.PAGES}/voll-${k}.png` }); }
   // Somebody with an account who is not an administrator, then a guest.
   const q = await visit(base); q.on('response', (x) => { if (x.status() === 403) asked.push(x.url()); });
   await q.locator('input[name=name]').fill('ear'); await q.locator('input[type=password]').fill('correct horse'); await q.locator('form button').first().click(); await connected(q);
   await q.getByRole('button', { name: 'Explore' }).click();
   await q.evaluate(() => { location.hash = '#/device'; }); await q.waitForTimeout(500);
-  check(await q.locator('main.page-listen').count() === 1 && await q.getByRole('button', { name: 'Operate' }).count() === 0, 'running the station is for administrators only');
+  check(await q.locator('main.page-listen').waitFor().then(() => true, () => false) && await q.getByRole('button', { name: 'Operate' }).count() === 0, 'running the station is for administrators only');
   await q.evaluate(() => { location.hash = '#/results/calls'; }); await q.waitForTimeout(500);
   check(/Mesh members\|Call signs\|Coming up\|Check$/.test(await names(q, '.parts a')), 'a listener keeps call signs, mesh members and the check');
   for (const h of ['results/overview', 'results/ahead', 'results/check', 'settings']) { await q.evaluate((h) => { location.hash = `#/${h}`; }, h); await q.waitForTimeout(500); }
   check(!asked.length, `nothing is refused to a listener ${asked}`);
+  tight = [...tight, ...await heads(q, 'listener', ['find', 'results'])];
+  const g = await visit(open); await connected(g).catch(() => {});
+  check(!tight.length, `the header fits for administrators and listeners ${tight.join('; ')}`);
   await q.context().close(); await own.context().close();
 }
 // Additional receivers: one in the network by hand, one that the hub starts itself.

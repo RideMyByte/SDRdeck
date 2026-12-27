@@ -22,7 +22,7 @@ export function Overview({ open }: { open: (part: 'messages' | 'chat' | 'calls' 
   }, [span.value]);
   if (!s) return <p class="muted">{tr('loading')}</p>;
   const n = (v: number) => v.toLocaleString(lang.value);
-  const part = (title: string, v: Ev[], more?: () => void) => v.length > 0 && <section class="panel"><div class="title"><h2>{title}</h2>{more && <button class="link" onClick={more}>{tr('allMessages')}</button>}</div><ul class="events">{v.map((e) => <EventRow key={e.id} e={e} />)}</ul></section>;
+  const part = (title: string, v: Ev[], more?: () => void) => v.length > 0 && <section class="panel"><div class="title"><h2>{title}</h2>{more && <button class="link" onClick={more}>{tr('all')}</button>}</div><ul class="events">{v.map((e) => <EventRow key={e.id} e={e} />)}</ul></section>;
   return (
     <>
       <div class="chips groups" role="group" aria-label={tr('situationWindow')}>{([[60, 'lastHour'], [360, 'lastSix'], [1440, 'lastDay'], [10080, 'lastWeek']] as const).map(([m, k]) => <button key={m} class="chip" aria-pressed={span.value === m} onClick={() => (span.value = m)}>{tr(k)}</button>)}</div>
@@ -30,10 +30,10 @@ export function Overview({ open }: { open: (part: 'messages' | 'chat' | 'calls' 
         <button key={c.category} style={{ '--hue': hueOf(c.category) }} onClick={() => open('messages', c.category)}><Icon of={symbolOf(c.category)} /><b>{n(c.events)}</b><span>{category(c.category)}</span>{c.sources > 0 && <small>{tr('fromSenders')} {n(c.sources)}</small>}</button>))}</div> : <p class="muted">{tr('nothingYet')}</p>}
       {clock?.synced === false && <p class="bad">{tr('clock')}: {tr('clockNone')}</p>}
       {part(tr('alerts'), s.alerts)}
-      {!guest && <Air minutes={span.value} />}
       {part(tr('chat'), s.chat, () => open('chat'))}
       {!!s.calls?.count && !guest && <section class="panel"><div class="title"><h2>{tr('newCalls')} <small class="muted">{n(s.calls.count)}</small></h2><button class="link" onClick={() => open('calls')}>{tr('calls')}</button></div><div class="chips">{s.calls.latest.map((c) => <span key={c} class="chip on">{c}</span>)}</div></section>}
       {part(tr('mediaAll'), s.media, () => open('media'))}
+      {!guest && <Air minutes={span.value} />}
     </>
   );
 }

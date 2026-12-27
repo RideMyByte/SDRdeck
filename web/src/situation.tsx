@@ -32,7 +32,7 @@ function Rose({ s }: { s: number[] }) {
 }
 
 export function Air({ minutes }: { minutes: number }) {
-  const [only, setOnly] = useState<'voice' | 'places' | 'digital'>('voice');
+  const [all, setAll] = useState(false), [only, setOnly] = useState<'voice' | 'places' | 'digital'>('voice');
   const [s, setS] = useState<Situation | null>(null), [failed, setFailed] = useState(false);
   useEffect(() => {
     if (!decoders.value.decoders.length) void loadDecoders();
@@ -70,12 +70,13 @@ export function Air({ minutes }: { minutes: number }) {
         {groups.size > 0 && <p class="muted">{[...groups].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([g, v]) => `${g}: ${n(v)}`).join(' · ')}</p>}
         {calls.length === 0 ? <p>{tr('nobodyHeard')}</p> : <div class="scroll"><table>
           <thead><tr><th>{tr('callsign')}</th><th>{tr('mode')}</th><th>{tr('frequency')}</th><th>{tr('when')}</th><th>{tr('distance')}</th></tr></thead>
-          <tbody>{calls.slice(0, 60).map((c) => <tr key={`${c.call}${c.khz}${c.mode}`}>
+          <tbody>{calls.slice(0, all ? 60 : 10).map((c) => <tr key={`${c.call}${c.khz}${c.mode}`}>
             <th>{c.call}{c.name && <small class="muted"> {c.name}</small>}</th><td>{c.mode}</td>
             <td><button class="link" onClick={() => hear(c.khz * 1e3, c.khz < 30000 ? (c.khz < 10000 ? 'lsb' : 'usb') : 'nfm')}>{freqText(c.khz * 1e3)}</button></td>
             <td>{ago(c.last)}{c.count > 1 && <small class="muted"> · {n(c.count)}×</small>}</td><td>{c.km != null ? `${n(c.km)} km` : c.locator ?? ''}</td>
           </tr>)}</tbody>
         </table></div>}
+        {!all && calls.length > 10 && <button class="more" onClick={() => setAll(true)}>{tr('showMore')} ({Math.min(60, calls.length) - 10})</button>}
       </section>
 
       {s.radio.length + s.dab.length > 0 && <section class="panel">
@@ -86,13 +87,13 @@ export function Air({ minutes }: { minutes: number }) {
         </div>
       </section>}
 
-      {s.services.length > 0 && <section class="panel">
-        <h2>{tr('servicesHeard')}</h2>
+      {s.services.length > 0 && <details class="panel">
+        <summary>{tr('servicesHeard')} <small class="muted">{n(s.services.length)}</small></summary>
         <div class="scroll"><table>
           <tbody>{s.services.map((v) => <tr key={v.decoder}><th>{name(v.decoder)}</th><td>{n(v.events)}</td><td>{ago(v.last)}</td></tr>)}</tbody>
         </table></div>
         {s.mesh.length > 0 && <p>{tr('meshNodes')}: {s.mesh.map((m) => `${m.net} ${n(m.nodes)}`).join(' · ')}</p>}
-      </section>}
+      </details>}
     </div>
   );
 }

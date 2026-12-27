@@ -312,6 +312,8 @@ header .chip { white-space: nowrap; } @media (max-width: 480px) { header { gap: 
 .situation { max-width: none; margin: 0 0 .8rem; }
 @media (max-width: 480px) {
   .events-ahead li { display: grid; grid-template-columns: 5rem minmax(0, 1fr); gap: .2rem .6rem; } .events-ahead li > :nth-child(3) { grid-column: 2; justify-self: start; max-width: none; padding-left: 0; }
-  .shell header .gear { flex: none; width: 34px; } .exploring > header > .load:not(.time) { display: none; } .running > header > .tuned, .exploring > header > .tuned > span { display: none; } .exploring > header > .tuned { min-width: 40px; text-align: center; }
+  .shell header .gear { flex: none; width: 34px; } .exploring > header > .load:not(.time) { display: none; } header > .tuned > span, .running > header > .tuned:not(.on), .running > header > .tuned.on ~ .load:not(.time) { display: none; } header > .tuned { min-width: 40px; text-align: center; }
 }
 @media (max-width: 480px) { .shell > nav a span { font-size: .74rem; letter-spacing: 0; } }
+.log > .panel:not(:last-child) { margin-bottom: .8rem; }
+@media (max-width: 380px) { header { gap: .2rem; } header .switch.view button { padding: 0 .2rem; font-size: .72rem; } .shell header .gear { width: 30px; } header .chip { padding: 0 .3rem; } }

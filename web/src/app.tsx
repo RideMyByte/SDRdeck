@@ -137,7 +137,7 @@ export function App() {
       <header>
         <strong>{i.name}</strong>
         {page !== 'listen' && (
-          <button class="chip tuned" aria-label={`${tr(playing.value ? 'stop' : 'play')} ${freqText(freq.value)}`} onClick={() => (playing.value ? stop() : play())}>{playing.value ? '■' : '▶'}<span> {freqText(freq.value)}</span></button>
+          <button class={`chip tuned ${playing.value ? 'on' : ''}`} aria-label={`${tr(playing.value ? 'stop' : 'play')} ${freqText(freq.value)}`} onClick={() => (playing.value ? stop() : play())}>{playing.value ? '■' : '▶'}<span> {freqText(freq.value)}</span></button>
         )}
         {here}
         <ClockChip />
