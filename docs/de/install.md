@@ -8,7 +8,7 @@ Siehe den Schnellstart in der [README](../../README.de.md). Damit andere Geräte
 
 ## Fertige Programme
 
-Jeder Stand auf GitHub wird für 64-Bit-ARM (Raspberry Pi 4 und 5) und x86-64 gebaut. Lade `sdrdeck-arm64.tar.gz` oder `sdrdeck-amd64.tar.gz` bei den Releases herunter (oder aus dem letzten Lauf des Workflows *Build*), entpacke es und starte im Ordner `sudo sh packaging/install.sh`. Die unten genannten Zusatzprogramme werden weiterhin einzeln installiert.
+Jeder Stand auf GitHub wird für 64-Bit-ARM (Raspberry Pi 4 und 5) und x86-64 gebaut. Lade `sdrdeck-arm64.tar.gz` oder `sdrdeck-amd64.tar.gz` bei den Releases herunter (oder aus dem letzten Lauf des Workflows *Build*), entpacke es und starte im Ordner `sudo sh packaging/install.sh`. Sie brauchen Debian 13 (Raspberry Pi OS „trixie“), Ubuntu 24.04 oder neuer und `sudo apt install libsoapysdr0.8 libopus0` mit dem SoapySDR-Modul deines Empfängers, zum Beispiel `soapysdr0.8-module-rtlsdr`. Die unten genannten Zusatzprogramme werden weiterhin einzeln installiert.
 
 ## Empfänger und Server auf getrennten Rechnern
 

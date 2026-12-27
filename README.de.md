@@ -2,43 +2,130 @@
 
 [English](README.md)
 
-Ein Web-Empfänger für Funkbegeisterte. Hören mit jedem Browser, Decoder von selbst laufen lassen, Aufnahmen und Satellitenüberflüge planen und alles Empfangene in einem Protokoll und auf einer Karte sehen.
+**Deine eigene Funkstation im Browser.** Schließ einen SDR-Empfänger an einen kleinen Rechner an und höre, dekodiere, nimm auf und entdecke mit jedem Telefon, Tablet oder PC. SDRdeck läuft auf einem Raspberry Pi, braucht keine Cloud und erklärt sich auch Leuten, für die Funk neu ist.
+
+![Wasserfall des 20-m-Amateurfunkbands mit Morsezeichen, FT8 und Sprache, daneben die Liste der Signale](docs/images/de/listen.webp)
+
+[**Mit Docker ausprobieren, ganz ohne Empfänger**](#ausprobieren) · [Auf einem Raspberry Pi installieren](#auf-einem-raspberry-pi-installieren) · [Was geht und wie es geprüft wurde](docs/status.md)
 
 > **Stand: frühe Entwicklung.** Läuft täglich an einer Station (Raspberry Pi 4 mit SDRplay RSPdx-R2). Schnittstellen und Datenbank können sich noch ändern.
 
-![Die ausführliche Ansicht: Spektrum mit Sendernamen, Wasserfall und Seitenleiste](docs/images/listen.png)
+## Drei Ansichten, je nach Lust und Laune
 
-## Worauf es hier ankommt
+| **Zuhören** | **Entdecken** | **Betreiben** |
+|---|---|---|
+| *UKW-Radio*, *Amateurfunk* oder *Wer funkt gerade?* wählen und abspielen. Betriebsart, Kanalraster und Verstärkung stellen sich von selbst ein. | Wasserfall, Sender, Karte und alles, was empfangen wurde. | Pläne, Antennen, Verstärkung, Decoder und Konten. Nur für den Administrator. |
 
-- **Ehrlich, was geht.** [docs/status.md](docs/status.md) (Englisch) führt jeden Teil auf und wie er geprüft wurde: „funktioniert“ heißt ausprobiert, auf Sendung oder mit Tests. Ungetestete Decoder heißen ungetestet.
-- **Für alle, die nur hören wollen, und für alle, die jeden Regler wollen.** *Zuhören* fragt, was du hören möchtest, und kümmert sich um Betriebsart, Kanalraster und Verstärkung. *Entdecken* zeigt Ziffern, Filter, Rauschsperre, Verstärkerstufen und Geräteeinstellungen. Ein Klick schaltet um.
-- **Erklärt, statt still zu bleiben.** Geschlossene Rauschsperre, Übersteuerung, eine Frequenz außerhalb oder am Rand des Empfangsbereichs, ein Sender am Boden während eines Satellitenüberflugs: Die Oberfläche sagt es in klaren Worten.
-- **Läuft auf einem kleinen Rechner und ohne Internet.** Beide Dienste zusammen auf einem Raspberry Pi 4; keine Cloud, keine Telemetrie, die Karte fällt auf eingebaute Umrisse zurück.
-- **Privat von Anfang an.** Anmeldung ist Pflicht, Gäste sind optional, ein eigener öffentlicher Eingang zeigt nur Rundfunk und Amateurfunk, und Decoder für andere Dienste bleiben aus, bis der Administrator sie einschaltet.
-- **Deine Station steht in den Einstellungen, nicht im Code.** Name, Antennen, Verstärkung je Band und Kanal, öffentlicher Name: alles im Admin-Bereich.
+![Die einfache Ansicht: große Knöpfe für Radio, Digitalradio und Sprechfunk](docs/images/de/easy.webp)
+
+## Verstehen, was man da sieht
+
+Die Bandansicht zeigt, wer das Spektrum von Langwelle bis Terahertz nutzt: Rundfunk, Amateurfunk, Mobilfunk, Luft- und Seefahrt, Satelliten. Dazu siehst du, wo deine Empfänger und Antennen liegen. Die Einträge folgen den Regeln in Deutschland.
+
+![Bandansicht: alle Funkdienste auf einer Skala](docs/images/de/bands.webp)
+
+## Alles auf einer Karte
+
+Flugzeuge, Schiffe, Wetterballons, APRS und Mesh-Knoten, mit Zeitleiste zum Zurückblättern, und darüber die Wolken aus den selbst empfangenen Satellitenbildern. Deckkraft und Ebenen sind einstellbar, und die Karte lässt sich für den Betrieb ohne Internet speichern.
+
+![Karte mit Flugzeugen, Schiffen, einem Wetterballon, Mesh-Knoten und Wolken von einem Wettersatelliten](docs/images/de/map.webp)
+
+## Sammelt, während du etwas anderes machst
+
+Decoder starten von selbst, sobald ihre Frequenz im Empfangsbereich liegt. Was sie finden, wird nach Meldungen, Bildern, Wetter, Chat und Rufzeichen sortiert.
+
+<table><tr>
+<td width="50%" valign="top"><img src="docs/images/de/overview.webp" alt="Der Tag auf einen Blick"><br><b>Der Tag auf einen Blick</b><br>Was hereinkam, neue Rufzeichen, letzte Meldungen und Bilder.</td>
+<td width="50%" valign="top"><img src="docs/images/de/pictures.webp" alt="Bilder und Aufnahmen"><br><b>Bilder und Aufnahmen</b><br>Wettersatelliten, SSTV, Wetterkarten und Ton.</td>
+</tr></table>
+
+<table><tr>
+<td width="50%" valign="top"><img src="docs/images/de/chat.webp" alt="Mesh-Netze"><br><b>Mesh-Netze</b><br>In öffentlichen Kanälen von MeshCore, Meshtastic und MeshCom und in APRS-Nachrichten mitlesen. SDRdeck sendet nie.</td>
+<td width="50%" valign="top"><img src="docs/images/de/balloon.webp" alt="Wetterballons"><br><b>Wetterballons</b><br>Von selbst gefunden, mit Höhe, Kurs und Temperatur.</td>
+</tr></table>
+
+<table><tr>
+<td width="50%" valign="top"><img src="docs/images/de/weather.webp" alt="Wetter über Funk"><br><b>Wetter über Funk</b><br>Aus Berichten auf Lang- und Kurzwelle werden Warnungen, Vorhersagen und Wind auf der Karte. Nur für den Administrator. Das Bild zeigt Beispielwerte.</td>
+<td width="50%" valign="top"><img src="docs/images/de/stations.webp" alt="Sender finden"><br><b>Sender finden</b><br>UKW, DAB+, Kurzwellen-Sendeplan, Relais, Datendienste, Funkfeuer und deine Lesezeichen.</td>
+</tr></table>
+
+## Keinen Satelliten mehr verpassen
+
+SDRdeck sagt Überflüge voraus, nimmt sie mit Dopplerkorrektur auf und zeigt, wie stark das Signal war. So lassen sich Antennen vergleichen. Du legst fest, was vorgeht, wenn zwei Dinge den Empfänger wollen.
+
+<table><tr>
+<td width="50%" valign="top"><img src="docs/images/de/passes.webp" alt="Überflüge mit Signalkurve"><br><b>Überflüge mit Signalkurve</b><br>Sehen, welche Antenne und welche Höhe ein Bild bringen.</td>
+<td width="50%" valign="top"><img src="docs/images/de/plans.webp" alt="Pläne und Vorrang"><br><b>Pläne und Vorrang</b><br>Einmal, täglich, wöchentlich oder jede Stunde; Hörer werden vorher informiert.</td>
+</tr></table>
+
+## Eingerichtet im Browser, nicht in Dateien
+
+<table><tr>
+<td width="50%" valign="top"><img src="docs/images/de/receiver.webp" alt="Empfänger und Antennen"><br><b>Empfänger und Antennen</b><br>Einmal sagen, welche Antenne für welchen Bereich da ist; beim Abstimmen wird die passende gewählt.</td>
+<td width="50%" valign="top"><img src="docs/images/de/decoders.webp" alt="Decoder"><br><b>Decoder</b><br>Einschalten, was du empfangen möchtest. Decoder für geschützte Dienste sind anfangs aus.</td>
+</tr></table>
+
+## Auch am Telefon
+
+<table><tr>
+<td width="25%" valign="top"><img src="docs/images/de/phone-easy.webp" alt="Zuhören"><br><sub>Zuhören</sub></td>
+<td width="25%" valign="top"><img src="docs/images/de/phone-listen.webp" alt="Wasserfall"><br><sub>Wasserfall</sub></td>
+<td width="25%" valign="top"><img src="docs/images/de/phone-map.webp" alt="Karte"><br><sub>Karte</sub></td>
+<td width="25%" valign="top"><img src="docs/images/de/phone-overview.webp" alt="Ergebnisse"><br><sub>Ergebnisse</sub></td>
+</tr></table>
+
+<sub>Bilder vom Dezember 2026. Die Oberfläche ist echt, der Inhalt ist für die Bilder gemacht: Station, Rufzeichen, Nachrichten, Wetterberichte, Positionen, Signalkurven, Zeiten und die Bandaufnahme sind Beispiele. Echt sind nur die Satellitenbilder selbst, empfangen mit einem SDRplay RSPdx-R2.</sub>
+
+## Ausprobieren
+
+Du brauchst Docker, aber keinen Empfänger: Ein Simulator spielt einige Sender.
+
+```sh
+git clone https://github.com/RideMyByte/SDRdeck.git
+cd SDRdeck
+cp .env.example .env
+sed -i "s/^SDRDECK_EDGE_SECRET=.*/SDRDECK_EDGE_SECRET=$(openssl rand -hex 24)/" .env
+docker compose --profile all up -d --build
+docker compose --profile all logs hub | grep "setup code"
+```
+
+Öffne <http://127.0.0.1:8080>, gib den Einrichtungscode ein und lege dein Konto an. Der erste Bau dauert auf einem kleinen Rechner eine Weile.
+
+**Mit echtem Empfänger:** Setze `SDRDECK_SOURCE` in `.env`, zum Beispiel `soapy:driver=rtlsdr`, und starte neu. Mit `SDRDECK_HTTP=0.0.0.0:8080` erreichst du die Station auch vom Telefon. RTL-SDR, Airspy, HackRF und LimeSDR sollten über SoapySDR laufen, getestet ist bisher aber nur der SDRplay RSPdx-R2, und der ist im Docker-Abbild nicht enthalten; Erfahrungsberichte sind willkommen.
+
+Mit Docker gehen FT8 und Verwandte, APRS, Schiffe, Funksensoren, Wetterfax und DCF77. Wettersatelliten, Ballons, Mesh-Netze, Flugzeuge und DAB+ brauchen die Installation unten.
+
+## Auf einem Raspberry Pi installieren
+
+Für den täglichen Betrieb, ohne Docker. Die fertigen Programme brauchen ein 64-Bit Raspberry Pi OS auf Basis von Debian 13 „trixie“ oder neuer (am PC: Debian 13, Ubuntu 24.04 oder neuer); auf älteren Systemen baust du aus dem Quellcode.
+
+1. `sudo apt install libsoapysdr0.8 libopus0 soapysdr0.8-module-rtlsdr` (das letzte für RTL-SDR; andere Empfänger haben ihr eigenes Modul)
+2. Lade `sdrdeck-arm64.tar.gz` bei den [Releases](https://github.com/RideMyByte/SDRdeck/releases) herunter und entpacke es (`sdrdeck-amd64.tar.gz` für einen PC).
+3. Starte in dem Ordner `sudo sh packaging/install.sh`.
+4. Trage deinen Empfänger in `/etc/sdrdeck/edge.env` ein, und in `/etc/sdrdeck/hub.env` die Adresse `SDRDECK_LISTEN=0.0.0.0:8080`, wenn andere Geräte die Station erreichen sollen.
+5. `sudo systemctl enable --now sdrdeck-edge sdrdeck-hub`
+6. `sudo journalctl -u sdrdeck-hub | grep "setup code"`, dann Port 8080 des Pi im Browser öffnen.
+
+Release 0.1.0 hat noch die frühere Anordnung der Seiten. Den hier gezeigten Stand gibt es beim letzten Lauf des [Build-Workflows](https://github.com/RideMyByte/SDRdeck/actions/workflows/release.yml) (Download unten im Lauf, braucht ein GitHub-Konto). Viele Decoder sind eigene Programme (zum Beispiel `wsjtx`, `direwolf`, `rtl-433`). Was fehlt, steht als „nicht installiert“ da, der Rest läuft ohne. Die [Installationsanleitung](docs/de/install.md) nennt, was jede Funktion braucht, und behandelt HTTPS, den öffentlichen Eingang, Sicherungen und einen Empfänger an einem anderen Rechner.
 
 ## Was es kann
 
 | | |
 |---|---|
 | **Hören** | AM, NFM mit Anzeige des Ruftons, WFM Stereo, USB, LSB, CW; Rauschminderung; automatische Rauschsperre; DAB+ mit Liedtexten; mehrere Hörer gleichzeitig, jeder auf seiner Frequenz im Empfangsbereich |
-| **Finden** | Sendernamen über dem Spektrum (RDS, Relais, Funkfeuer, Kurzwellen-Sendeplan, CB/PMR/Freenet-Kanäle, Lesezeichen); Signalliste; Suchlauf über mehrere Bereiche |
-| **Dekodieren** | Etwa 60 mitgelieferte Decoder-Beschreibungen, die starten, sobald ihre Frequenz im Empfangsbereich liegt: FT8/FT4/WSPR und die anderen WSJT-Betriebsarten, JS8, APRS und LoRa-APRS, ADS-B, AIS, ACARS/VDL2/HFDL, NAVTEX, SITOR-B, RTTY, PSK31, CW, SSTV, Wetterfax, DRM, DCF77, Radiosonden (selbst gefunden), Meshtastic/MeshCore/MeshCom-Chat, DMR und D-Star mit Sprache, rtl_433-Sensoren und mehr. Welche auf Sendung bestätigt sind, steht in [docs/status.md](docs/status.md) |
-| **Planen** | Aufnahmen einmal, täglich oder wöchentlich; jeder Überflug eines Satelliten mit Dopplerkorrektur und Signalkurve; wiederkehrende Pläne haben Vorrang vor Überflügen; Hörer werden vorher informiert, danach kehren die Einstellungen zurück |
-| **Aufbewahren** | Ein Protokoll mit Suche und Export als CSV/JSON Lines, eine Karte, empfangene Bilder, ein Rufzeichenbuch, Sicherungen |
-| **Wetter** | See- und Wetterberichte aus Funkfernschreiben und NAVTEX, gesammelt auf einer Wetterseite (für den Administrator) |
-| **Teilen** | Ein öffentlicher Eingang für Gäste am Telefon und am Rechner, nur einfache Ansicht und freigegebene Frequenzen |
-| **Anpassen** | Antennen nach Bereich, Verstärkung je Band und je Kanal; Decoder sind einfache TOML-Dateien, die beliebige Programme starten ([docs/plugins.md](docs/plugins.md)) |
+| **Finden** | Sendernamen über dem Spektrum; Sender nach Diensten; Bandansicht; Signalliste; Suchlauf über mehrere Bereiche |
+| **Dekodieren** | Etwa 60 mitgelieferte Decoder-Beschreibungen: FT8/FT4/WSPR und die anderen WSJT-Betriebsarten, JS8, APRS und LoRa-APRS, ADS-B, AIS, ACARS/VDL2/HFDL, NAVTEX, SITOR-B, RTTY, PSK31, CW, SSTV, Wetterfax, DRM, DCF77, Radiosonden, Meshtastic/MeshCore/MeshCom, DMR und D-Star mit Sprache, rtl_433-Sensoren und mehr. [Welche auf Sendung bestätigt sind](docs/status.md) |
+| **Planen** | Aufnahmen und Satellitenüberflüge mit Dopplerkorrektur, in der Reihenfolge, die du festlegst; danach kehren die Einstellungen zurück |
+| **Aufbewahren** | Suche und Export als CSV/JSON Lines, Bilder, Rufzeichenbuch, Sicherungen und eine Ablage für Anleitungen und gespeicherte Webseiten, die auch ohne Internet da ist |
+| **Teilen** | Konten für Hörer; ein eigener öffentlicher Eingang mit einfacher Ansicht und nur freigegebenen Frequenzen |
+| **Erweitern** | Antennen nach Bereich, Verstärkung je Band und Kanal; weitere Empfänger, die nur dekodieren (noch nicht mit einem zweiten echten Gerät erprobt); Decoder sind einfache TOML-Dateien, die beliebige Programme starten ([docs/plugins.md](docs/plugins.md)) |
 
-<table><tr>
-<td width="62%"><img src="docs/images/easy.png" alt="Die einfache Ansicht am Rechner"><br><sub>Zuhören: auswählen, was du hören möchtest</sub></td>
-<td width="38%"><img src="docs/images/phone.png" alt="Die einfache Ansicht am Telefon"><br><sub>Dasselbe am Telefon</sub></td>
-</tr><tr>
-<td><img src="docs/images/passes.png" alt="Satellitenüberflüge mit Signalkurve"><br><sub>Satellitenüberflüge: Stärke über die Zeit; rote Punkte kamen von einem Sender am Boden</sub></td>
-<td><img src="docs/images/antennas.png" alt="Antenneneinstellungen"><br><sub>Antennen mit ihren Bereichen, eingestellt im Admin-Bereich</sub></td>
-</tr></table>
+## Worauf es hier ankommt
 
-Bildschirmfotos von der Station, an der es läuft, Dezember 2026 (Oberfläche auf Englisch).
+- **Ehrlich, was geht.** [docs/status.md](docs/status.md) (Englisch) führt jeden Teil auf und wie er geprüft wurde. Ungetestete Decoder heißen ungetestet.
+- **Erklärt, statt still zu bleiben.** Geschlossene Rauschsperre, Übersteuerung, eine Frequenz am Rand, ein Sender am Boden während eines Satellitenüberflugs: Die Oberfläche sagt es in klaren Worten.
+- **Privat von Anfang an.** Keine Cloud, keine Telemetrie. Anmeldung ist Pflicht, Gäste sind optional, und Decoder für Dienste, die nicht für alle bestimmt sind, bleiben aus, bis der Administrator sie einschaltet.
+- **Deine Station steht in den Einstellungen, nicht im Code.**
 
 ## Im Vergleich mit anderen Web-Empfängern
 
@@ -84,20 +171,7 @@ Verweise den Assistenten auf [docs/architecture.md](docs/architecture.md) und [C
 
 **Bitte schick zurück, was funktioniert:** Ein neuer Decoder, ein Werkzeug, eine Korrektur oder eine bessere Erklärung hilft allen. Öffne einen Pull Request mit einer Zeile für [docs/status.md](docs/status.md), wie du es geprüft hast. Ziel ist eine gemeinsame Grundlage für eine neue, gute Empfängersoftware.
 
-## Schnellstart mit Docker
-
-```sh
-cp .env.example .env
-sed -i "s/^SDRDECK_EDGE_SECRET=.*/SDRDECK_EDGE_SECRET=$(openssl rand -hex 24)/" .env
-docker compose --profile all up -d --build
-docker compose --profile all logs hub | grep "setup code"
-```
-
-Öffne <http://127.0.0.1:8080>, gib den Einrichtungscode ein und lege dein Konto an. Als Quelle dient zunächst ein Simulator mit einigen Sendern, so kannst du dich ohne Hardware umsehen. Für einen echten Empfänger setze `SDRDECK_SOURCE` in `.env`, zum Beispiel `soapy:driver=rtlsdr`.
-
-Ohne Docker, nach dem Bauen wie in der Installationsanleitung beschrieben: `scripts/run-local.sh`.
-
-Mehr: [Installation und getrennte Rechner](docs/de/install.md), [was wie getestet wurde](docs/status.md), [unterstützte Hardware](docs/de/hardware.md), und auf Englisch: [Decoder-Plugins schreiben](docs/plugins.md), [Aufbau](docs/architecture.md), [Fahrplan](docs/roadmap.md).
+Mehr: [Installation](docs/de/install.md), [was wie getestet wurde](docs/status.md), [unterstützte Hardware](docs/de/hardware.md), und auf Englisch: [Decoder-Plugins schreiben](docs/plugins.md), [Aufbau](docs/architecture.md), [Fahrplan](docs/roadmap.md).
 
 ## Recht
 
