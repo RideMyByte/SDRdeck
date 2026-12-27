@@ -19,7 +19,7 @@ const FEATURES: Feature[] = [
   f('young', '406 MHz distress beacons', '406-MHz-Notfunkbaken', 'needs dec406', 'braucht dec406'),
   f('planned', 'Emergency mode: records everything new, with a storage limit', 'Notfallmodus: nimmt alles Neue auf, mit Speichergrenze'),
   f('planned', 'Detecting GNSS jamming', 'GNSS-Störungen erkennen', 'active GPS antenna', 'aktive GPS-Antenne'),
-  f('planned', 'Several receivers at one hub', 'Mehrere Empfänger an einem Hub', 'e.g. an RTL-SDR next to the main receiver', 'z. B. ein RTL-SDR neben dem Hauptempfänger'),
+  f('young', 'Several receivers at one hub', 'Mehrere Empfänger an einem Hub', 'additional ones only decode', 'weitere dekodieren nur'),
   f('planned', 'Gliders through the Open Glider Network', 'Segelflieger über das Open Glider Network', 'second receiver', 'zweiter Empfänger'),
   f('planned', 'Iridium', 'Iridium', 'ring alerts and messages; the full band needs a Raspberry Pi 5', 'Ring-Alerts und Nachrichten; das ganze Band braucht einen Raspberry Pi 5'),
   f('planned', 'Sending into mesh networks through an ESP on USB', 'Senden in Mesh-Netze über einen ESP an USB'),

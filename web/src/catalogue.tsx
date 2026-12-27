@@ -26,7 +26,7 @@ export function Catalogue() {
           {on && <ul class="plain">{mine.map((d) => {
             const w = way(d);
             return <li key={d.id}><b>{active.some((a) => a.decoder === d.id && !a.paused) && <i class="lamp on inl" />}{decoderName(d)}</b>
-              {w && <small class="muted">{tr(w)} {w === 'catPlan' && <a href="#/plan">{tr('plan')}</a>}</small>}
+              {w && <small class="muted">{tr(w)} {w === 'catPlan' && <a href="#/results/ahead">{tr('upcoming')}</a>}</small>}
               {d.hours?.length > 0 && <small class="muted">{tr('catHours')}: {d.hours.map((h) => h.map(local).join('–')).join(', ')}</small>}
               <span class="chips">{together(places(d), span.value.usable).map((g) => <Places key={g[0]} list={g} id={d.id} />)}</span></li>;
           })}</ul>}

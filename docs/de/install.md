@@ -89,7 +89,7 @@ Damit alle zuhören können, ohne Zugang zu irgendetwas anderem zu bekommen, set
 SDRDECK_PUBLIC_LISTEN=0.0.0.0:8081
 ```
 
-Der dort gezeigte Name steht unter *Einstellungen → Station → Name für öffentliche Besucher*; leer heißt: der Name der Station.
+Der dort gezeigte Name steht unter *Betreiben → Station → Name für öffentliche Besucher*; leer heißt: der Name der Station.
 
 Leite den öffentlichen Hostnamen deines Reverse Proxy auf diese Adresse und halte die Hauptadresse im eigenen Netz. Kläre vor dem Öffnen, ob du Rundfunkprogramme über das Internet weitergeben darfst; in vielen Ländern braucht das die Zustimmung der Sender.
 

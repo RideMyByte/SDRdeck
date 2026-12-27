@@ -16,7 +16,7 @@ Das analoge Filter dieser Empfänger hat feste Breiten. Zwischen 1,536 und 5 MS/
 
 Die Einstellungen des Empfängers bauen in drei Ebenen aufeinander auf. Sie gelten immer dann, wenn der Hub den Empfänger selbst umstimmt: für eine geplante Aufnahme, eine Suche oder eine Decoder-Runde. Wer zuhört und von Hand etwas ändert, behält seine Einstellungen.
 
-1. **Antennen** (*Einstellungen → Empfänger → Antennen*): was an jedem Eingang hängt, wie es gebaut und montiert ist, und der Bereich, in dem es die erste Wahl ist. Der engste Bereich gewinnt.
+1. **Antennen** (*Betreiben → Empfänger → Antennen*): was an jedem Eingang hängt, wie es gebaut und montiert ist, und der Bereich, in dem es die erste Wahl ist. Der engste Bereich gewinnt.
 2. **Bänder**: Verstärkung, Automatik, Sperrfilter und Abtastrate für einen Bereich. Eine Bandregel ändert nur, was sie nennt; sie kann auch eine andere Antenne wählen.
 3. **Kanäle**: Regeln schmaler als 100 kHz, für einen Satelliten oder einen schwachen Dienst. Sie ergänzen das Band, in dem sie liegen, zum Beispiel mehr Verstärkung und keine Automatik für einen Wettersatelliten.
 

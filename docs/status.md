@@ -103,10 +103,11 @@ Doppler correction of Meteor passes: the same stored pass (Meteor-M2-4, 74°, 6.
 
 Results of `class = other` decoders are shown to administrators only. An automated test asks every address of the hub as an account, a guest and a visitor, and listens to the live connection.
 
-Not there yet: HD Radio, LoRaWAN, Orbcomm, several receivers on one hub.
+Not there yet: HD Radio, LoRaWAN, Orbcomm.
 
 Measured load on a Raspberry Pi 4 (four cores = 400 %): edge 38 % at 2 MS/s without decoders, 124 % at 5 MS/s with ADS-B; hub 10 to 20 % with one listener and a few decoders.
-| Situation page: who was on the air, broadcasts and services received, open bands from FT8 and WSPR | works, young | automated tests of distances and directions; built on 22 December 2026 and not yet looked at during a real outage. A band without stations may simply not have been listened to; the page says when it was last heard |
+| Pages by purpose: just listen, explore (listen, find, map, results, info), operate (plans, receiver, decoders, station, system; administrators only) | works, young | browser test of every page on a telephone size, of the rights of listeners, and of addresses of earlier versions |
+| Overview of the results: who was on the air, broadcasts and services received, open bands from FT8 and WSPR | works, young | automated tests of distances and directions; built on 22 December 2026 and not yet looked at during a real outage. A band without stations may simply not have been listened to; the page says when it was last heard |
 | All bands on one logarithmic scale, 1 kHz to 3 THz: services, mobile networks, parts of the amateur bands, own receivers and antennas | works, young | Germany only. Ranges compared with the frequency plan of the Bundesnetzagentur (August 2026), the megahertz of each mobile network with a second list; amateur bands from the plans of IARU Region 1; browser test. Shortened by hand, so small users of a range are missing |
 | Emergency information points from OpenStreetMap and official GeoJSON files | works with examples | automated tests with OpenStreetMap and GeoJSON examples; the question to OpenStreetMap names only an area rounded to a tenth of a degree. Coverage depends on the towns: some publish files, others only web pages |
 | Comparing antennas and gain on a signal, storing the result as a band or channel rule | works | on air on 22 December 2026 at 137, 145, 438 and 869 MHz with three antennas; signals that come and go are judged by their strongest moment |

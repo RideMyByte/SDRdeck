@@ -89,7 +89,7 @@ To let everybody listen without giving access to anything else, set a second add
 SDRDECK_PUBLIC_LISTEN=0.0.0.0:8081
 ```
 
-The name shown there is set in *Settings → Station → Name for public visitors*; empty means the name of the station.
+The name shown there is set in *Operate → Station → Name for public visitors*; empty means the name of the station.
 
 Point the public host name of your reverse proxy at this address and keep the main one in your own network. Before you open it, find out whether you may pass on radio programmes over the internet; in many countries that needs the consent of the broadcasters.
 

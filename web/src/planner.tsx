@@ -10,6 +10,7 @@ import { Order, type Rank } from './order';
 import { Passes } from './passes';
 import { admin, api, freq, info, mode, planned, say, type Job } from './state';
 import { every } from './poll';
+import { href } from './route';
 
 interface Plan { id: number; name: string; freq: number; mode: string; start: number; minutes: number; repeat: 'once' | 'daily' | 'weekly' | 'interval'; every: number }
 interface Data { order: Rank[]; upcoming: Job[]; plans: Plan[]; busy: Job | null; orbits: number | null }
@@ -62,43 +63,33 @@ const span = (ms: number) => { const m = Math.max(0, Math.round(ms / 60_000)); r
 /** Low frequencies carry further at night. */
 const best = (h: Happening, now: number) => { const hour = new Date(Math.max(now, h.from)).getUTCHours(); return h.tunes[h.tunes.length > 2 && hour >= 8 && hour < 16 ? 1 : 0]; };
 
-export function PlannerPage() {
-  const [max, setMax] = useState(30), [edit, setEdit] = useState<Plan | null>(null), [repeat, setRepeat] = useState('once'), [kind, setKind] = useState('');
-  const change = (p: Plan | null) => { setEdit(p); setRepeat(p?.repeat ?? 'once'); setKind(p?.mode ?? ''); };
-  const reorder = (keys: string[]) => {
-    const old = data.value?.order ?? [];
-    if (data.value && keys.every((k) => old.some((r) => r.key === k))) data.value = { ...data.value, order: keys.map((k) => old.find((r) => r.key === k)!) };
-    void api('POST', '/planner/order', keys).then(load).catch((e) => { say(e.message); void load(); });
-  };
+/** The plans and what belongs to them. Whoever may change something gets the settings too. */
+function usePlanner() {
   const [settings, setSettings] = useState<any>(null);
   useEffect(() => {
     void load();
-    void loadShort();
     if (admin.value) void api('GET', '/settings').then(setSettings).catch(() => {});
-    const t = every(15_000, load), u = every(1800_000, loadShort);
-    return () => { t(); u(); };
+    return every(15_000, load);
   }, []);
   // Start and end of a recording change the lists at once.
   useEffect(() => { if (planned.value) void load(); }, [planned.value]);
-  const d = data.value;
-  if (!d) return <p class="splash">{tr('loading')}</p>;
   const save = async (s: any) => {
     setSettings(s);
     try { await api('PUT', '/settings', s); await load(); setTimeout(load, 4000); } catch (e) { say((e as Error).message); }
   };
   const auto = (id: number, on: boolean) => void save({ ...settings, auto_satellites: on ? [...settings.auto_satellites, id] : settings.auto_satellites.filter((x: number) => x !== id) });
-  const add = async (e: SubmitEvent) => {
-    e.preventDefault();
-    const id = edit?.id;
-    const form = e.currentTarget as HTMLFormElement, f = new FormData(form), hz = parseFreq(String(f.get('freq')));
-    if (hz === null) return say(tr('frequency'));
-    try {
-      await api(id ? 'PUT' : 'POST', id ? `/planner/${id}` : '/planner', { name: f.get('name'), freq: hz, mode: f.get('mode'), start: new Date(String(f.get('start'))).getTime(), minutes: Number(f.get('minutes')), repeat: f.get('repeat'), every: Number(f.get('every')) || 0 });
-      change(null);
-      form.reset();
-      await load();
-    } catch (x) { say((x as Error).message); }
-  };
+  const place = settings ? settings.lat != null && settings.lon != null : true;
+  return { d: data.value, settings, save, auto, place };
+}
+function Busy({ job }: { job: Job | null }) {
+  return job && <section class="panel now"><h2>{tr('recRunning')}: {job.name}</h2><p>{freqText(job.freq)} · {tr('to')} {hm(job.end)}</p>{admin.value && <button onClick={() => void skip(job.key)}>{tr('stopRecording')}</button>}</section>;
+}
+
+/** What can be received in the next hours, for everybody. */
+export function Ahead() {
+  const [max, setMax] = useState(30), { d, settings, auto, place } = usePlanner();
+  useEffect(() => { void loadShort(); return every(1800_000, loadShort); }, []);
+  if (!d) return <p class="splash">{tr('loading')}</p>;
   const now = serverNow(), all = happenings(d.upcoming, now), inTab = (h: Happening, k: string) => (k ? h.group === k : h.group !== 'small'), list = all.filter((h) => inTab(h, tab.value));
   // A happening counts as planned when a recording covers its beginning on one of its frequencies.
   const planned_ = (h: Happening) => d.upcoming.find((j) => j.plan && h.tunes.some((t) => t.dial === j.freq) && j.start < h.to && j.end > h.from);
@@ -106,17 +97,12 @@ export function PlannerPage() {
     const from = Math.max(serverNow(), h.from);
     try { await api('POST', '/planner', { name: h.name.slice(0, 80), freq: t.dial, mode: t.mode, start: from, minutes: Math.max(1, Math.ceil((h.to - from) / 60_000)), repeat: 'once' }); await load(); say(`${h.name}: ${tr('recordingPlanned')}`); } catch (e) { say((e as Error).message); }
   };
-  const place = settings ? settings.lat != null && settings.lon != null : true;
-  const localTime = (t: number) => new Date(t - new Date(t).getTimezoneOffset() * 60_000).toISOString().slice(0, 16), local = localTime(serverNow() + 300_000);
   return (
     <div class="settings">
-      {d.busy && <section class="panel now"><h2>{tr('recRunning')}: {d.busy.name}</h2><p>{freqText(d.busy.freq)} · {tr('to')} {hm(d.busy.end)}</p>{admin.value && <button onClick={() => void skip(d.busy!.key)}>{tr('stopRecording')}</button>}</section>}
+      <Busy job={d.busy} />
       <section class="panel">
         <h2>{tr('upcoming')}</h2>
-        {admin.value && settings && <>
-          <label class="check"><input type="checkbox" checked={settings.satellites} onChange={(e) => void save({ ...settings, satellites: e.currentTarget.checked })} />{tr('orbitsOnline')}</label>
-          {!place && <p class="bad">{tr('needPosition')}</p>}
-        </>}
+        {!place && <p class="bad">{tr('needPosition')}</p>}
         {d.orbits && serverNow() - d.orbits > 7 * 86400e3 && <p class="bad">{tr('orbitsOld')} {when(d.orbits)}</p>}
         {Math.abs(behind.value) > 90_000 && <p class="bad" role="status">{tr('clockWrong').replace('{n}', String(Math.round(Math.abs(behind.value) / 60_000)))}</p>}
         <div class="chips groups">{TABS.map(([k, name]) => <button key={k} class="chip" aria-pressed={tab.value === k} onClick={() => { tab.value = k; setMax(30); }}>{tr(name)} <small>{all.filter((h) => inTab(h, k)).length}</small></button>)}</div>
@@ -134,12 +120,46 @@ export function PlannerPage() {
         })}</ul>}
         {list.length > max && <button class="more" onClick={() => setMax(max + 50)}>{tr('showMore')} ({list.length - max})</button>}
         <p class="muted">{tr('eventsHint')}</p>
-        {admin.value && settings && <div class="grid"><label>{tr('emptyDays')}<input type="number" min={0} max={365} value={settings.empty_days} onChange={(e) => void save({ ...settings, empty_days: Math.max(0, Math.min(365, Math.round(Number(e.currentTarget.value) || 0))) })} /><small class="muted">{tr('emptyDaysHint')}</small></label></div>}
-        {admin.value && settings?.auto_satellites.length > 0 && <div class="grid">
-          {[...new Map(d.upcoming.filter((j) => j.satellite).map((j) => [j.satellite!, j.name]))].filter(([id]) => settings.auto_satellites.includes(id)).map(([id, name]) => <button key={id} onClick={() => auto(id, false)}>{name}: {tr('noLongerRecord')}</button>)}
-        </div>}
+        {admin.value && <p><a href={href('plans')}>{tr('toPlans')}</a></p>}
       </section>
-      {admin.value && <section class="panel">
+      {info.value?.user?.role !== 'guest' && <Passes />}
+    </div>
+  );
+}
+
+/** What this station records and decodes by itself. */
+export function PlansPage() {
+  const [edit, setEdit] = useState<Plan | null>(null), [repeat, setRepeat] = useState('once'), [kind, setKind] = useState(''), { d, settings, save, auto, place } = usePlanner();
+  const change = (p: Plan | null) => { setEdit(p); setRepeat(p?.repeat ?? 'once'); setKind(p?.mode ?? ''); };
+  const reorder = (keys: string[]) => {
+    const old = data.value?.order ?? [];
+    if (data.value && keys.every((k) => old.some((r) => r.key === k))) data.value = { ...data.value, order: keys.map((k) => old.find((r) => r.key === k)!) };
+    void api('POST', '/planner/order', keys).then(load).catch((e) => { say(e.message); void load(); });
+  };
+  if (!d) return <p class="splash">{tr('loading')}</p>;
+  const add = async (e: SubmitEvent) => {
+    e.preventDefault();
+    const id = edit?.id;
+    const form = e.currentTarget as HTMLFormElement, f = new FormData(form), hz = parseFreq(String(f.get('freq')));
+    if (hz === null) return say(tr('frequency'));
+    try {
+      await api(id ? 'PUT' : 'POST', id ? `/planner/${id}` : '/planner', { name: f.get('name'), freq: hz, mode: f.get('mode'), start: new Date(String(f.get('start'))).getTime(), minutes: Number(f.get('minutes')), repeat: f.get('repeat'), every: Number(f.get('every')) || 0 });
+      change(null);
+      form.reset();
+      await load();
+    } catch (x) { say((x as Error).message); }
+  };
+  const localTime = (t: number) => new Date(t - new Date(t).getTimezoneOffset() * 60_000).toISOString().slice(0, 16), local = localTime(serverNow() + 300_000);
+  return (
+    <div class="settings">
+      <Busy job={d.busy} />
+      <section class="panel">
+        <h2>{tr('ownPlans')}</h2>
+        {d.plans.length === 0 && <p class="muted">{tr('nothingPlanned')}</p>}
+        {d.plans.length > 0 && <ul class="plain">{d.plans.map((p) => <li key={p.id}><span>{p.name} <small class="muted">{freqText(p.freq)} · {when(p.start)} · {p.minutes} min · {p.repeat === 'interval' ? `${tr('ifEvery')} ${p.every} min` : tr(p.repeat)}{p.mode === 'decode' && ` · ${tr('decodeOnly')}`}</small></span><button class="link" onClick={() => change(p)}>{tr('change')}</button><button class="link" onClick={() => void api('DELETE', `/planner/${p.id}`).then(load)}>{tr('remove')}</button></li>)}</ul>}
+        <p><a href={href('results', 'ahead')}>{tr('toAhead')}</a> · <a href={href('results', 'media')}>{tr('recordingsThere')}</a></p>
+      </section>
+      <section class="panel">
         <h2>{tr(edit?.id ? 'planChange' : 'planRecording')}</h2>
         {!edit?.id && <div class="chips"><small class="muted">{tr('templates')}</small>{TEMPLATES.map((t) => <button key={t.name} class="chip" onClick={() => change({ id: 0, name: tr(t.name), freq: t.freq, mode: 'decode', start: t.at ? next(...t.at) : serverNow() + 300_000, minutes: t.minutes, repeat: t.every ? 'interval' : 'daily', every: t.every })}>{tr(t.name)}</button>)}</div>}
         <form key={`${edit?.id ?? 0}${edit?.name ?? ''}`} class="grid" onSubmit={add}>
@@ -153,11 +173,19 @@ export function PlannerPage() {
           <button class="primary">{tr(edit?.id ? 'save' : 'add')}</button>{edit && <button type="button" onClick={() => change(null)}>{tr('cancel')}</button>}
           {(kind || mode.value) === 'decode' && <p class="muted">{tr('decodeOnlyHint')}</p>}
         </form>
-        {d.plans.length > 0 && <ul class="plain">{d.plans.map((p) => <li key={p.id}><span>{p.name} <small class="muted">{freqText(p.freq)} · {when(p.start)} · {p.minutes} min · {p.repeat === 'interval' ? `${tr('ifEvery')} ${p.every} min` : tr(p.repeat)}{p.mode === 'decode' && ` · ${tr('decodeOnly')}`}</small></span><button class="link" onClick={() => change(p)}>{tr('change')}</button><button class="link" onClick={() => void api('DELETE', `/planner/${p.id}`).then(load)}>{tr('remove')}</button></li>)}</ul>}
+      </section>
+      {settings && <section class="panel">
+        <h2>{tr('evSat')}</h2>
+        <label class="check"><input type="checkbox" checked={settings.satellites} onChange={(e) => void save({ ...settings, satellites: e.currentTarget.checked })} />{tr('orbitsOnline')}</label>
+        {!place && <p class="bad">{tr('needPosition')}</p>}
+        {admin.value && settings?.auto_satellites.length > 0 && <div class="grid">
+          {[...new Map(d.upcoming.filter((j) => j.satellite).map((j) => [j.satellite!, j.name]))].filter(([id]) => settings.auto_satellites.includes(id)).map(([id, name]) => <button key={id} onClick={() => auto(id, false)}>{name}: {tr('noLongerRecord')}</button>)}
+        </div>}
       </section>}
-      {admin.value && d.order.length > 0 && <section class="panel"><h2>{tr('orTitle')}</h2><p class="muted">{tr('orHint')}</p><Order list={d.order} save={reorder} rest={(min_elevation) => settings && void save({ ...settings, min_elevation })} own={[...new Map(d.upcoming.filter((j) => j.satellite && settings?.auto_satellites.includes(j.satellite)).map((j) => [j.satellite!, j.name]))]} /></section>}
-      {info.value?.user?.role !== 'guest' && <Passes />}
-      {info.value?.user?.role !== 'guest' && <p class="muted"><a href="#/media">{tr('recordingsThere')}</a></p>}
+      {d.order.length > 0 && <section class="panel"><h2>{tr('orTitle')}</h2><p class="muted">{tr('orHint')}</p><Order list={d.order} save={reorder} rest={(min_elevation) => settings && void save({ ...settings, min_elevation })} own={[...new Map(d.upcoming.filter((j) => j.satellite && settings?.auto_satellites.includes(j.satellite)).map((j) => [j.satellite!, j.name]))]} /></section>}
+      {settings && <section class="panel"><h2>{tr('mediaMissed')}</h2>
+        <div class="grid"><label>{tr('emptyDays')}<input type="number" min={0} max={365} value={settings.empty_days} onChange={(e) => void save({ ...settings, empty_days: Math.max(0, Math.min(365, Math.round(Number(e.currentTarget.value) || 0))) })} /><small class="muted">{tr('emptyDaysHint')}</small></label></div>
+      </section>}
     </div>
   );
 }

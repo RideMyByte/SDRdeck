@@ -16,7 +16,7 @@ The analogue filter of these receivers has fixed widths. Between 1.536 and 5 MS/
 
 The settings of the receiver build on each other in three layers. They are used whenever the hub tunes the receiver itself: for a planned recording, a search or a decoder round. Somebody who listens and changes the settings by hand keeps them.
 
-1. **Antennas** (*Settings → Receiver → Antennas*): what is connected to each input, how it is built and mounted, and the range in which it is the first choice. The narrowest range wins.
+1. **Antennas** (*Operate → Receiver → Antennas*): what is connected to each input, how it is built and mounted, and the range in which it is the first choice. The narrowest range wins.
 2. **Bands**: gain, automatic gain, notch filters and sample rate for a range. A band rule only changes what it names; it may also choose another antenna.
 3. **Channels**: rules narrower than 100 kHz, for one satellite or a weak service. They add to the band they are in, for example more gain and no automatic gain for a weather satellite.
 

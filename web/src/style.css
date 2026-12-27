@@ -304,3 +304,14 @@ header .chip { white-space: nowrap; } @media (max-width: 480px) { header { gap: 
 .blocks i, .chosen h2 i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; background: var(--lane); margin-right: .35rem; }
 .chosen { border-left: 4px solid var(--lane); } .chosen .head { display: flex; justify-content: space-between; align-items: center; gap: .6rem; } .chosen h2 { margin: 0; font-size: 1.1rem; } .chosen a.chip { text-decoration: none; color: inherit; } .chosen table { border-collapse: collapse; font-size: .9rem; } .chosen th { text-align: left; font-weight: 500; padding: .2rem 1.2rem .2rem 0; } .chosen td { font-variant-numeric: tabular-nums; }
 .blocks { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr)); gap: 0 1rem; } .blocks button { display: block; width: 100%; min-height: 44px; padding: .4rem 0; text-align: left; color: var(--text); border-bottom: 1px solid var(--line); border-radius: 0; } .blocks span { font-variant-numeric: tabular-nums; font-size: .9rem; } .blocks small { display: block; }
+/* Parts of a page, below the header. */
+.parts { position: sticky; top: 0; z-index: 5; display: flex; gap: .2rem; overflow-x: auto; scrollbar-width: none; background: var(--bg); border-bottom: 1px solid var(--line); padding: 0 .8rem; }
+.parts a { flex: none; padding: .7rem .7rem .6rem; color: var(--muted); text-decoration: none; border-bottom: 3px solid transparent; white-space: nowrap; } .parts a[aria-current] { color: var(--text); font-weight: 600; border-color: var(--accent); }
+.running nav a[aria-current] { color: var(--live); } .running .parts a[aria-current] { border-color: var(--live); } .running .switch.view [aria-pressed='true'] { background: var(--live); color: var(--bg); }
+.switch.view button:not(:first-child, :last-child) { border-radius: 0; border-left: 0; }
+.situation { max-width: none; margin: 0 0 .8rem; }
+@media (max-width: 480px) {
+  .events-ahead li { display: grid; grid-template-columns: 5rem minmax(0, 1fr); gap: .2rem .6rem; } .events-ahead li > :nth-child(3) { grid-column: 2; justify-self: start; max-width: none; padding-left: 0; }
+  .shell header .gear { flex: none; width: 34px; } .exploring > header > .load:not(.time) { display: none; } .running > header > .tuned, .exploring > header > .tuned > span { display: none; } .exploring > header > .tuned { min-width: 40px; text-align: center; }
+}
+@media (max-width: 480px) { .shell > nav a span { font-size: .74rem; letter-spacing: 0; } }

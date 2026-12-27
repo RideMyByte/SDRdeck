@@ -6,33 +6,40 @@ import { Chat, Nodes } from './chat';
 import { Check } from './check';
 import { Sondes } from './sondes';
 import { Skies } from './skies';
-import { Today } from './today';
+import { Overview } from './today';
+import { MediaPage } from './media';
+import { Ahead } from './planner';
+import { go } from './route';
 import { EventRow, HUE, hueOf } from './events';
 import { inARow } from './format';
 import { Places } from './places';
-import { Safe } from './safe';
 import { Icon, symbolOf } from './symbols';
 import { category, decoderName, lang, tr } from './i18n';
-import { api, decoders, events, info, loadDecoders, say, type Ev } from './state';
+import { api, decoders, events, loadDecoders, say, type Ev } from './state';
 
 const filter = signal({ category: '', decoder: '', q: '', unverified: false });
 const PAGE = 100;
 
-const tab = signal<'today' | 'weather' | 'events' | 'sondes' | 'chat' | 'nodes' | 'calls' | 'check'>('today');
-
-/** Open the messages of one decoder. */
-export function showMessages(category: string, decoder: string) {
+/** Open the messages of one kind, or of one decoder. */
+export function showMessages(category: string, decoder = '') {
   filter.value = { category, decoder, q: '', unverified: false };
-  tab.value = 'events';
-  location.hash = '#/log';
+  go('results', 'messages');
 }
 
-export function Log() {
-  const guest = info.value?.user?.role === 'guest', tabs = ([['today', 'today'], ['weather', 'c_weather'], ['events', 'messages'], ['sondes', 'c_sonde'], ['chat', 'chat'], ['nodes', 'nodes'], ['calls', 'calls'], ['check', 'check']] as const).filter(([t]) => !guest || (t !== 'calls' && t !== 'nodes' && t !== 'check'));
+/** Everything that came out of listening. */
+export function Results({ part }: { part: string }) {
+  if (part === 'media') return <MediaPage />;
+  if (part === 'ahead') return <Ahead />;
   return (
     <div class="log">
-      <div class="chips groups" role="tablist">{tabs.map(([t, name]) => <button key={t} role="tab" class="chip" aria-selected={tab.value === t} aria-pressed={tab.value === t} onClick={() => (tab.value = t)}>{tr(name)}</button>)}</div>
-      <Safe key={tab.value}>{tab.value === 'today' ? <Today open={(t, c) => { if (c) filter.value = { category: c, decoder: '', q: '', unverified: false }; tab.value = t; }} /> : tab.value === 'weather' ? <><Europe /><Skies /></> : tab.value === 'sondes' ? <Sondes /> : tab.value === 'chat' ? <Chat /> : tab.value === 'nodes' && !guest ? <Nodes /> : tab.value === 'calls' && !guest ? <Calls /> : tab.value === 'check' && !guest ? <Check /> : <Messages />}</Safe>
+      {part === 'overview' ? <Overview open={(t, c) => (c ? showMessages(c) : go('results', t))} />
+        : part === 'weather' ? <><Europe /><Skies /></>
+        : part === 'sondes' ? <Sondes />
+        : part === 'chat' ? <Chat />
+        : part === 'nodes' ? <Nodes />
+        : part === 'calls' ? <Calls />
+        : part === 'check' ? <Check />
+        : <Messages />}
     </div>
   );
 }

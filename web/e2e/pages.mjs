@@ -234,12 +234,53 @@ check(r.ok, 'the first account can be set up');
   check(drawn && await q.locator('.strip-of .aerial').count() === 0 && !refused.length, `a listener sees the receiver, and nothing is refused${refused.length ? `: ${refused}` : ''}`);
   await q.context().close(); await p.context().close();
 }
+// The order of the pages, for everybody who may see something else, and addresses of earlier versions.
+{
+  const names = (p, sel) => p.locator(sel).allTextContents().then((v) => v.map((t) => t.trim()).join('|'));
+  const own = await signIn(), asked = [];
+  await own.getByRole('button', { name: 'Explore' }).click();
+  check(await names(own, '.shell > nav a') === 'Listen|Find|Map|Results|Info', 'five places to explore');
+  const now = () => own.evaluate(() => `${document.querySelector('main').className}/${document.querySelector('.parts [aria-current]')?.textContent ?? ''}`);
+  const old = { stations: 'page-find/Stations', bands: 'page-find/Bands', plan: 'page-results/Coming up', media: 'page-results/Pictures and recordings', log: 'page-results/Overview', situation: 'page-results/Overview' };
+  let all = true;
+  for (const [from, to] of Object.entries(old)) { await own.evaluate((h) => { location.hash = `#/${h}`; }, from); await own.waitForTimeout(400); if (await now() !== to) { all = false; console.log(from, await now()); } }
+  check(all, 'addresses of earlier versions lead to the new places');
+  await own.goBack(); await own.goBack(); await own.waitForTimeout(300);
+  check(await now() === old.media, 'the back button of the browser goes from part to part');
+  await own.getByRole('button', { name: 'Operate' }).click();
+  check(await names(own, '.shell > nav a') === 'Plans|Receiver|Decoders|Station|System', 'five places to run the station');
+  await own.locator('form [name=name]').fill('Evening'); await own.locator('form button.primary').click();
+  check(await own.getByText('Evening').first().waitFor({ timeout: 8000 }).then(() => true, () => false), 'a plan can be made there');
+  const wide = [];
+  for (const h of ['listen', 'find/stations', 'find/bands', 'results/overview', 'results/messages', 'results/media', 'results/weather', 'results/sondes', 'results/chat', 'results/nodes', 'results/calls', 'results/ahead', 'infos', 'plans', 'device', 'decoders/setup', 'decoders/check', 'station', 'system/alerts', 'system/storage', 'system/accounts', 'settings']) {
+    await own.evaluate((h) => { location.hash = `#/${h}`; }, h); await own.waitForTimeout(500);
+    const w = await own.evaluate(() => [document.documentElement.scrollWidth, document.querySelector('header').scrollWidth - document.querySelector('header').clientWidth, document.querySelector('main').scrollWidth - document.querySelector('main').clientWidth, document.querySelector('[role=alert]')?.textContent ?? '']);
+    if (w[0] > 390 || w[1] > 0 || w[2] > 0 || w[3]) wide.push(`${h} ${w}`);
+    if (process.env.PAGES) await own.screenshot({ path: `${process.env.PAGES}/${h.replace('/', '-')}.png` });
+  }
+  // German words are longer.
+  await own.evaluate(() => { localStorage.setItem('lang', 'de'); location.hash = '#/results'; }); await own.reload();
+  for (const h of ['results', 'plans']) { await own.evaluate((h) => { location.hash = `#/${h}`; }, h); await own.locator(`main.page-${h}`).waitFor(); await own.waitForTimeout(800); if (await own.evaluate(() => { const b = document.querySelector('header'); return b.scrollWidth > b.clientWidth; })) wide.push(`${h}, German`); }
+  check(!wide.length, `every page fits on a phone ${wide.join('; ')}`);
+  await own.evaluate(async () => { for (const x of (await (await fetch('/api/planner')).json()).plans) await fetch(`/api/planner/${x.id}`, { method: 'DELETE' }); });
+  // Somebody with an account who is not an administrator, then a guest.
+  const q = await visit(base); q.on('response', (x) => { if (x.status() === 403) asked.push(x.url()); });
+  await q.locator('input[name=name]').fill('ear'); await q.locator('input[type=password]').fill('correct horse'); await q.locator('form button').first().click(); await connected(q);
+  await q.getByRole('button', { name: 'Explore' }).click();
+  await q.evaluate(() => { location.hash = '#/device'; }); await q.waitForTimeout(500);
+  check(await q.locator('main.page-listen').count() === 1 && await q.getByRole('button', { name: 'Operate' }).count() === 0, 'running the station is for administrators only');
+  await q.evaluate(() => { location.hash = '#/results/calls'; }); await q.waitForTimeout(500);
+  check(/Mesh members\|Call signs\|Coming up\|Check$/.test(await names(q, '.parts a')), 'a listener keeps call signs, mesh members and the check');
+  for (const h of ['results/overview', 'results/ahead', 'results/check', 'settings']) { await q.evaluate((h) => { location.hash = `#/${h}`; }, h); await q.waitForTimeout(500); }
+  check(!asked.length, `nothing is refused to a listener ${asked}`);
+  await q.context().close(); await own.context().close();
+}
 // Additional receivers: one in the network by hand, one that the hub starts itself.
 {
   const p = await signIn();
   await p.getByRole('button', { name: 'Explore' }).click();
-  await p.evaluate(() => { location.hash = '#/settings'; });
-  await p.getByRole('tab', { name: /receiver|device/i }).or(p.getByRole('button', { name: /^(receiver|device)/i })).first().click();
+  await p.getByRole('button', { name: 'Operate' }).click();
+  await p.locator('.shell > nav').getByRole('link', { name: 'Receiver' }).click();
   const box = p.locator('.receivers');
   await box.getByRole('button', { name: '+ LoRa' }).click();
   await box.locator('select').first().selectOption('');
@@ -265,7 +306,7 @@ check(r.ok, 'the first account can be set up');
   check(await bar.waitFor({ timeout: 45000 }).then(() => true, () => false) && /Trial.*98\.4/.test(await bar.innerText()), 'a running recording is announced');
   await p.reload();
   let all = true;
-  for (const page of ['listen', 'bands', 'stations', 'plan', 'media', 'map', 'log', 'situation', 'infos', 'settings']) {
+  for (const page of ['listen', 'find', 'map', 'results', 'infos', 'plans', 'device', 'decoders', 'station', 'system', 'settings']) {
     await p.evaluate((h) => { location.hash = `#/${h}`; }, page);
     all &&= await p.locator(`main.page-${page}`).waitFor({ timeout: 8000 }).then(() => bar.waitFor({ timeout: 8000 })).then(() => true, () => false);
   }
@@ -319,7 +360,7 @@ check(r.ok, 'the first account can be set up');
     await p.setViewportSize({ width: 1300, height: 900 }); await p.reload(); await p.waitForTimeout(5000); await p.screenshot({ path: `${process.env.SHOTS}/wide.png` }); await p.setViewportSize({ width: 390, height: 844 });
   }
   await p.evaluate(() => { location.hash = '#/log'; });
-  await p.getByRole('tab', { name: 'Weather', exact: true }).click();
+  await p.locator('.parts').getByRole('link', { name: 'Weather', exact: true }).click();
   check(await p.locator('.europe img').waitFor({ timeout: 8000 }).then(() => true, () => false), 'the picture of Europe is on the weather page');
   if (shots) { await p.waitForTimeout(1000); await p.screenshot({ path: `${process.env.SHOTS}/weather.png` }); }
   await p.context().close();
@@ -374,6 +415,7 @@ check(r.ok, 'the first account can be set up');
   check(/UTC/.test(await p.locator('.load.time .panel').innerText()), 'the clock tells the date and where the time comes from');
   if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/clock.png` });
   await p.getByRole('button', { name: 'Time', exact: true }).click();
+  await p.evaluate(() => { location.hash = '#/system/storage'; });
   await p.locator('.load:not(.time) > button').click();
   check(await p.locator('.load meter').first().waitFor({ timeout: 8000 }).then(() => true, () => false), 'the disks and how full they are');
   if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/machine.png` });

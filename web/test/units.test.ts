@@ -8,6 +8,16 @@ import assert from 'node:assert/strict';
 const { freqRange, brief, inARow, moved, searched, since, parseFreq, freqText, km, wav, compass } = await import('../src/format');
 const { BANDS, BLOCKS, PRESETS, SCANS, bandAt, dataMode, fromLink, DIGITAL, identify, linkTo, lookAt, metres, PARTS, programMode, snap, square, together, usualMode } = await import('../src/bands');
 
+test('addresses: pages, parts, earlier versions, roles', async () => {
+  const { allowed, parse, partsFor } = await import('../src/route');
+  const at = (h: string) => { const r = parse(h); return `${r.page}/${r.part}`; };
+  assert.deepEqual(['', '#/listen?f=1&m=am', '#/results', '#/results/nodes', '#/results/none', '#/log', '#/plan', '#/bands', '#/constructor', '#/map'].map(at),
+    ['listen/', 'listen/', 'results/overview', 'results/nodes', 'results/overview', 'results/overview', 'results/ahead', 'find/bands', 'listen/', 'map/']);
+  const as = (h: string, role: any) => { const r = allowed(parse(h), role); return `${r.page}/${r.part}`; };
+  assert.deepEqual([as('#/results/calls', 'guest'), as('#/results/calls', 'listener'), as('#/results/nodes', 'guest'), as('#/infos', 'guest'), as('#/station', 'listener'), as('#/system/accounts', 'guest'), as('#/station', 'admin'), as('#/results/check', 'admin'), as('#/settings', 'guest')],
+    ['results/overview', 'results/calls', 'results/overview', 'listen/', 'listen/', 'listen/', 'station/', 'results/overview', 'settings/']);
+  assert.deepEqual(partsFor('results', 'guest').map((p) => p.id), ['overview', 'messages', 'media', 'weather', 'sondes', 'chat', 'ahead']);
+});
 test('frequency input', () => {
   const cases: [string, number | null][] = [
     ['145.5', 145.5e6], ['145,500', 145.5e6], ['7074k', 7074e3], ['7074 kHz', 7074e3], ['14.074.500', 14074500], ['7074000', 7074000],

@@ -1,17 +1,17 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Features } from './features';
+import { Check } from './check';
 import { Feed, type Fr24 } from './feed';
 import { Interference } from './interference';
 import { Coverage } from './probe';
 import { bandAt } from './bands';
 import { HUE } from './events';
 import { ago, freqText, parseFreq } from './format';
-import { category, decoderName, lang, setLang, tr, type Key } from './i18n';
+import { category, decoderName, lang, setLang, tr } from './i18n';
 import { shortcuts } from './keys';
 import { antennaName, gainName, Receiver } from './receiver';
 import { Receivers, type Extra } from './receivers';
-import { signal } from '@preact/signals';
-import { admin, api, codec, disconnect, edge, freq, info, playing, play, pro, refresh, say, theme, type Active, type DecoderInfo, type Tuning, visitor } from './state';
+import { api, codec, disconnect, edge, freq, info, playing, play, pro, refresh, say, theme, type Active, type DecoderInfo, type Tuning, visitor } from './state';
 import { GROUNDS, ground, offline } from './basemap';
 import { OfflineMap } from './offline';
 import { every } from './poll';
@@ -162,7 +162,7 @@ function StationSettings({ part }: { part: Part }) {
         </fieldset>)}
         <button class="chip" onClick={() => void save({ ...s, antennas: [...antennas, { port: t?.antenna ?? ports[0] ?? '', name: '', setup: '', from: band?.from ?? 0, to: band?.to ?? 0 }] })}>+ {tr('addAntenna')}</button>
       </section>}
-      {part === 'device' && pro.value && <Receivers list={s.receivers ?? []} decoders={dec.decoders} save={(receivers) => save({ ...s, receivers })} />}
+      {part === 'device' && <Receivers list={s.receivers ?? []} decoders={dec.decoders} save={(receivers) => save({ ...s, receivers })} />}
       {part === 'device' && <Interference />}
       {part === 'device' && <Coverage s={s} save={save} />}
       {part === 'device' && <details class="panel">
@@ -274,27 +274,27 @@ function Password() {
   );
 }
 
-type Part = 'display' | 'device' | 'station' | 'decoders' | 'alerts' | 'storage' | 'account';
-const PARTS: Part[] = ['display', 'device', 'station', 'decoders', 'alerts', 'storage', 'account'];
-const part = signal<Part>('display');
+type Part = 'device' | 'station' | 'decoders' | 'alerts' | 'storage';
+/** One part of running the station. */
+export function StationPart({ part }: { part: Part }) {
+  return <div class="settings">{part === 'device' && <Receiver full />}<StationSettings key={part} part={part} /></div>;
+}
+export const DecodersPage = ({ part }: { part: string }) => (part === 'check' ? <div class="log"><Check /></div> : <StationPart part="decoders" />);
+export const SystemPage = ({ part }: { part: string }) => (part === 'accounts' ? <div class="settings"><Users /></div> : <StationPart part={part === 'storage' ? 'storage' : 'alerts'} />);
+
+/** What concerns the person in front of the screen: display and the own account. */
 export function SettingsPage() {
-  // The simple view has only what concerns the person in front of it.
-  const all = admin.value && pro.value, now = all ? part.value : 'display';
   const u = info.value!.user!;
   const signOut = async () => { await api('POST', '/logout').catch(() => {}); disconnect(); void refresh(); };
   return (
     <div class="settings">
-      {all && <div class="chips groups" role="tablist">{PARTS.map((p) => <button key={p} role="tab" class="chip" aria-selected={now === p} aria-pressed={now === p} onClick={() => (part.value = p)}>{tr(`s_${p}` as Key)}</button>)}</div>}
-      {now === 'display' && <Display />}
-      {now === 'device' && <Receiver full />}
-      {all && <StationSettings part={now} />}
-      {all && now === 'account' && <Users />}
-      {(now === 'account' || !all) && <section class="panel">
+      <Display />
+      <section class="panel">
         <p>{u.role === 'guest' || u.role === 'public' ? tr('guest') : u.name} · SDRdeck {info.value!.version}</p>
         {u.role === 'public' ? null : u.role === 'guest' ? <button onClick={() => (info.value = { ...info.value!, user: null })}>{tr('signIn')}</button> : <button onClick={() => void signOut()}>{tr('signOut')}</button>}
         {u.role !== 'guest' && u.role !== 'public' && <Password />}
         <p class="muted">AGPL-3.0 · Opus, Leaflet, Preact, Natural Earth, OpenStreetMap, RNNoise, GeoNames (CC BY 4.0), RadioID.net, EiBi, N0NBH, KC2G, HearHam, Wikipedia (CC BY-SA 4.0)</p>
-      </section>}
+      </section>
     </div>
   );
 }
