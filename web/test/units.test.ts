@@ -187,3 +187,12 @@ test('messages of one sender in a row are one entry', () => {
   assert.deepEqual(inARow([e(5, 'A'), e(4, 'A'), e(3, 'B'), e(2, 'A'), e(1, null), e(0, null)]).map((v) => v.map((x) => x.id)), [[5, 4], [3], [2], [1], [0]]);
   assert.equal(inARow([e(2, 'A', { message: 'x' }), e(1, 'A', { message: 'y' })]).length, 2);
 });
+test('many messages of one kind leave the others alone', async () => {
+  const { mixed, remember } = await import('../src/recent');
+  let l: { id: number; category: string }[] = [{ id: 0, category: 'pager' }];
+  for (let i = 1; i <= 500; i++) l = remember(l, { id: i, category: 'aircraft' });
+  assert.deepEqual([l.length, l[0].id, l.at(-1)!.category], [151, 500, 'pager']);
+  const m = mixed(l, 60, 15);
+  assert.deepEqual([m.length, m[0].id, m[58].id, m[59].category], [60, 500, 442, 'pager']);
+  assert.deepEqual(mixed(l.slice(0, 3), 60, 15).map((e) => e.id), [500, 499, 498]);
+});

@@ -78,6 +78,8 @@ fn clean(text: &str) -> String {
 /// Minimum distance between stored positions of the same sender.
 const POSITION_INTERVAL_MS: i64 = 10_000;
 const DUPLICATE_MS: i64 = 15_000;
+/// Messages that are not stored are kept in memory, this many of each category: a sky full of aircraft
+/// must not push out the few messages of another kind.
 const RECENT: usize = 2000;
 const TRAIL_MS: i64 = 60_000;
 
@@ -89,7 +91,8 @@ struct Memory {
     last_trail: HashMap<(String, String), i64>,
     /// Rule and sender of the last alerts.
     alerted: HashMap<(String, String), i64>,
-    recent: VecDeque<Event>,
+    /// By category, newest first.
+    recent: HashMap<String, VecDeque<Event>>,
     unsaved: i64,
 }
 #[derive(Clone)]
@@ -156,15 +159,13 @@ impl Events {
             let mut m = self.mem.lock().unwrap();
             m.unsaved -= 1;
             e.id = m.unsaved;
+            let l = m.recent.entry(e.category.clone()).or_default();
+            l.push_front(e.clone());
+            l.truncate(RECENT);
         }
         crate::calls::note(&self.db, &e)?;
         if e.category == "radio" {
             note_radio(&self.db, &e)?;
-        }
-        {
-            let mut m = self.mem.lock().unwrap();
-            m.recent.push_front(e.clone());
-            m.recent.truncate(RECENT);
         }
         let _ = self.tx.send(e);
         Ok(true)
@@ -323,7 +324,10 @@ impl Events {
 
     /// Recent events that are deliberately not stored, newest first.
     pub fn unsaved(&self) -> Vec<Event> {
-        self.mem.lock().unwrap().recent.iter().filter(|e| e.id < 0).cloned().collect()
+        let mut v: Vec<Event> = self.mem.lock().unwrap().recent.values().flatten().cloned().collect();
+        // The later of two at the same moment has the lower number.
+        v.sort_by_key(|e| (-e.time, e.id));
+        v
     }
 
     /// Latest position of every sender between two times, with a track of places and times.
@@ -624,6 +628,22 @@ mod tests {
         e.add(Event { category: "ship".into(), ..ev(now_ms(), "S", "boat", Some((51.0, 7.0))) }).unwrap();
         assert!(e.query(&Query::default()).unwrap().is_empty(), "ships are not stored by default");
         assert_eq!(e.positions(0, i64::MAX).unwrap().len(), 1, "but they are on the map");
+    }
+
+    #[test]
+    fn many_aircraft_leave_other_messages_alone() {
+        let e = Events::new(Db::memory().unwrap());
+        let t = now_ms();
+        let of = |c: &str, i: usize| Event { category: c.into(), ..ev(t + i as i64, &format!("{c}{i}"), "text", None) };
+        e.add(of("pager", 0)).unwrap();
+        for i in 1..=RECENT + 50 {
+            e.add(of("aircraft", i)).unwrap();
+        }
+        let v = e.unsaved();
+        assert_eq!(v.iter().filter(|x| x.category == "aircraft").count(), RECENT);
+        assert_eq!(v.last().unwrap().category, "pager", "still there, and the newest come first");
+        assert_eq!(v[0].time, t + (RECENT + 50) as i64);
+        assert!(e.query(&Query::default()).unwrap().is_empty(), "nothing of it is stored");
     }
 
     #[test]

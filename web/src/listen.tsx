@@ -11,6 +11,7 @@ import { About } from './about';
 import { WhoIsHere } from './calls';
 import { Scanner } from './scan';
 import { EventRow } from './events';
+import { mixed } from './recent';
 import { ago, digits, freqText, parseFreq } from './format';
 import { category, decoderName, lang, tr, type Key } from './i18n';
 import { Receiver } from './receiver';
@@ -302,7 +303,7 @@ function Side() {
         {now === 'decode' && (jumping ? <p class="muted">{tr('scanSearch')}</p> : <Decoding />)}
         {now === 'news' && <section class="panel">
           <div class="title"><h2>{tr('live')}</h2><a href="#/log">{tr('allMessages')}</a></div>
-          {events.value.length ? <ul class="events">{events.value.slice(0, 60).map((e) => <EventRow key={e.id} e={e} />)}</ul> : <p class="muted">{tr('nothingYet')}</p>}
+          {events.value.length ? <ul class="events">{mixed(events.value, 60, 15).map((e) => <EventRow key={e.id} e={e} />)}</ul> : <p class="muted">{tr('nothingYet')}</p>}
         </section>}
       </div>
     </div>

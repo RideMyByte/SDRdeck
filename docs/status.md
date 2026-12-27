@@ -11,6 +11,7 @@ What exists and how it was checked. Please keep this honest: "works" means it wa
 | Waterfall, tuning, zoom, English/German | works | Chromium, Firefox and WebKit in phone, tablet and desktop size; real phones and Apple devices are untested |
 | Signal detection | works, young | automated tests and on air; may list interference as signals |
 | Accounts, guests, settings, event log, export | works | automated tests |
+| Messages that are not stored | work | kept in memory until the hub restarts, up to 2,000 of each category, so that aircraft do not push out rarer ones; automated tests |
 | Public entrance: simple view only, allowed frequencies, sharing of the receiver | works | automated tests; two visitors in a real browser with a real receiver, FM and digital radio |
 | Map, built-in outlines without internet | works | browser test; a locator is drawn as an area, not as a point |
 | FT8, FT4, WSPR | work | on air, 40 m and 80 m |

@@ -1,4 +1,5 @@
 // Shared state: one WebSocket, the receiver and everything both views show.
+import { remember } from './recent';
 import { serverNow, setClock } from './clock';
 import { batch, computed, signal } from '@preact/signals';
 import { Player } from './audio';
@@ -300,7 +301,7 @@ function message(m: any) {
     case 'event':
       // Station names change often and have their own place.
       if (m.event.category === 'radio') { noteRadio(m.event); break; }
-      events.value = [m.event, ...events.value].slice(0, 300);
+      events.value = remember(events.value, m.event);
       if (m.event.data?.alert) alarm(m.event);
       break;
     case 'wanted':

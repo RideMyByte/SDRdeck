@@ -331,11 +331,18 @@ async fn query(State(a): State<Shared>, h: HeaderMap, Query(q): Query<events::Qu
     let live = q.before.is_none() && q.q.is_none() && q.source.is_none() && q.since.is_none() && q.until.is_none();
     let (cats, unverified, hide) = (q.category.clone().filter(|c| !c.is_empty()), q.unverified, hidden(&a, &u));
     let (guest, chat, net) = (u.role == Role::Guest, q.chat, q.net.clone());
+    // Without a chosen category there is only a part of each, or every page would load thousands of aircraft.
+    let most = if cats.is_some() { usize::MAX } else { q.limit.unwrap_or(200) as usize };
     let mut v = load(a.clone(), u, q).await?;
     if live {
+        let mut shown = std::collections::HashMap::<String, usize>::new();
         // Categories that are not stored are still shown while the hub runs.
         v.extend(a.events.unsaved().into_iter().filter(|e| {
             cats.as_ref().is_none_or(|c| c.split(',').any(|c| c == e.category)) && (unverified || e.valid) && !hide.contains(&e.decoder) && (!chat || e.is_chat(net.as_deref()))
+        }).filter(|e| {
+            let n = shown.entry(e.category.clone()).or_default();
+            *n += 1;
+            *n <= most
         }));
         v.sort_by_key(|e| -e.time);
         if guest {
