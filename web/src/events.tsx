@@ -1,5 +1,6 @@
 import { dataMode } from './bands';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { Info } from './explain';
 import { ago, brief, freqText, km, kmText } from './format';
 import { Icon, NETS, symbolOf } from './symbols';
 import { category, lang, tr } from './i18n';
@@ -50,7 +51,7 @@ function Details({ e, rest, close }: { e: Ev; rest: Ev[]; close: () => void }) {
       <div class="body"><p class="whole">{e.text}</p>
         {e.data?.image && <a href={`/api/pictures/${e.data.image}`} target="_blank" rel="noreferrer"><img src={`/api/pictures/${e.data.image}`} alt={e.text} /></a>}
         {rest.length > 0 && <><h4>{tr('before')}</h4><ul class="earlier">{rest.map((r) => <li key={r.id}><time>{new Date(r.time).toLocaleTimeString(lang.value)}</time><span>{r.text}</span></li>)}</ul></>}</div>
-      <footer><Meta e={e} /></footer>
+      <footer><Meta e={e} /><Info id={e.decoder} name={e.decoder.toUpperCase()} /></footer>
     </dialog>
   );
 }

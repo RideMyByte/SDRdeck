@@ -15,3 +15,5 @@ Frequencies and modulation of the small satellites in `plugins/satellites.json` 
 FM and DAB transmitters in `plugins/helpers/transmitters.tsv` were taken from articles of the [German Wikipedia](https://de.wikipedia.org/wiki/Vorlage:Infobox_Sendeanlage) with `scripts/make-transmitters.py`. This file is under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), not under the licence of the program. The interface links to the article of each transmitter.
 
 Amateur repeaters come from [HearHam](https://hearham.com/), if switched on.
+
+Questions of the German amateur radio exam in `web/src/exam.json` were picked and changed to plain text with `scripts/make-exam.py` from: Prüfungsfragen zum Erwerb von Amateurfunkprüfungsbescheinigungen, Bundesnetzagentur, 4. Auflage, Dezember 2026 (<https://www.bundesnetzagentur.de/amateurfunk>), [Datenlizenz Deutschland – Namensnennung – Version 2.0](https://www.govdata.de/dl-de/by-2-0). The data was changed: a selection without pictures, formulas as text.

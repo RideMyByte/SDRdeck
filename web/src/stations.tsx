@@ -4,6 +4,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { About, forgetSites, powerText, whereText } from './about';
 import { blockAt, dataMode, usualMode, type Mode } from './bands';
 import { DabSearch, loadDab, store } from './dab';
+import { Info } from './explain';
 import { ago, freqText, parseFreq } from './format';
 import { FmSearch } from './fm';
 import { category, decoderName, genre, lang, tr, type Key } from './i18n';
@@ -17,7 +18,7 @@ const GROUPS: [Group, Key][] = [['fm', 'gFm'], ['dab', 'gDab'], ['sw', 'gShort']
 const group = signal<Group>('fm');
 const near = signal<Station[]>([]);
 interface Spot { freq: number; mode: Mode; sid?: number; label?: string }
-interface Row { name: string; note: string; spots: Spot[]; /** Entered by hand. */ id?: number }
+interface Row { name: string; note: string; spots: Spot[]; /** Entered by hand. */ id?: number; /** Decoder with an explanation. */ about?: string }
 interface Section { title: string; rows: Row[] }
 
 const by = <T,>(v: T[], key: (x: T) => string) => { const m = new Map<string, T[]>(); for (const x of v) m.set(key(x), [...(m.get(key(x)) ?? []), x]); return [...m]; };
@@ -37,7 +38,7 @@ function sections(g: Group): Section[] {
     }));
     case 'repeater': return by(near.value.filter((s) => s.source === 'repeater' || s.source === 'own'), (s) => bandName(s.freq)).map(([title, v]) => ({ title, rows: v.map((s) => ({ name: s.name, note: [s.system, s.access, s.place, whereText(s), s.power != null ? powerText(s.power) : '', s.height != null ? `${tr('mastHeight')} ${s.height} m` : '', s.input ? `${tr('inputFreq')} ${freqText(s.input)}` : '', s.info].filter(Boolean).join(' · '), spots: [{ freq: s.freq, mode: usualMode(s.freq) }], id: s.source === 'own' ? s.id : undefined })) }));
     case 'beacon': return [{ title: tr('beaconHint'), rows: near.value.filter((s) => s.source === 'beacon').slice(0, 80).map((s) => ({ name: s.name, note: `${s.system === 'VOR' ? 'VOR · ' : ''}${s.place} · ${s.km} km`, spots: [{ freq: s.freq, mode: beaconMode(s) }] })) }];
-    case 'data': return by(decoders.value.decoders.filter((d) => d.frequencies.length && d.enabled && d.available && d.id !== 'beacons'), (d) => category(d.category)).map(([title, v]) => ({ title, rows: v.map((d) => ({ name: decoderName(d), note: '', spots: d.frequencies.map((f) => ({ freq: f, mode: dataMode(f, d.id) })) })) }));
+    case 'data': return by(decoders.value.decoders.filter((d) => d.frequencies.length && d.enabled && d.available && d.id !== 'beacons'), (d) => category(d.category)).map(([title, v]) => ({ title, rows: v.map((d) => ({ name: decoderName(d), note: '', about: d.id, spots: d.frequencies.map((f) => ({ freq: f, mode: dataMode(f, d.id) })) })) }));
     case 'channel': return by(CHANNELS, (c) => c.label.split(' ')[0]).map(([title, v]) => ({ title: title === 'CB' ? `CB (41–80: ${tr('germanyOnly')})` : title, rows: [{ name: '', note: '', spots: v.map((c) => ({ freq: c.freq, mode: 'nfm' as const, label: c.label })) }] }));
     case 'bookmark': return [{ title: '', rows: bookmarks.value.map((b) => ({ name: b.name, note: b.note ?? '', spots: [{ freq: b.freq, mode: b.mode }] })) }];
     default: return [];
@@ -51,7 +52,7 @@ function List({ list }: { list: Section[] }) {
   return <>{list.filter((s) => s.rows.length).map((s) => (
     <div key={s.title}>{s.title && <h3>{s.title}</h3>}
       <ul class="plain stationlist">{s.rows.map((r) => (
-        <li key={r.name + r.spots[0]?.freq}>{(r.name || r.note) && <span><b>{r.name}</b>{r.note && <><br /><small class="muted">{r.note}</small></>}</span>}
+        <li key={r.name + r.spots[0]?.freq}>{(r.name || r.note) && <span><b>{r.name}</b>{r.about && <Info id={r.about} name={r.name} />}{r.note && <><br /><small class="muted">{r.note}</small></>}</span>}
           <span class="chips">{r.spots.map((p) => <button key={`${p.freq}${p.sid ?? ''}`} class="chip" aria-pressed={isOn(p)} onClick={() => listen(p)}>{p.label ?? freqText(p.freq)}{p.label && p.mode !== 'dab' && <small>{freqText(p.freq)}</small>}</button>)}{r.id != null && admin.value && <button class="chip" aria-label={`${tr('remove')}: ${r.name}`} onClick={() => { if (confirm(`${tr('remove')}: ${r.name}?`)) void api('DELETE', `/stations/${r.id}`).then(loadNear).catch((e) => say(e.message)); }}>×</button>}</span></li>))}</ul></div>))}</>;
 }
 

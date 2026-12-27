@@ -1,0 +1,1330 @@
+{
+"AD609": [
+"A",
+"Wodurch wird „Chirp“ bei Morsetelegrafie hervorgerufen?",
+"Durch Betriebsspannungsänderungen des Oszillators bei der Tastung.",
+"Durch Amplitudenänderungen des Oszillators, weil die Tastung in der falschen Stufe erfolgt.",
+"Durch zu steile Flanken des Tastsignals.",
+"Durch zu schnelle Tastung der Treiberstufe."
+],
+"AE405": [
+"A",
+"Bei einem digitalen Übertragungsverfahren (z. B. RTTY) wird die Frequenz eines Senders zwischen zwei Symbolfrequenzen (z. B. 14072,43 kHz und 14072,60 kHz) umgetastet, so dass pro Symbol ein Bit (0 oder 1) übertragen werden kann. Die Symbolrate beträgt 45,45 Bd. Welcher Datenrate entspricht das?",
+"45,45 bit/s",
+"90,9 bit/s",
+"22,725 bit/s",
+"181,8 bit/s"
+],
+"AF206": [
+"A",
+"Welche ungefähren Werte sollte die Bandbreite der ZF-Verstärker eines Amateurfunkempfängers für folgende Übertragungsverfahren aufweisen: SSB-Sprechfunk, RTTY (Shift 170 Hz), FM-Sprechfunk?",
+"SSB: 2,7 kHz; RTTY: 500 Hz; FM: 12 kHz",
+"SSB: 6 kHz; RTTY: 1,5 kHz; FM: 12 kHz",
+"SSB: 2,7 kHz; RTTY: 340 Hz; FM: 3,6 kHz",
+"SSB: 3,6 kHz; RTTY: 170 Hz; FM: 25 kHz"
+],
+"AF225": [
+"A",
+"Welche Signale steuern gewöhnlich die Empfängerstummschaltung (Squelch)?",
+"Es sind die ZF- oder NF-Signale.",
+"Es ist das HF-Signal der Eingangsstufe.",
+"Es ist das Signal des VFO.",
+"Es ist das Signal des BFO."
+],
+"AG201": [
+"A",
+"Mit welcher Polarisation wird auf den Kurzwellenbändern meistens gesendet?",
+"Es wird meistens mit horizontaler oder vertikaler Polarisation gesendet.",
+"Es wird meistens mit horizontaler oder zirkularer Polarisation gesendet.",
+"Es wird meistens mit vertikaler oder zirkularer Polarisation gesendet.",
+"Es wird nur mit horizontaler Polarisation gesendet."
+],
+"AG224": [
+"A",
+"Welche Eigenschaften besitzt eine in geringer Höhe aufgebaute, auf Kurzwelle betriebene NVIS-Antenne (Near Vertical Incident Skywave)?",
+"Sie ermöglicht durch annähernd senkrechte Abstrahlung eine Raumwellenausbreitung ohne tote Zone um den Sendeort herum.",
+"Sie vergrößert durch ihre flache Abstrahlung den Bereich der Bodenwelle.",
+"Ihre senkrechte Abstrahlung bringt die D-Region zum Verschwinden, so dass die Tagesdämpfung über dem Sendeort lokal aufgehoben wird.",
+"Sie erzeugt mit ihrer Reflexion am nahen Erdboden eine zirkular polarisierte Abstrahlung, die Fading reduziert."
+],
+"AH207": [
+"A",
+"Wenn sich elektromagnetische Wellen zwischen zwei Orten durch ionosphärische Brechung ausbreiten, dann ist die MUF …",
+"die höchste brauchbare Frequenz.",
+"der Mittelwert aus der höchsten und niedrigsten brauchbaren Frequenz.",
+"die niedrigste brauchbare Frequenz.",
+"die vorgeschriebene nutzbare Frequenz."
+],
+"AH208": [
+"A",
+"Die höchste brauchbare Frequenz (MUF) für eine Funkstrecke …",
+"liegt höher als die kritische Frequenz, und zwar um so mehr, je flacher die Sendeantenne abstrahlt bzw. die Empfangsantenne aufnimmt.",
+"liegt tiefer als die kritische Frequenz, und zwar um so mehr, je flacher die Sendeantenne abstrahlt bzw. die Empfangsantenne aufnimmt.",
+"liegt tiefer als die kritische Frequenz, und zwar um so mehr, je steiler die Sendeantenne abstrahlt bzw. die Empfangsantenne aufnimmt.",
+"ist nicht davon abhängig, wie flach die Sendeantenne abstrahlt bzw. die Empfangsantenne aufnimmt, sondern nur vom Zustand der Ionosphäre."
+],
+"AH215": [
+"A",
+"Eine Aussendung auf dem 20 m-Band kann von der Funkstelle A in einer Entfernung von 1500 km, nicht jedoch von der Funkstelle B in 60 km Entfernung empfangen werden. Der Grund hierfür ist, dass …",
+"die Funkstelle B die Bodenwelle nicht mehr und die Raumwelle noch nicht empfangen kann.",
+"die Boden- und Raumwellen sich bei Funkstelle B gegenseitig aufheben.",
+"zwei in verschiedenen ionosphärischen Regionen reflektierte Wellen mit auslöschender Phase bei Funkstelle B eintreffen.",
+"bei Funkstelle B der Mögel-Dellinger-Effekt aufgetreten ist."
+],
+"AH303": [
+"A",
+"Was ist die Ursache für Aurora-Erscheinungen?",
+"Das Eindringen geladener Teilchen von der Sonne in die Atmosphäre der Polarregionen.",
+"Eine hohe Sonnenfleckenzahl.",
+"Eine niedrige Sonnenfleckenzahl.",
+"Das Eindringen starker Meteoritenschauer in die Atmosphäre der Polarregionen."
+],
+"AH305": [
+"A",
+"Was meint ein Funkamateur damit, wenn er angibt, dass er auf dem 2 m-Band eine Aurora-Verbindung mit Schottland gehabt hat?",
+"Die Verbindung ist durch Reflexion von Ultrakurzwellen an polaren Nordlichtern zustande gekommen (Reflexion an polaren Ionisationserscheinungen).",
+"Die Verbindung ist durch Beugung von Ultrakurzwellen an Lichtquellen der Polarregion zustande gekommen (Beugung an ionisierten Polarschichten).",
+"Die Verbindung ist durch Verstärkung der polaren Nordlichter mittels Ultrakurzwellen zustande gekommen (Reflexion von ionisiertem Polarlicht).",
+"Die Verbindung ist durch Reflexion von verbrummten Ultrakurzwellen am Polarkreis zustande gekommen (Reflexion an Ionisationserscheinungen des Polarkreises)."
+],
+"AH306": [
+"A",
+"In welche Himmelsrichtung muss eine Funkstation in Europa ihre VHF-Antenne drehen, um eine Verbindung über „Aurora“ abzuwickeln?",
+"Norden",
+"Süden",
+"Osten",
+"Westen"
+],
+"BA101": [
+"N",
+"Wie wird das Rufzeichen „DD4UQ“ mit dem internationalen Buchstabieralphabet buchstabiert?",
+"Delta Delta 4 Uniform Quebec",
+"Delta Delta 4 Uruguay Queen",
+"Denmark Denmark 4 Uniform Queen",
+"Denmark Denmark 4 Uruguay Quebec"
+],
+"BA102": [
+"N",
+"Wie wird das Rufzeichen „DK1KC“ mit dem internationalen Buchstabieralphabet buchstabiert?",
+"Delta Kilo 1 Kilo Charlie",
+"Delta Kilowatt 1 Kilowatt Caesar",
+"Denmark Kilo 1 Kilo Caesar",
+"Denmark Kilowatt 1 Kilowatt Charlie"
+],
+"BA103": [
+"N",
+"Wie wird das Rufzeichen „DK5WP“ mit dem internationalen Buchstabieralphabet buchstabiert?",
+"Delta Kilo 5 Whiskey Papa",
+"Delta Kilo 5 William Paris",
+"Delta Kilowatt 5 Whiskey Paris",
+"Delta Kilowatt 5 William Papa"
+],
+"BB101": [
+"N",
+"Warum werden insbesondere in der Telegrafie (z. B. CW, JS8, RTTY) betriebliche Abkürzungen und Q-Gruppen verwendet?",
+"Der Betriebsablauf wird vereinfacht und der zu übertragende Informationsgehalt pro Zeiteinheit optimiert.",
+"Der Informationsgehalt einer Aussendung wird verschleiert und ist damit für Unbeteiligte nicht verständlich.",
+"Sie werden bei Verbindungen über Amateurfunksatelliten benutzt, um den Dopplereffekt durch kürzere Durchgänge zu vermeiden.",
+"Sie werden als Kennung beim Amateurfunkpeilen genutzt, um die Sender zu kennzeichnen."
+],
+"BB201": [
+"N",
+"Was bedeuten die Q-Gruppen „QRM“, „QRN“ und „QSB?“?",
+"Ich werde gestört. Ich habe atmosphärische Störungen. Schwankt die Stärke meiner Zeichen?",
+"Ich habe Störungen. Sie haben Schwankungen Ihrer Zeichen. Werden Sie gestört?",
+"Ich habe atmosphärische Störungen. Ich werde gestört. Schwankt die Stärke meiner Zeichen?",
+"Die Stärke Ihrer Zeichen schwankt. Ich werde gestört. Haben Sie atmosphärische Störungen?"
+],
+"BB202": [
+"N",
+"Was bedeuten die Q-Gruppen „QRO?“, „QSO?“ und „QRX?“?",
+"Soll ich die Sendeleistung erhöhen? Können Sie direkt Funkverkehr aufnehmen mit … ? Wann werden Sie mich wieder rufen?",
+"Soll ich meine Sendeleistung erhöhen? Haben Sie noch etwas für mich vorliegen? Werden Sie mich wieder rufen?",
+"Soll ich die Sendeleistung verringern? Haben Sie noch etwas für mich vorliegen? Können Sie direkt Funkverkehr aufnehmen mit … ?",
+"Haben Sie noch etwas für mich vorliegen? Können Sie direkt Funkverkehr aufnehmen mit … ? Wann werden Sie mich wieder rufen?"
+],
+"BB203": [
+"N",
+"Was bedeuten die Q-Gruppen „QRT“, „QRZ?“ und „QSL?“?",
+"Stellen Sie die Übermittlung ein. Von wem werde ich gerufen? Können Sie den Empfang bestätigen?",
+"Stellen Sie die Übermittlung ein. Ich bin bereit. Schicken Sie eine QSL-Karte?",
+"Stellen Sie die Übermittlung ein. Wie ist Ihr Standort? Können Sie den Empfang bestätigen?",
+"Ich habe nichts für Sie. Von wem werde ich gerufen? Können Sie den Empfang bestätigen?"
+],
+"BB204": [
+"N",
+"Was bedeuten die Q-Gruppen „QRV“, „QRM?“ und „QTH“?",
+"Ich bin bereit. Werden Sie gestört? Mein Standort ist …",
+"Senden Sie eine Reihe V. Soll ich mehr Sendeleistung anwenden? Ihre gesendeten Töne sind kaum hörbar.",
+"Ich habe nichts mehr für Sie. Werden Sie gestört? Mein Standort ist …",
+"Ich habe nichts mehr für Sie. Mein Standort ist … Ich bin bereit."
+],
+"BB205": [
+"N",
+"Wie verhalten Sie sich, wenn Sie „PSE QRP“ aufnehmen?",
+"Sie verringern die Sendeleistung.",
+"Sie erhöhen die Sendeleistung.",
+"Sie wechseln die Frequenz.",
+"Sie senden eine Bestätigungskarte an die Gegenstation."
+],
+"BC101": [
+"N",
+"Wie wird der Frequenzbereich bezeichnet, in dem sich das 10 m-Band befindet?",
+"High Frequency (HF), Short Wave (SW) oder Kurzwelle (KW)",
+"Very High Frequency (VHF) oder Ultrakurzwelle (UKW)",
+"Ultra High Frequency (UHF) oder Dezimeterwelle",
+"Medium Frequency (MF) oder Mittelwelle (MW)"
+],
+"BC102": [
+"N",
+"Wie wird der Frequenzbereich bezeichnet, in dem sich das 2 m-Band befindet?",
+"Very High Frequency (VHF) oder Ultrakurzwelle (UKW)",
+"Ultra High Frequency (UHF) oder Dezimeterwelle",
+"High Frequency (HF), Short Wave (SW) oder Kurzwelle (KW)",
+"Medium Frequency (MF) oder Mittelwelle (MW)"
+],
+"BC103": [
+"N",
+"Wie wird der Frequenzbereich bezeichnet, in dem sich das 70 cm-Band befindet?",
+"Ultra High Frequency (UHF) oder Dezimeterwelle",
+"Very High Frequency (VHF) oder Ultrakurzwelle (UKW)",
+"High Frequency (HF), Short Wave (SW) oder Kurzwelle (KW)",
+"Medium Frequency (MF) oder Mittelwelle (MW)"
+],
+"BC104": [
+"N",
+"Wie wird der Frequenzbereich von 3 bis 30 MHz bezeichnet?",
+"High Frequency (HF), Short Wave (SW) oder Kurzwelle (KW)",
+"Very High Frequency (VHF) oder Ultrakurzwelle (UKW)",
+"Ultra High Frequency (UHF) oder Dezimeterwelle",
+"Medium Frequency (MF) oder Mittelwelle (MW)"
+],
+"BC105": [
+"N",
+"Wie wird der Frequenzbereich von 30 bis 300 MHz bezeichnet?",
+"Very High Frequency (VHF) oder Ultrakurzwelle (UKW)",
+"Ultra High Frequency (UHF) oder Dezimeterwelle",
+"High Frequency (HF), Short Wave (SW) oder Kurzwelle (KW)",
+"Medium Frequency (MF) oder Mittelwelle (MW)"
+],
+"BC106": [
+"N",
+"Wie wird der Frequenzbereich von 300 bis 3000 MHz bezeichnet?",
+"Ultra High Frequency (UHF) oder Dezimeterwelle",
+"Very High Frequency (VHF) oder Ultrakurzwelle (UKW)",
+"High Frequency (HF), Short Wave (SW) oder Kurzwelle (KW)",
+"Medium Frequency (MF) oder Mittelwelle (MW)"
+],
+"BC202": [
+"N",
+"Welches Seitenband wird bei SSB-Telefonie nach IARU-Empfehlung im 80 m-Band in der Regel benutzt?",
+"Im 80 m-Band wird das untere Seitenband benutzt.",
+"Im Europaverkehr wird das untere, ansonsten das obere Seitenband benutzt.",
+"Um den Nachteil der relativ niedrigen Sendefrequenz des 80 m-Bandes auszugleichen, wird das obere Seitenband benutzt.",
+"In der unteren Bandhälfte das untere Seitenband, in der oberen Bandhälfte das obere Seitenband."
+],
+"BC203": [
+"N",
+"Welches Seitenband wird bei SSB-Telefonie nach Empfehlung der IARU im 20 m-Band in der Regel benutzt?",
+"Im 20 m-Band wird das obere Seitenband benutzt.",
+"Im Europaverkehr wird das untere, ansonsten das obere Seitenband benutzt.",
+"Um den Nachteil der relativ niedrigen Sendefrequenz des 20 m-Bandes auszugleichen, wird das untere Seitenband benutzt.",
+"In der unteren Bandhälfte das untere Seitenband, in der oberen Bandhälfte das obere Seitenband."
+],
+"BC204": [
+"N",
+"In welchem Bereich der Amateurfunkbänder empfiehlt der IARU-Bandplan üblicherweise die Nutzung von Morsetelegrafie?",
+"am Bandanfang",
+"am Bandende",
+"in der Bandmitte",
+"unterhalb von 10 MHz am Bandanfang, oberhalb von 10 MHz am Bandende"
+],
+"BC205": [
+"N",
+"Welche Frequenz empfiehlt der IARU-Bandplan für einen allgemeinen Anruf mit analoger FM-Telefonie im 2 m-Band?",
+"145,500 MHz",
+"144,050 MHz",
+"144,800 MHz",
+"145,800 MHz"
+],
+"BC206": [
+"N",
+"Welche Frequenz empfiehlt der IARU-Bandplan für einen allgemeinen Anruf mit analoger FM-Telefonie im 70 cm-Band?",
+"433,500 MHz",
+"433,450 MHz",
+"432,500 MHz",
+"432,050 MHz"
+],
+"BC207": [
+"N",
+"Welche Frequenz empfiehlt der IARU-Bandplan für einen allgemeinen Anruf mit digitaler Telefonie im 2 m-Band?",
+"145,375 MHz",
+"145,500 MHz",
+"144,800 MHz",
+"144,195 MHz"
+],
+"BC208": [
+"N",
+"Welche Frequenz empfiehlt der IARU-Bandplan für einen allgemeinen Anruf mit digitaler Telefonie im 70 cm-Band?",
+"433,450 MHz",
+"433,500 MHz",
+"432,500 MHz",
+"432,050 MHz"
+],
+"BC213": [
+"N",
+"Warum sollten Sie RTTY, PSK31 oder FT8 nicht auf 144,075 MHz verwenden? Der IARU-Bandplan empfiehlt …",
+"diesen Bereich bevorzugt für Morsetelegrafie zu nutzen.",
+"in diesem Bereich maximal 500 Hz Bandbreite zu belegen, damit der Bereich besser genutzt werden kann.",
+"den Einsatz von Computern für die Signalerzeugung zu vermeiden.",
+"digitale Verfahren oberhalb von 430 MHz durchzuführen, da dort mehr Bandbreite zur Verfügung steht."
+],
+"BC216": [
+"N",
+"Warum sollten Sie bei FM-Telefonie auf 145,525 MHz darauf achten, ihr Funkgerät auf Schmalband-FM (Narrow FM) einzustellen? Der IARU-Bandplan empfiehlt …",
+"in diesem Frequenzbereich nicht mehr als 12 kHz Bandbreite zu belegen.",
+"in diesem Frequenzbereich nicht mehr als 25 kHz Bandbreite zu belegen.",
+"einen Kanalabstand von 50 kHz einzuhalten.",
+"ein Kanalraster von 5 kHz einzuhalten."
+],
+"BC217": [
+"N",
+"Warum sollten Sie auf 145,600 MHz keine Direktverbindung in FM-Telefonie zu einem Funkamateur aufnehmen, der sich im Nachbarort befindet? Der IARU-Bandplan empfiehlt diesen Bereich für die Nutzung durch …",
+"Repeater.",
+"Weltraumkommunikation.",
+"Morsetelegrafie und schmalbandige digitale Übertragungsverfahren.",
+"Baken."
+],
+"BC218": [
+"N",
+"Warum sollten Sie auf 145,800 MHz keine Direktverbindung in FM-Telefonie zu einem Funkamateur aufnehmen, der sich im Nachbarort befindet? Der IARU-Bandplan empfiehlt diesen Bereich für die Nutzung durch …",
+"Weltraumkommunikation.",
+"Repeater.",
+"Morsetelegrafie und schmalbandige digitale Übertragungsverfahren.",
+"Baken."
+],
+"BC221": [
+"N",
+"Warum sollten Sie auf 435,500 MHz keine Direktverbindung in FM-Telefonie zu einem Funkamateur aufnehmen, der sich im Nachbarort befindet? Der IARU-Bandplan empfiehlt diesen Bereich für die Nutzung durch …",
+"Satellitenfunk.",
+"Repeater.",
+"Morsetelegrafie und schmalbandige digitale Übertragungsverfahren.",
+"Baken."
+],
+"BC222": [
+"N",
+"Warum sollten Sie auf 439,200 MHz keine Direktverbindung in FM-Telefonie zu einem Funkamateur aufnehmen, der sich im Nachbarort befindet? Der IARU-Bandplan empfiehlt diesen Bereich für die Nutzung durch …",
+"Repeater.",
+"Satellitenfunk.",
+"Morsetelegrafie und schmalbandige digitale Übertragungsverfahren.",
+"Baken."
+],
+"BD101": [
+"N",
+"Sie hören die Station DA0ABC. Um welche Art von Amateurfunkstelle handelt es sich? Es handelt sich um eine …",
+"Klubstation.",
+"Amateurfunkstelle, die für besondere experimentelle Studien gemäß § 16 Absatz 2 AFuV betrieben wird.",
+"Amateurfunkstelle von Angehörigen der Gaststreitkräfte.",
+"exterritoriale Station."
+],
+"BD103": [
+"N",
+"Sie hören in einem Contest die Station DL0XK. Um welche Art von Amateurfunkstelle handelt es sich? Es handelt sich um eine Amateurfunkstelle …",
+"mit Klubstationsrufzeichen der Klasse A.",
+"mit Klubstationsrufzeichen der Klasse E.",
+"mit personengebundenem Rufzeichen der Klasse A.",
+"mit personengebundenem Rufzeichen der Klasse E."
+],
+"BD104": [
+"N",
+"Zu welcher Rufzeichenart gehören Rufzeichen, die mit DL1 bis DL9 beginnen und ein zwei- oder dreistelliges Suffix haben? Personengebundene Rufzeichen der …",
+"Klasse A",
+"Klasse E",
+"Klasse N",
+"Klasse K"
+],
+"BD105": [
+"N",
+"Zu welcher Rufzeichenart gehören Rufzeichen, die mit DN9 beginnen? Personengebundene Rufzeichen …",
+"der Klasse N",
+"der Klasse A",
+"der Klasse E",
+"für Kurzwellenhörer"
+],
+"BD106": [
+"N",
+"Zu welcher Rufzeichenart gehören Rufzeichen, die mit DO1 bis DO9 beginnen und ein zwei- oder dreistelliges Suffix haben? Personengebundene Rufzeichen der …",
+"Klasse E",
+"Klasse A",
+"Klasse N",
+"Klasse K"
+],
+"BE101": [
+"N",
+"Wie können Sie eine Amateurfunkverbindung zum Beispiel beginnen?",
+"Durch Benutzen der internationalen Betriebsabkürzung CQ bzw. mit einem allgemeinen Anruf; mit einem gezielten Anruf an eine bestimmte Station oder mit einer Antwort auf einen allgemeinen Anruf, jeweils mit Nennung des eigenen Rufzeichens.",
+"Durch wiederholtes Aussenden der internationalen Q-Gruppe „QRZ?“ mit angehängtem eigenen Rufzeichen und dem Abhören der Frequenz in den Sendepausen.",
+"Durch mehrmaliges, bei schlechten Ausbreitungsbedingungen häufiges Aussenden der Abkürzung „CQ“, des eigenen Rufzeichens und der Q-Gruppe „QTH“ mit Zwischenhören.",
+"Durch das Aussenden Ihres Rufzeichens und des in der IARU festgelegten Auftasttones von 1750 Hz, durch den die abhörenden Stationen Ihren Verbindungswunsch erkennen."
+],
+"BE111": [
+"N",
+"Was ist der Maidenhead-Locator (auch: QTH-Locator oder Standortkenner)?",
+"eine Positionsangabe durch Verweis auf Felder (fields) und Quadrate (squares), die mit Buchstaben und Ziffern kodiert werden",
+"ein Koordinatensystem, in dem der Standort einer Amateurfunkstelle der zuständigen Behörde mitgeteilt werden muss",
+"die Angabe der Standortdaten in Grad, Minuten und Sekunden geographischer Länge und Breite",
+"der geographische Bereich, der sich aus der Zeitzone des Standorts der jeweiligen Amateurfunkstelle ergibt"
+],
+"BE112": [
+"N",
+"Wie gestalten Sie beispielsweise als „DL2AB“ einen allgemeinen Anruf in Telegrafie?",
+"CQ CQ CQ DE DL2AB DL2AB DL2AB pse k",
+"CQ CQ CQ FRM DL2AB DL2AB DL2AB pse k",
+"QRZ QRZ QRZ DE DL2AB DL2AB DL2AB pse k",
+"CQ QRZ CQ QRZ CQ QRZ DE DL2AB DL2AB DL2AB pse k"
+],
+"BE113": [
+"N",
+"N4EAX ruft in Telegrafie: „CQ DL CQ DL DE N4EAX N4EAX PSE K“. Was beabsichtigt die Amateurfunkstelle damit?",
+"N4EAX sucht eine Verbindung mit einem Funkamateur in Deutschland.",
+"N4EAX sucht Verbindungen in digitalen Übertragungsverfahren (Data Link).",
+"N4EAX sucht eine Verbindung mit einem Funkamateur, dessen Rufzeichen mit „D“ oder „L“ beginnt.",
+"N4EAX sucht Verbindungen mit Stationen bei Tageslicht (Day Light), um die Grayline-Bedingungen optimal auszunutzen."
+],
+"BE114": [
+"N",
+"Was bedeutet der im 20 m-Band gesendete Anruf „CQ DX CQ DX DE HB9AFN HB9AFN K“? HB9AFN sucht eine Verbindung mit …",
+"einem anderen Kontinent und sollte durch europäische Funkamateure nicht angerufen werden.",
+"dem Inland und sollte durch ausländische Funkamateure nicht angerufen werden.",
+"Stationen in über 500 km Entfernung und sollte durch Funkamateure aus einer geringeren Entfernung nicht angerufen werden.",
+"philippinischen Funkamateuren (Präfix „DX“) und sollte durch Funkamateure anderer Länder nicht angerufen werden."
+],
+"BE115": [
+"N",
+"Was bedeutet die Betriebsabkürzung „QRZ?“ im Amateurfunk?",
+"Von wem werde ich gerufen? In Pile-Ups auch: Aufruf weiterer Stationen",
+"Sind Sie bereit? Im Contest auch: Alles aufgenommen?",
+"Wie ist Ihr Standort? Im Contest auch: Wie ist Ihre Entfernung?",
+"Können Sie den Empfang bestätigen? In Pile-Ups auch: Aufforderung zum Rapport"
+],
+"BE116": [
+"N",
+"Sie hören in Telegrafie „CQ FD DD4UQ/P TEST“. Was bedeutet das? Die Station DD4UQ …",
+"sucht Verbindungen mit Stationen, die am Fieldday-Contest teilnehmen.",
+"sucht Verbindungen mit Stationen aus dem Raum Fulda.",
+"führt Testaussendungen im Full-Duplex-Betrieb durch.",
+"führt Testaussendungen des Fernmeldedienstes durch."
+],
+"BE117": [
+"N",
+"Mit welcher Geschwindigkeit sollten Sie einen Anruf in Morsetelegrafie beantworten? In der Regel antworte ich …",
+"genauso schnell oder langsamer als der Anruf.",
+"mit meiner gewohnten Geschwindigkeit.",
+"mit einem Gebetempo von maximal 60 CPM.",
+"mit dem höchsten Tempo, das ich fehlerfrei geben kann."
+],
+"BE118": [
+"N",
+"Was sollten Sie hinsichtlich der Geschwindigkeit bei Morsetelegrafie beachten? Ich gebe in der Regel …",
+"nicht schneller, als ich auch aufnehmen kann, und passe mich an langsamere Stationen an.",
+"im international festgelegten Einheitstempo von 12 WPM, um eine automatische Dekodierung zu ermöglichen.",
+"so schnell ich kann, damit es nicht zu unnötigen Verzögerungen im Betriebsablauf kommt.",
+"in dem Tempo, das mir am besten liegt. Andere müssen sich an mich anpassen."
+],
+"BE201": [
+"N",
+"Was versteht man unter dem RST-Rapport? Es ist eine Kurzformel, …",
+"um die Empfangsqualität zu beschreiben.",
+"um die Sendeleistung zu beschreiben.",
+"um den Ionosphärenzustand zu beschreiben.",
+"um die Sonnenfleckenaktivität zu beschreiben."
+],
+"BE202": [
+"N",
+"Was bedeuten die Buchstaben RST, mit denen Sie die Empfangsqualität einer Sendung beurteilen können?",
+"R: Lesbarkeit; S: Signalstärke; T: Tonqualität",
+"R: Rufzeichen; S: Signalstärke; T: Tonqualität",
+"R: Lesbarkeit; S: Signalstärke; T: Trägerfrequenz",
+"R: Rufzeichen; S: Standort; T: Tonqualität"
+],
+"BE203": [
+"N",
+"In welcher Weise wird nach dem RST-System die Empfangsqualität einer Amateurfunkaussendung beurteilt?",
+"Lesbarkeit in Stufen von 1-5, Signalstärke in Stufen von 1-9 und Tonqualität in Stufen von 1-9",
+"Lesbarkeit in Stufen von 1-5, Signalstärke in Stufen von 1-5 und Tonhöhe in Stufen von 1-9",
+"Signalqualität in Stufen von 1-5, Signalstärke in Stufen von 1-5 und Tonqualität in Stufen von 1-9",
+"Lesbarkeit in Stufen von 1-9, Signalqualität in Stufen von 1-5 und Tonhöhe in Stufen von 1-4"
+],
+"BE210": [
+"N",
+"Wie teilen Sie Ihrem Funkpartner in SSTV seinen „Rapport“ mit?",
+"Ich schreibe den Rapport direkt in das zu übertragende Bild.",
+"Ich teile ihm den Rapport später auf der QSL-Karte mit.",
+"Ich sende den Rapport nach der Bildübertragung in CW.",
+"Ich teile ihm den Rapport während der Bildübertragung in SSB mit."
+],
+"BE401": [
+"N",
+"Was ist damit gemeint, wenn man sagt, die Relaisfunkstelle hat eine Eingabe- und eine Ausgabefrequenz?",
+"Die Relaisfunkstelle empfängt auf der Eingabefrequenz und sendet auf der Ausgabefrequenz.",
+"Die Relaisfunkstelle stellt bei starker Belegung der Eingabefrequenz eine zusätzliche Ausgabefrequenz zur Verfügung.",
+"Die Relaisfunkstelle benutzt eine Eingabefrequenz zur Umsetzung des empfangenen Signals und die Ausgabefrequenz zur Fernsteuerung.",
+"Die Relaisfunkstelle muss auf der Ausgabefrequenz mit einem Tonruf geöffnet werden, bevor sie auf der Eingabefrequenz in Betrieb gehen kann."
+],
+"BE402": [
+"N",
+"Bei deutschen 2 m-Relaisfunkstellen liegt die Eingabefrequenz üblicherweise …",
+"600 kHz niedriger als die Ausgabefrequenz.",
+"600 kHz höher als die Ausgabefrequenz.",
+"7,6 MHz niedriger als die Ausgabefrequenz.",
+"7,6 MHz höher die Ausgabefrequenz."
+],
+"BE403": [
+"N",
+"Bei deutschen 70 cm-Relaisfunkstellen liegt die Eingabefrequenz üblicherweise …",
+"7,6 MHz niedriger als die Ausgabefrequenz.",
+"600 kHz höher als die Ausgabefrequenz.",
+"600 kHz niedriger als die Ausgabefrequenz.",
+"7,6 MHz höher als die Ausgabefrequenz."
+],
+"BE406": [
+"N",
+"Warum sollten bei Relaisfunkbetrieb die Durchgänge möglichst kurz gehalten werden?",
+"Damit es besonders Mobil- und Portabelstationen leichter möglich ist, die Relaisfunkstelle zu nutzen.",
+"Um zeitweilig Simplex-Verkehr zu ermöglichen.",
+"Nach der Amateurfunkverordnung darf ein Durchgang höchstens 60 Sekunden betragen.",
+"Die Sprachspeicher einer Relaisfunkstelle haben eine zeitlich begrenzte Kapazität."
+],
+"BE407": [
+"N",
+"Warum sollten Sie bei Nutzung eines FM-Repeaters darauf achten, Schmalband-FM (Narrow-FM) an Ihrem Handfunkgerät einzustellen? Da ansonsten …",
+"Repeater-Eingaben auf benachbarten Frequenzen gestört werden können und der verwendete Repeater das Signal verzerrt ausgeben könnte.",
+"eine übermäßige Abnutzung des Vorverstärkers des Repeaters durch Überlastung eintreten könnte und der Repeater dann ausfallen würde.",
+"zu starke Oberwellen entstehen können und Funkdienste auf anderen Bändern durch Spiegelfrequenzen gestört werden könnten.",
+"die Batterien der Notstromversorgung des Repeaters übermäßig belastet werden könnten und dann im Notfall nicht mehr nutzbar wären."
+],
+"BE408": [
+"N",
+"Wie wird eine Funkverbindung beurteilt, wenn über eine Relaisfunkstelle gearbeitet wird?",
+"Es wird nur die Lesbarkeit „R“ beurteilt, weil sich die Signalstärke „S“ auf die Relaisfunkstelle bezieht.",
+"Es werden die Lesbarkeit „R“ und die Signalstärke „S“ beurteilt, weil das zu einem vollständigen Rapport dazugehört.",
+"Es wird nur die Signalstärke „S“ beurteilt, weil die Lesbarkeit „R“ bei einem Relais immer gleich gut ist.",
+"Es werden nur verbale Aussagen gemacht, da die exakte Einschätzung bei Betrieb über eine Relaisfunkstelle nicht möglich ist."
+],
+"BE410": [
+"N",
+"Weshalb sind die Frequenzen 14099 bis 14101 kHz, 18109 bis 18111 kHz, 21149 bis 21151 kHz, 24929 bis 24931 kHz und 28190 bis 28225 kHz freizuhalten?",
+"Diese Frequenzen sind nach der IARU-Empfehlung für das Internationale Bakenprojekt (IBP) vorgesehen und sind für die Beobachtung der Ausbreitungsbedingungen anhand von Bakensignalen freizuhalten.",
+"Diese Frequenzbereiche sind nach der IARU-Empfehlung für HAMNET vorgesehen und sollen für die Beobachtung dieser Sendungen freigehalten werden.",
+"Diese Frequenzen sind nach der IARU-Empfehlung besonders für DX-Verkehr vorgesehen und sollen möglichst für Funkverkehr bei „DX-Expeditionen“ genutzt werden.",
+"Diese Frequenzbereiche sind nach Empfehlung der Radio Regulations (VO Funk) für besondere Amateurfunk-Zeitzeichen- und Normalfrequenzaussendungen vorgesehen und sollen möglichst freigehalten werden."
+],
+"BE411": [
+"N",
+"Was bedeutet der Begriff „Uplink“ im Bereich der Satellitenkommunikation?",
+"Senderichtung von der Erde zum Satelliten",
+"Senderichtung vom Satelliten zur Erde",
+"horizontaler Winkel der Antenne",
+"vertikaler Winkel der Antenne"
+],
+"BE412": [
+"N",
+"Was bedeutet der Begriff „Downlink“ im Bereich der Satellitenkommunikation?",
+"Senderichtung vom Satelliten zur Erde",
+"Senderichtung von der Erde zum Satelliten",
+"horizontaler Winkel der Antenne",
+"vertikaler Winkel der Antenne"
+],
+"BE413": [
+"N",
+"Was bedeutet der Begriff „Azimut“ im Bereich der Satellitenkommunikation?",
+"horizontaler Winkel der Antenne",
+"vertikaler Winkel der Antenne",
+"Senderichtung vom Satelliten zur Erde",
+"Senderichtung von der Erde zum Satelliten"
+],
+"BE414": [
+"N",
+"Was bedeutet der Begriff „Elevation“ im Bereich der Satellitenkommunikation?",
+"vertikaler Winkel der Antenne",
+"horizontaler Winkel der Antenne",
+"Senderichtung vom Satelliten zur Erde",
+"Senderichtung von der Erde zum Satelliten"
+],
+"BE415": [
+"N",
+"Wofür steht die Abkürzung „OSCAR“ im Amateurfunk?",
+"Satellit mit Amateurfunkstelle (Orbiting Satellite Carrying Amateur Radio)",
+"Schiff auf See mit Amateurfunkstelle (Offshore Ship Carrying Amateur Radio)",
+"Fahrzeug mit betriebsbereiter Amateurfunkstelle (Operational Station on a CAR)",
+"Amateurfunkstelle im Luftradarbetrieb (Observation Station Conducting Aeronautical Radar)"
+],
+"EB305": [
+"E",
+"Die Polarisation einer elektromagnetischen Welle ist durch die Richtung …",
+"des elektrischen Feldes (Vektor des E-Feldes) bestimmt.",
+"des magnetischen Nordpols (relativ zur Antenne) bestimmt.",
+"der Ausbreitung (S-Vektor/Poynting-Vektor) bestimmt.",
+"des unmittelbaren Nahfeldes (λ / 4-Bereich) bestimmt."
+],
+"EB311": [
+"E",
+"Welcher Wellenlänge λ entspricht in etwa die Frequenz 1,84 MHz im Freiraum?",
+"163 m",
+"6,13 m",
+"316 m",
+"61,3 m"
+],
+"EB312": [
+"E",
+"Welcher Wellenlänge λ entspricht in etwa die Frequenz 21 MHz im Freiraum?",
+"14,29 m",
+"7,15 m",
+"12,86 m",
+"6,43 m"
+],
+"EB313": [
+"E",
+"Welcher Wellenlänge λ entspricht in etwa die Frequenz 28,5 MHz im Freiraum?",
+"10,5 m",
+"15,0 m",
+"9,49 m",
+"9,49 cm"
+],
+"EB314": [
+"E",
+"Welcher Frequenz f entspricht in etwa eine Wellenlänge von 80,0 m im Freiraum?",
+"3,75 MHz",
+"3,65 MHz",
+"3,56 MHz",
+"3,57 MHz"
+],
+"EE201": [
+"E",
+"Wie unterscheidet sich SSB von AM in Bezug auf die Bandbreite?",
+"SSB beansprucht weniger als die halbe Bandbreite der Modulationsart AM.",
+"SSB beansprucht etwas mehr als die halbe Bandbreite der Modulationsart AM.",
+"SSB beansprucht etwa 1/4 der Bandbreite der Modulationsart AM.",
+"SSB und AM lassen keinen Vergleich zu, da sie grundverschieden erzeugt werden."
+],
+"EE202": [
+"E",
+"Wie groß ist in etwa die HF-Bandbreite, die für die Übertragung eines SSB-Signals erforderlich ist?",
+"Sie entspricht der Bandbreite des NF-Signals.",
+"Sie entspricht der Hälfte der Bandbreite des NF-Signals.",
+"Sie entspricht der doppelten Bandbreite des NF-Signals.",
+"Sie ist Null, weil bei SSB-Modulation der HF-Träger unterdrückt wird."
+],
+"EE203": [
+"E",
+"Ein Träger von 21,250 MHz wird mit der NF-Frequenz von 1 kHz in SSB (USB) moduliert. Welche Frequenz tritt im ideal modulierten HF-Signal auf?",
+"21,251 MHz",
+"21,250 MHz",
+"21,249 MHz",
+"21,260 MHz"
+],
+"EE204": [
+"E",
+"Ein Träger von 3,65 MHz wird mit der NF-Frequenz von 2 kHz in SSB (LSB) moduliert. Welche Frequenz/Frequenzen treten im modulierten HF-Signal hauptsächlich auf?",
+"3,648 MHz",
+"3,648 MHz und 3,650 MHz",
+"3,652 MHz",
+"3,648 MHz und 3,652 MHz"
+],
+"EE207": [
+"E",
+"Wie groß ist die Bandbreite von CW im Vergleich zu einem Sprachsignal in SSB oder AM?",
+"In beiden Fällen weist CW eine kleinere Bandbreite auf.",
+"In beiden Fällen weist CW eine größere Bandbreite auf.",
+"Die Bandbreite von CW ist kleiner als bei SSB, jedoch größer als bei AM.",
+"Die Bandbreite von CW ist größer als bei SSB, jedoch kleiner als bei AM."
+],
+"EE302": [
+"E",
+"FM hat gegenüber SSB den Vorteil der …",
+"geringeren Beeinflussung durch Amplitudenstörungen.",
+"geringen Anforderungen an die Bandbreite.",
+"größeren Entfernungsüberbrückung.",
+"geringeren Leistungsaufnahme bei fehlender Modulation."
+],
+"EE303": [
+"E",
+"Welches der nachfolgenden Modulationsverfahren wird am wenigsten durch Amplitudenstörungen in Kraftfahrzeugen beeinträchtigt?",
+"FM",
+"SSB",
+"DSB",
+"AM"
+],
+"EE304": [
+"E",
+"Größerer Frequenzhub führt bei einem FM-Sender zu …",
+"einer größeren HF-Bandbreite.",
+"einer Erhöhung der Senderausgangsleistung.",
+"einer Erhöhung der Amplitude der Trägerfrequenz.",
+"einer Reduktion der Amplituden der Seitenbänder."
+],
+"EE305": [
+"E",
+"Durch welche Maßnahme kann eine zu große Bandbreite einer FM-Aussendung verringert werden? Durch die Verringerung der …",
+"Hubeinstellung",
+"HF-Begrenzung",
+"Vorspannungsreglereinstellung",
+"Trägerfrequenz"
+],
+"EE306": [
+"E",
+"Wodurch wird bei Frequenzmodulation die Lautstärke-Information übertragen?",
+"durch die Größe der Trägerfrequenzauslenkung",
+"durch die Geschwindigkeit der Trägerfrequenzänderung",
+"durch die Häufigkeit des Frequenzhubes",
+"durch die Größe der Amplitude des HF-Signals"
+],
+"EE401": [
+"E",
+"Welcher Unterschied besteht zwischen der Bandbreite und der Datenübertragungsrate?",
+"Als Bandbreite wird der genutzte Frequenzbereich (in Hz) und als Datenübertragungsrate die je Zeiteinheit übertragene Datenmenge (in bit/s) bezeichnet.",
+"Als Bandbreite wird die übertragene Datenmenge (in Hz) und als Datenübertragungsrate die je Zeiteinheit übertragenen Symbole (in Bd) bezeichnet.",
+"Die Datenübertragungsrate (in bit/s) entspricht der Symbolrate (in Bd). Die Bandbreite (in Hz) entspricht der maximal möglichen Datenübertragungsrate (in bit/s).",
+"Die Datenübertragungsrate (in Bd) entspricht der Symbolrate (in bit/s). Die Bandbreite (in Hz) entspricht der minimal möglichen Datenübertragungsrate (in Bd)."
+],
+"EE402": [
+"E",
+"Welche Modulation wird am Transceiver eingestellt, um ein schmalbandiges digitales Signal (z. B. BPSK31 oder FT8), das per Audiosignal als NF eingespeist wird, unter Beibehaltung der Bandbreite in HF umzusetzen?",
+"Einseitenbandmodulation (SSB)",
+"Frequenzmodulation (FM)",
+"Amplitudenmodulation (AM)",
+"Phasenmodulation (PM)"
+],
+"EE403": [
+"E",
+"Bei der Aussendung eines digitalen Signals mittels eines Funkgerätes in SSB-Einstellung beträgt die NF-Bandbreite des in das Funkgerät eingespeisten Signals 50 Hz. Wie groß ist die HF-Bandbreite?",
+"50 Hz",
+"100 Hz",
+"25 Hz",
+"√2 · 50 Hz"
+],
+"EE404": [
+"E",
+"Wie viele digitale Signale unterschiedlicher Stationen können mit einem analogen Funkgerät (2,4 kHz SSB-Bandbreite) und einem über die Audio-Schnittstelle angeschlossenen Computer gleichzeitig empfangen und dekodiert werden?",
+"Es können je nach Art der Signale ein oder mehrere Signale empfangen werden.",
+"Es können maximal zwei Signale empfangen werden (eines pro Seitenband).",
+"Es kann maximal ein Signal empfangen werden, da ein Seitenband genutzt wird.",
+"Es kann maximal ein Signal empfangen werden, außer das Funkgerät verfügt über doppelte Kanalbandbreite."
+],
+"EE405": [
+"E",
+"Wie können Sie automatische Empfangsberichte zu Aussendungen erhalten, z. B. um die Reichweite ihrer Sendeanlage zu testen?",
+"Durch Aussendung einer Nachricht mittels geeignetem digitalen Verfahren (z. B. CW oder WSPR) und Suche nach Ihrem Rufzeichen auf passenden Internetplattformen",
+"Durch Aussendung einer Nachricht mittels geeignetem digitalen Verfahren (z. B. CW oder WSPR) unter Angabe Ihrer E-Mail-Adresse und der Anzahl der maximal gewünschten Empfangsberichte",
+"Durch Aussendung Ihres Rufzeichens mittels Telegrafie (5 WPM) mit dem Zusatz „AUTO RSVP“ (vom französischen „répondez s'il vous plaît“) und Abhören der 10 kHz höher gelegenen Frequenz",
+"Durch Aussendung Ihres Rufzeichens mittels Telegrafie (12 WPM) mit dem Zusatz „R“ (für Report) und Abhören der 10 kHz tiefer gelegenen Frequenz"
+],
+"EE408": [
+"E",
+"Was ist Audio Frequency Shift Keying (AFSK)?",
+"Ein durch Frequenzumtastung erzeugtes NF-Signal, mit dem ein Hochfrequenzträger (z. B. mittels FM) moduliert werden kann",
+"Ein hochfrequentes PSK-Signal, das mittels automatischer Umtastung auf zwei NF-Träger übertragen wird, um Bandbreite zu sparen",
+"Eine Kombination aus digitaler Amplituden- und Frequenzmodulation, um zwei Informationen gleichzeitig zu übertragen",
+"Ein unmodulierter Hochfrequenzträger, bei dem die Frequenzabweichung im hörbaren Bereich liegt"
+],
+"EE409": [
+"E",
+"Wie werden bei Zeitmultiplexverfahren (TDMA) mehrere Signale gleichzeitig übertragen?",
+"Im schnellen zeitlichen Wechsel auf derselben Frequenz",
+"Zeitgleich auf unterschiedlichen Frequenzen",
+"Zeitgleich mit Spreizcodierung im selben Frequenzbereich",
+"Zeitgleich auf unterschiedlichen Wegen"
+],
+"EE410": [
+"E",
+"Wie werden bei Frequenzmultiplexverfahren (FDMA) mehrere Signale gleichzeitig übertragen?",
+"Zeitgleich auf unterschiedlichen Frequenzen",
+"Im schnellen zeitlichen Wechsel auf derselben Frequenz",
+"Zeitgleich mit Spreizcodierung im selben Frequenzbereich",
+"Zeitgleich auf unterschiedlichen Wegen"
+],
+"EE412": [
+"E",
+"Wie können Informationen innerhalb eines paketvermittelten Netzes zwischen zwei Stationen ausgetauscht werden, die sich nicht direkt erreichen können?",
+"Durch Weiterleitung über Zwischenstationen (Paketweiterleitung)",
+"Durch wiederholte Aussendung (Paketwiederholung)",
+"Durch Entpacken vor der Sendung (Paketdekompression)",
+"Durch Zusammenfassung von Übertragungen (Paketdefragmentierung)"
+],
+"EE415": [
+"E",
+"Welcher Unterschied zwischen ATV und SSTV ist richtig?",
+"SSTV überträgt Standbilder, ATV bewegte Bilder.",
+"SSTV wird nur auf Kurzwelle, ATV auf UKW verwendet.",
+"SSTV belegt eine größere Bandbreite als ATV.",
+"SSTV ist schwarzweiß, ATV in Farbe."
+],
+"EF505": [
+"E",
+"Warum soll der Lokaloszillator (XO) in einem Transverter für Satellitenbetrieb mit einer Uplinkfrequenz von 2,4 GHz temperaturstabilisiert oder durch ein höherwertiges Frequenznormal synchronisiert sein?",
+"Da die Frequenz des Oszillators für die Sendefrequenz vervielfacht wird, vervielfacht sich auch die Abweichung, die für SSB-Betrieb zu groß wäre.",
+"Da die Frequenz des Oszillators für die Sendefrequenz heruntergemischt wird, verringert sich dadurch die Abweichung.",
+"Da die Frequenz des Oszillators für die Sendefrequenz vervielfacht wird, nehmen die Nebenaussendungen mit zunehmender Frequenzabweichung zu.",
+"Da die Frequenz des Oszillators für die Sendefrequenz heruntergemischt wird, verringert sich bei zunehmender Frequenzabweichung der Modulationsgrad."
+],
+"EG222": [
+"E",
+"Die Polarisation einer Antenne …",
+"wird nach der Ausrichtung der elektrischen Feldkomponente in der Hauptstrahlrichtung in Bezug zur Erdoberfläche angegeben.",
+"wird nach der Ausrichtung der magnetischen Feldkomponente in der Hauptstrahlrichtung in Bezug zur Erdoberfläche angegeben.",
+"entspricht der Richtung der magnetischen Feldkomponente des empfangenen oder ausgesendeten Feldes in Bezug auf die Nordrichtung (Azimut).",
+"entspricht der Richtung der elektrischen Feldkomponente des empfangenen oder ausgesendeten Feldes in Bezug auf die Nordrichtung (Azimut)."
+],
+"EH101": [
+"E",
+"Wie kommt die Fernausbreitung einer Funkwelle auf den Kurzwellenbändern zustande? Sie kommt zustande durch die Refraktion (Brechung) an …",
+"elektrisch aufgeladenen Luftschichten in der Ionosphäre.",
+"Hoch- und Tiefdruckgebieten der hohen Atmosphäre.",
+"den Wolken in der niedrigen Atmosphäre.",
+"den parasitären Elementen einer Richtantenne."
+],
+"EH102": [
+"E",
+"In welcher Höhe befinden sich für die Kurzwellen-Fernausbreitung (DX) wichtige ionosphärische Regionen? Sie befinden sich in ungefähr …",
+"130 bis 450 km Höhe.",
+"50 bis 90 km Höhe.",
+"90 bis 130 km Höhe.",
+"130 bis 200 km Höhe."
+],
+"EH103": [
+"E",
+"Welche ionosphärische Region ermöglicht im wesentlichen Weitverkehrsverbindungen im Kurzwellenbereich?",
+"F2-Region",
+"D-Region",
+"E-Region",
+"F1-Region"
+],
+"EH104": [
+"E",
+"Welche ionosphärische Region ermöglicht DX-Verbindungen im 80 m-Band in der Nacht?",
+"die F-Region",
+"die E-Region",
+"die D-Region",
+"die C-Region"
+],
+"EH105": [
+"E",
+"Welchen Einfluss hat die D-Region auf die Fernausbreitung?",
+"Die D-Region führt tagsüber zu starker Dämpfung im 80 m- und 160 m-Band.",
+"Die D-Region reflektiert tagsüber die Wellen im 80 m- und 160 m-Band.",
+"Die D-Region absorbiert tagsüber die Wellen im 10 m-Band.",
+"Die D-Region verhindert nachts die Fernausbreitung im Lang-, Mittel- und unteren Kurzwellenbereich."
+],
+"EH107": [
+"E",
+"Die Sonnenaktivität ist einem regelmäßigen Zyklus unterworfen. Welchen Zeitraum hat dieser Zyklus ungefähr?",
+"11 Jahre",
+"6 Monate",
+"12 Monate",
+"7 Jahre"
+],
+"EH201": [
+"E",
+"Unter der „Toten Zone“ wird der Bereich verstanden, …",
+"der durch die Bodenwelle nicht mehr erreicht wird und durch die Raumwelle noch nicht erreicht wird.",
+"der durch die Bodenwelle überdeckt wird, so dass schwächere DX-Stationen zugedeckt werden.",
+"der durch die Bodenwelle erreicht wird und für die Raumwelle nicht zugänglich ist.",
+"der durch die Überlagerung der Bodenwelle mit der Raumwelle in einer Zone der gegenseitigen Auslöschung liegt."
+],
+"EH202": [
+"E",
+"Was kann durch das Zusammenwirken von Raum- und Bodenwelle verursacht werden?",
+"Feldstärkeschwankungen (Fading)",
+"Frequenzverschiebung (Doppler-Effekt)",
+"Rückstreuung (Backscatter)",
+"Rauschen (Noise)"
+],
+"EH204": [
+"E",
+"Was bedeutet die „MUF“ bei der Kurzwellenausbreitung?",
+"höchste nutzbare Frequenz",
+"niedrigste nutzbare Frequenz",
+"kritische Grenzfrequenz",
+"mittlere Nutzfrequenz"
+],
+"EH211": [
+"E",
+"Die Ausbreitung der Wellen im 160 m-Band erfolgt tagsüber hauptsächlich …",
+"über die Bodenwelle, weil durch die Dämpfung der D-Region keine Raumwelle entstehen kann.",
+"über die Raumwelle, weil die Refraktion (Brechung) in der D-Region für Frequenzen bis zu 2 MHz besonders stark ist.",
+"über Raum- und Bodenwelle, weil es bei den Frequenzen unter 2 MHz nur zu geringfügiger Phasenverschiebung zwischen reflektierter und direkter Welle kommt.",
+"über die Raumwelle, weil es in der Troposphäre durch Temperaturinversionen zu Reflexionen für die Frequenzen unter 2 MHz kommen kann."
+],
+"EH212": [
+"E",
+"Welche der folgenden Aussagen trifft für KW-Funkverbindungen zu, die über Bodenwellen erfolgen?",
+"Die Bodenwelle folgt der Erdkrümmung und geht über den geografischen Horizont hinaus. Sie wird in höheren Frequenzbereichen stärker gedämpft als in niedrigeren Frequenzbereichen.",
+"Die Bodenwelle folgt der Erdkrümmung und geht nicht über den geografischen Horizont hinaus. Sie wird in höheren Frequenzbereichen stärker gedämpft als in niedrigeren Frequenzbereichen.",
+"Die Bodenwelle folgt der Erdkrümmung und geht über den geografischen Horizont hinaus. Sie wird in niedrigeren Frequenzbereichen stärker gedämpft als in höheren Frequenzbereichen.",
+"Die Bodenwelle folgt der Erdkrümmung und geht nicht über den geografischen Horizont hinaus. Sie wird in niedrigeren Frequenzbereichen stärker gedämpft als in höheren Frequenzbereichen."
+],
+"EH213": [
+"E",
+"Bei der Ausbreitung auf Kurzwelle spielt die so genannte „Greyline“ eine besondere Rolle. Was ist die „Greyline“?",
+"die Zone der Dämmerung um Sonnenauf- und -untergang herum",
+"die instabilen Ausbreitungsbedingungen in der Äquatorialzone",
+"die Zeit mit den besten Möglichkeiten für „Short Skip“-Ausbreitung",
+"die Übergangszeit vor und nach dem Winter, in der sich die D-Region ab- und wieder aufbaut"
+],
+"EH301": [
+"E",
+"Was ist die „Troposphäre“? Die Troposphäre ist der Teil der Atmosphäre, …",
+"in der die Erscheinungen des Wetters stattfinden.",
+"der sich über den Tropen befindet.",
+"in dem es zur Bildung sporadischer E-Regionen kommen kann.",
+"in welchem Aurora-Erscheinungen auftreten können."
+],
+"EH302": [
+"E",
+"Überhorizontverbindungen im VHF/UHF-Bereich kommen u. a. zustande durch …",
+"Beugung, Reflexion und Streuung der Wellen an troposphärischen Bereichen unterschiedlicher Temperatur und Dichte.",
+"Beugung, Reflexion und Streuung der Wellen in der Troposphäre durch das Auftreten sporadischer D-Regionen.",
+"Polarisationsdrehungen in der Troposphäre bei hoch liegender Bewölkung.",
+"Polarisationsdrehungen in der Troposphäre an Gewitterfronten."
+],
+"EH303": [
+"E",
+"Für VHF-Weitverkehrsverbindungen wird hauptsächlich die …",
+"troposphärische Ausbreitung genutzt.",
+"ionosphärische Ausbreitung genutzt.",
+"Bodenwellenausbreitung genutzt.",
+"Oberflächenwellenausbreitung genutzt."
+],
+"EH304": [
+"E",
+"Was verstehen Sie unter dem Begriff „Sporadic-E“?",
+"die Refraktion (Brechung) in lokal begrenzten Bereichen mit ungewöhnlich hoher Ionisation innerhalb der E-Region",
+"kurzfristige plötzliche Inversionsänderungen in der E-Region, die Fernausbreitung im VHF-Bereich ermöglichen",
+"kurzzeitig auftretende starke Reflexion von VHF-Signalen an Meteorbahnen innerhalb der E-Region",
+"lokal begrenzten kurzzeitigen Ausfall der Reflexion durch ungewöhnlich hohe Ionisation innerhalb der E-Region"
+],
+"EJ217": [
+"E",
+"Was kann auftreten, wenn bei digitalen Übertragungsverfahren (z. B. RTTY, FT8, Olivia) die automatische Pegelregelung (ALC) eines Funkgerätes im SSB-Betrieb eingreift?",
+"Störungen von Übertragungen auf Nachbarfrequenzen",
+"Störungen von Computern oder anderen digitalen Geräten",
+"Störungen von Stationen auf anderen Frequenzbändern",
+"Störungen von nachfolgenden Sendungen auf derselben Frequenz"
+],
+"EJ218": [
+"E",
+"Wie sollte bei digitalen Übertragungsverfahren (z. B. FT8, JS8, PSK31) der NF-Pegel am Eingang eines Funkgerätes mit automatischer Pegelregelung (ALC) im SSB-Betrieb eingestellt sein, um Störungen zu vermeiden?",
+"So niedrig, dass die automatische Pegelregelung (ALC) nicht eingreift.",
+"18 dB höher als die Lautstärke, bei der die automatische Pegelregelung (ALC) eingreift.",
+"Alle Bedienelemente sind auf das Maximum einzustellen.",
+"Die NF-Lautstärke muss -∞ dB (also Null) betragen."
+],
+"NB301": [
+"N",
+"Die Ausbreitungsgeschwindigkeit elektromagnetischer Wellen beträgt im Freiraum etwa …",
+"300000 km/s.",
+"3000000 km/s.",
+"30000 km/s.",
+"3000 km/s."
+],
+"NB302": [
+"N",
+"Welcher Frequenz f entspricht in etwa eine Wellenlänge von 2,08 m im Freiraum?",
+"144 MHz",
+"149 MHz",
+"433 MHz",
+"437 MHz"
+],
+"NB303": [
+"N",
+"Welcher Wellenlänge λ entspricht in etwa eine Frequenz von 433,500 MHz im Freiraum?",
+"0,69 m",
+"58,0 cm",
+"2,06 m",
+"198 cm"
+],
+"NB304": [
+"N",
+"Welche Polarisationen unterscheidet man üblicherweise bei der Funkwellenausbreitung im Amateurfunk und wieso sollte man diese beachten?",
+"Man unterscheidet horizontale, vertikale sowie links- und rechtszirkulare Polarisation. Die Polarisation von Sende- und Empfangsantenne sollten angeglichen sein, um eine verlustarme Übertragung zu gewährleisten.",
+"Man unterscheidet transversale, longitudinale und orthogonale Polarisation. Die Polarisation des Funkgeräts muss an das Stromnetz angepasst sein, um Kurzschlüsse zu vermeiden.",
+"Man unterscheidet kohärente, inkohärente und korrelierte Polarisation. Die Polarisation der Funkwellen sollte regelmäßig geändert werden, um die Störfestigkeit zu erhöhen.",
+"Man unterscheidet parallele, koaxiale und drahtlose Polarisation. Die Polarisation der Antennenkabel muss auf die Antennen abgestimmt sein, um Verluste zu minimieren."
+],
+"NE101": [
+"N",
+"Durch Modulation …",
+"werden Informationen auf einen oder mehrere Träger übertragen.",
+"wird einem oder mehreren Trägern Informationen entnommen.",
+"werden Sprach- und CW-Signale kombiniert.",
+"werden dem Signal NF-Komponenten entnommen."
+],
+"NE102": [
+"N",
+"In welcher der folgenden Antwortmöglichkeiten sind ausschließlich Modulationsarten enthalten?",
+"SSB, FM, AM",
+"RTTY, PSK31, SSTV",
+"M17, FT8, JS8",
+"THOR, Olivia, FreeDV"
+],
+"NE201": [
+"N",
+"Wie werden bei „CW“ (Continuous Wave) Informationen übertragen?",
+"Durch Ein- und Ausschalten eines HF-Trägers",
+"Durch Änderung der Trägerfrequenz in diskreten Stufen",
+"Durch Modulation eines Subträgers",
+"Durch diskrete Phasenmodulation"
+],
+"NE202": [
+"N",
+"Welche Aussage zur Amplitudenmodulation ist richtig? Durch das Informationssignal …",
+"wird die Amplitude des Trägers beeinflusst. Die Frequenz des Trägers bleibt dabei konstant.",
+"wird die Frequenz des Trägers beeinflusst. Die Amplitude des Trägers bleibt dabei konstant.",
+"werden gleichzeitig Amplitude und Frequenz des Trägers beeinflusst.",
+"werden nacheinander Amplitude und Frequenz des Trägers beeinflusst."
+],
+"NE203": [
+"N",
+"Was ist der Unterschied zwischen AM und SSB?",
+"AM hat einen Träger und zwei Seitenbänder, SSB arbeitet mit Trägerunterdrückung und nur einem Seitenband.",
+"AM hat einen Träger und ein Seitenband, SSB arbeitet mit Trägerunterdrückung und hat zwei Seitenbänder.",
+"AM hat keinen Träger und zwei Seitenbänder, SSB arbeitet mit Trägerunterdrückung und nur einem Seitenband.",
+"AM hat keinen Träger und zwei Seitenbänder, SSB arbeitet mit Träger und nur einem Seitenband."
+],
+"NE204": [
+"N",
+"Was ist der Unterschied zwischen LSB und USB?",
+"LSB arbeitet mit Trägerunterdrückung und dem unteren Seitenband, USB arbeitet mit Trägerunterdrückung und dem oberen Seitenband.",
+"LSB arbeitet mit Träger und zwei Seitenbändern, USB arbeitet mit Trägerunterdrückung und einem Seitenband.",
+"LSB arbeitet mit Träger und einem Seitenband, USB arbeitet mit Trägerunterdrückung und beiden Seitenbändern.",
+"LSB arbeitet mit Trägerunterdrückung und dem linken Seitenband, USB arbeitet mit Trägerunterdrückung und dem unteren Seitenband."
+],
+"NE210": [
+"N",
+"Im 2 m-Band wird das „obere Seitenband“ verwendet. Auf welchen „MODE“ stellen Sie den Amateurfunk-Transceiver ein?",
+"USB",
+"LSB",
+"FM",
+"CW"
+],
+"NE211": [
+"N",
+"Im 80 m-Band wird bei Sprechfunk das Modulationsverfahren SSB „Unteres Seitenband“ verwendet. Auf welchen „MODE“ stellen Sie den Amateurfunk-Empfänger ein?",
+"LSB",
+"USB",
+"AM",
+"SSB"
+],
+"NE212": [
+"N",
+"Sie können die Sprache beim SSB-Empfang eines starken Signals nicht verstehen. Welche Vorgehensweise führt in der Regel zum Ziel?",
+"Sie kontrollieren die Seitenbandeinstellung und drehen am VFO-Knopf.",
+"Sie drehen am VFO-Knopf und drücken die TUNE-Taste.",
+"Sie drehen am RIT-Knopf und drücken die PTT.",
+"Sie beobachten das Wasserfalldiagramm und wechseln in die Modulationsart AM."
+],
+"NE301": [
+"N",
+"Welche Aussage zur Frequenzmodulation ist richtig? Durch das Informationssignal …",
+"wird die Frequenz des Trägers beeinflusst. Die Amplitude des Trägers bleibt dabei konstant.",
+"wird die Amplitude des Trägers beeinflusst. Die Frequenz des Trägers bleibt dabei konstant.",
+"werden gleichzeitig Frequenz und Amplitude des Trägers beeinflusst.",
+"wird zuerst die Frequenz und dann die Amplitude des Trägers beeinflusst."
+],
+"NE302": [
+"N",
+"Welche Antwort beschreibt die Modulationsart „FM“?",
+"Die Frequenz eines Trägersignals wird anhand eines zu übertragenden Signals verändert.",
+"Die Amplitude eines Trägersignals wird anhand eines zu übertragenden Signals verändert.",
+"Die Polarisation eines Trägersignals wird anhand eines zu übertragenden Signals verändert.",
+"Die Richtung eines Trägersignals wird anhand eines zu übertragenden Signals verändert."
+],
+"NE303": [
+"N",
+"Welche Auswirkung hat Frequenzmodulation (FM) auf die Amplitude des Sendesignals?",
+"Idealerweise hat das Modulationssignal keine Auswirkung auf die Amplitude des Sendesignals.",
+"Idealerweise entspricht die Amplitude des Sendesignals der Amplitude des Modulationssignals.",
+"Je schneller die Schwingung des Modulationssignals ist, umso größer wird die Amplitude des Sendesignals.",
+"Je größer die Amplitude des Modulationssignals ist, umso größer wird die Amplitude des Sendesignals."
+],
+"NE305": [
+"N",
+"Die gesamte Bandbreite einer FM-Übertragung beträgt 15 kHz. Wie weit muss die am Transceiver eingestellte Sendefrequenz von einer Bandgrenze mindestens entfernt sein, damit die Aussendung innerhalb des Bandes bleibt?",
+"7,5 kHz",
+"0 kHz",
+"15 kHz",
+"2,7 kHz"
+],
+"NE306": [
+"N",
+"Was kann man tun, wenn der Hub bei einem Handfunkgerät oder Mobil-Transceiver zu groß ist?",
+"Leiser ins Mikrofon sprechen",
+"Lauter ins Mikrofon sprechen",
+"Weniger Leistung verwenden",
+"Mehr Leistung verwenden"
+],
+"NE307": [
+"N",
+"Welche Übertragungsverfahren werden bei VHF/UHF-Handfunkgeräten üblicherweise verwendet?",
+"FM-Sprechfunk, DMR, D-STAR",
+"CW-Morsetelegrafie, FT8, D-STAR",
+"SSB-Sprechfunk, DMR, RTTY",
+"AM-Sprechfunk, C4FM, FT8"
+],
+"NE308": [
+"N",
+"Welche Übertragungsverfahren werden bei VHF/UHF-Relaisfunkstellen für Sprache benutzt?",
+"FM-Sprechfunk, DMR, D-STAR",
+"CW-Morsetelegrafie, FT8, D-STAR",
+"SSB-Sprechfunk, DMR, RTTY",
+"AM-Sprechfunk, C4FM, FT8"
+],
+"NE309": [
+"N",
+"Welche Modulationsart wird üblicherweise bei analogen VHF/UHF-Relaisfunkstellen für Sprache verwendet?",
+"FM",
+"AM",
+"SSB",
+"DMR"
+],
+"NE310": [
+"N",
+"Wie sind zwei FM-Stationen auf der Relaisausgabe zu hören, wenn sie gleich stark und gleichzeitig auf der Relaiseingabe empfangen werden?",
+"Sie stören sich gegenseitig bis zur Unlesbarkeit.",
+"Sie stören sich nicht, jede Station ist mit halber Lautstärke zu hören.",
+"Sie sind auf der Ausgabe abwechselnd zu empfangen.",
+"Es ist nur die Station zu hören, die zuerst mit der Sendung begonnen hat."
+],
+"NE401": [
+"N",
+"Was sollten Sie bei der Übertragung eines Textes per Funkfernschreiben beachten?",
+"Sende- und Empfangsstation müssen das gleiche Übertragungsverfahren (z. B. JS8, PSK, RTTY) und ggf. die gleichen Verfahrensparameter verwenden.",
+"Sende- und Empfangsstation müssen die gleiche Zeitzoneneinstellung (z. B. Sommerzeit) aufweisen, damit die Übertragung erfolgreich sein kann.",
+"Die Übertragung sollte bevorzugt während der Abend- und Nachtstunden stattfinden, da die Frequenzen tagsüber für Sprechverbindungen freigehalten werden.",
+"Die Übertragung sollte bevorzugt mit einem schnellen Verfahren stattfinden, damit die Amateurfunkbänder nicht unnötig belastet werden."
+],
+"NE402": [
+"N",
+"Sie möchten an einer Funkrunde mittels digitaler Sprachübertragung (z. B. C4FM, DMR oder D-Star) über ein Repeaternetzwerk teilnehmen. Worauf müssen Sie neben der Wahl des Übertragungsverfahrens, der Frequenz und der Modulation achten?",
+"Sie müssen geeignete Parameter, z. B. Reflektor, Zeitschlitz oder Color-Code, wählen.",
+"Sie müssen die gleiche Firmwareversion wie das Repeaternetzwerk verwenden.",
+"Alle Stationen müssen die gleiche Stationskennung, z. B. DMR-ID, einstellen.",
+"Alle Stationen müssen sich in Funkreichweite desselben Repeaters befinden."
+],
+"NE403": [
+"N",
+"Ist es bei bestimmten digitalen Verfahren zur Sprachübertragung (z. B. DMR oder TETRA) möglich, mehrere Sprechverbindungen gleichzeitig auf derselben Frequenz innerhalb eines Empfangsgebiets abzuwickeln?",
+"Ja. Die Sprachdaten werden abwechselnd in periodischen, kurzen Zeitschlitzen übertragen.",
+"Ja. Die Sendeleistung wird zur Verbesserung der digitalen Fehlerkorrektur erhöht.",
+"Nein. Zeitgleich stattfindende digitale Übertragungen stören sich prinzipbedingt gegenseitig.",
+"Nein. Sprachübertragungen können nicht in Datenpakete aufgeteilt werden."
+],
+"NE404": [
+"N",
+"Welche Übertragungsverfahren für digitalen Sprechfunk sind im Amateurfunk gebräuchlich?",
+"DMR, D-STAR, C4FM, M17, FreeDV",
+"AM-Sprechfunk, FM-Sprechfunk, SSB-Sprechfunk, Olivia, SSTV",
+"FM-Sprechfunk, RTTY, D-STAR, JS8, Olivia",
+"SSB-Sprechfunk, FT8, DMR, PSK31, SSTV"
+],
+"NE405": [
+"N",
+"Was sind „Linkstrecken“ und wozu dienen sie im Amateurfunk?",
+"Es sind fest eingerichtete Funkverbindungen, z. B. zur Vernetzung von Relaisfunkstellen oder mit einem HAMNET-Knoten.",
+"Es sind Einrichtungen, z. B. bei Relaisfunkstellen oder Digipeatern, die eine Verbindungsherstellung über das Telefonnetz erlauben.",
+"Es sind Verbindungen zwischen unterschiedlichen Netzwerkprotokollen, z. B. AX-25 und TCP/IP.",
+"Es ist eine Aufzählung von Links, z. B. zu Amateurfunkseiten im HAMNET."
+],
+"NF113": [
+"N",
+"Warum befinden sich bei Satellitenbetrieb Up- und Downlink in der Regel nicht im gleichen Frequenzband? Man benutzt unterschiedliche Frequenzbänder, weil …",
+"dies eine einfachere Trennung von Sende- und Empfangssignal ermöglicht und die Baugröße von Filtern auf dem Satelliten reduziert wird.",
+"der Uplink durch die Ionosphäre stärker bedämpft wird als der Downlink.",
+"die Bandbreite auf beiden Frequenzbändern aufgeteilt wird und Bandbereiche besser ausgenutzt werden können.",
+"man damit den Dopplereffekt vermindert."
+],
+"NF114": [
+"N",
+"Wie kann eine Verbindung zwischen Funkgerät und Computer für digitale Übertragungsverfahren (z. B. FT8 oder WSPR) hergestellt werden?",
+"Eine Audioverbindung (NF-Signal oder digital z. B. per USB-Kabel) wird zwischen Computer und Funkgerät hergestellt oder es wird ein Hardware-Modem verwendet.",
+"Der ALC-Anschluss des Funkgeräts wird mittels eines Hardware-Modems mit Audio- oder Datenanschlüssen des Computers verbunden.",
+"Es wird ein Software-Modem installiert und der ALC-Anschluss des Funkgeräts direkt mit dem Computer verbunden (ggf. auch mittels Adapter).",
+"Der HF-Anschluss (z. B. Antennenausgang) des Funkgeräts wird mittels eines Y-Kabels mit einer geeigneten Datenschnittstelle des Computers verbunden."
+],
+"NF118": [
+"N",
+"Was wird unter einem Digipeater verstanden?",
+"Eine Funkstation, die empfangene Datenpakete oder Teile davon automatisch erneut aussendet, ggf. auch zeitversetzt oder wiederholt. Hierbei können einzelne Datenfelder geändert werden.",
+"Ein Lineartransponder, der empfangene Datenpakete auf ein anderes Frequenzband umsetzt. Hierbei bleiben die verwendete Modulationsart sowie der Inhalt des Pakets erhalten.",
+"Ein integrierter Schaltkreis, der digitale Signale für die Modulation im Funkgerät vorbereitet. Hierbei wird das Rufzeichen der Station regelmäßig in den Datenstrom eingefügt.",
+"Eine Relaisstation, die Sprachübertragungen auf einer anderen Frequenz erneut aussendet. Hierbei wird die Lautstärke adaptiv mittels digitaler Signalverarbeitung angepasst."
+],
+"NF301": [
+"N",
+"Zu welchem Zweck dient das S-Meter in einem Transceiver?",
+"Es dient zur Anzeige des Empfangspegels.",
+"Es dient zur Anzeige der Sendeleistung.",
+"Es dient zur Anzeige der Empfängerverstärkung.",
+"Es dient zur Anzeige der Audiolautstärke."
+],
+"NF302": [
+"N",
+"Was muss am Empfänger eingestellt werden, um bei FM das Grundrauschen auszublenden, wenn kein Nutzsignal empfangen wird?",
+"Squelch",
+"VOX",
+"RIT",
+"Notchfilter"
+],
+"NF303": [
+"N",
+"Worauf bezieht sich die Empfindlichkeit eines Empfängers?",
+"Auf die Fähigkeit, schwache Signale zu empfangen",
+"Auf die Stabilität des VFO",
+"Auf die Bandbreite des HF-Vorverstärkers",
+"Auf die Fähigkeit, starke Signale zu unterdrücken"
+],
+"NG104": [
+"N",
+"Eine Marconi-Antenne ist …",
+"eine gegen Erde erregte λ / 4-Vertikalantenne.",
+"eine 5/8-λ-Antenne mit abgestimmten Radials.",
+"eine horizontale λ / 2-Langdrahtantenne.",
+"eine vertikale Halbwellenantenne."
+],
+"NG106": [
+"N",
+"Die elektrischen Gegengewichte einer Groundplane-Antenne bezeichnet man auch als …",
+"Radials.",
+"Reflektoren.",
+"Direktoren.",
+"Erdelemente."
+],
+"NG109": [
+"N",
+"Welche Antennenform wird von Funkamateuren in der Regel nur im Kurzwellenbereich und nicht im VHF/UHF-Bereich verwendet?",
+"Langdraht-Antenne",
+"Yagi-Uda-Antenne",
+"Quad-Antenne",
+"Groundplane-Antenne"
+],
+"NG110": [
+"N",
+"Welche Antenne ist für eine 2 m-QSO-Runde mit im Umkreis verteilten Funkamateuren am besten geeignet?",
+"Rundstrahlantenne",
+"Yagi-Uda-Antenne",
+"Ferritantenne",
+"Langdrahtantenne"
+],
+"NG111": [
+"N",
+"Welche Antennenkonfiguration ist zu wählen, wenn möglichst viele umliegende Relaisstationen im 2 m- oder im 70 cm-Band erreicht werden sollen?",
+"Ein Rundstrahler auf dem Hausdach.",
+"Eine Ferritantenne auf der Fensterbank.",
+"Eine in einer Richtung fest montierte horizontale Richtantenne.",
+"Eine Magnetfußantenne auf dem Dachboden."
+],
+"NH101": [
+"N",
+"Wie nennt sich der Bereich in der Atmosphäre, in dem die Kurzwellenausbreitung durch Brechung (Refraktion) ermöglicht wird?",
+"Ionosphäre",
+"Magnetosphäre",
+"Hemisphäre",
+"Hydrosphäre"
+],
+"NH102": [
+"N",
+"Warum ist die Ionosphäre ausschlaggebend für die Kurzwellenausbreitung? In der Ionosphäre werden elektromagnetische Wellen durch …",
+"elektrisch geladene Teilchen gebrochen (refraktiert).",
+"Wärme verstärkt und reflektiert.",
+"Kälte gebrochen und reflektiert.",
+"Temperaturübergänge gebrochen (refraktiert)."
+],
+"NH201": [
+"N",
+"Was ist ein wesentlicher Faktor für die Ausbreitung von Kurzwellen über die Ionosphäre?",
+"Der elfjährige Sonnenzyklus",
+"Die Filterfunktion des Empfängers",
+"Die Bandbreite der Antenne",
+"Die präzise Antennenausrichtung zum Äquator"
+],
+"NH301": [
+"N",
+"Wie weit etwa reicht der Funkhorizont im UKW-Bereich über den geografischen Horizont hinaus? Er reicht etwa …",
+"15 % weiter.",
+"doppelt so weit.",
+"halb so weit.",
+"bis zu viermal so weit."
+],
+"NH302": [
+"N",
+"Wie wirkt sich die Antennenhöhe auf die Reichweite einer UKW-Verbindung aus? Die Reichweite steigt mit zunehmender Antennenhöhe, weil …",
+"die quasi-optische Sichtweite zunimmt.",
+"sie näher an der Ionosphäre ist.",
+"dadurch steiler abgestrahlt werden kann.",
+"in höheren Luftschichten die Temperatur sinkt."
+],
+"NH304": [
+"N",
+"Welcher Effekt ist normalerweise für die Ausbreitung eines VHF-Signals über 800 bis 1000 km verantwortlich?",
+"Troposphärische Inversionsbildung",
+"Reflexion an der Mondoberfläche",
+"Bodenwellenausbreitung",
+"Atmosphärische Absorption"
+],
+"NH305": [
+"N",
+"Bei welcher Ausbreitungsart wird über stark ionisierte Bereiche gearbeitet, die sich vor allem in den Sommermonaten in etwa 100 bis 110 km Höhe bilden?",
+"Sporadic-E",
+"Troposphärische Ausbreitung",
+"Reflexion an Inversionsschichten",
+"Reflexion an Gewitterwolken"
+],
+"NH306": [
+"N",
+"Ein Funkamateur sagt, dass auf dem 2 m-Band „Sporadic-E“-Bedingungen herrschen. Er meint damit, dass derzeit …",
+"Stationen aus Entfernungen von 1000 bis 2000 km zu hören sind, die über Refraktion (Brechung) in der sporadischen E-Region empfangen werden.",
+"Stationen aus Nordamerika zu hören sind, die über Refraktion (Brechung) an energiereichen leuchtenden Nachtwolken (NLCs) empfangen werden.",
+"Stationen aus Nordamerika zu hören sind, die über Reflexion an Ionisationserscheinungen des Polarkreises empfangen werden.",
+"Stationen aus Entfernungen von 1000 bis 2000 km zu hören sind, die über Reflexion an Ionisationserscheinungen des Polarkreises empfangen werden."
+],
+"VA103": [
+"N",
+"Wozu dient der Amateurfunkdienst über Satelliten nach der Begriffsbestimmung in den Radio Regulations (RR)?",
+"Den gleichen Zwecken wie der übrige Amateurfunkdienst",
+"Der Beobachtung des terrestrischen Wetters im Röntgenspektrum",
+"Der Ermittlung der Dämpfung der ionisierenden Regionen",
+"Der Ermittlung der Dämpfung der reflektierenden Schichten im UHF-Bereich"
+],
+"VA304": [
+"N",
+"Was ist in den Radio Regulations (RR) bezüglich der Morsequalifikation für Funkamateure festgelegt?",
+"Die nationale Verwaltung eines jeden Landes legt eigenständig fest, ob eine Morseprüfung erforderlich ist.",
+"Bei einer Sendeleistung von mehr als 100 W benötigt der Funkamateur den Nachweis einer erfolgreich abgelegten Morseprüfung.",
+"Wer Frequenzen unter 30 MHz nutzen will, muss eine Morseprüfung ablegen.",
+"In den Radio Regulations (RR) werden bezüglich der Morsequalifikation keine Regelungen getroffen."
+],
+"VD104": [
+"N",
+"Welche Kommunikationsinhalte dürfen im Amateurfunkverkehr laut AFuV zum Zwecke der Verschleierung verschlüsselt werden?",
+"Steuersignale für Satelliten, für fernbediente und automatisch arbeitende Stationen und für Remote-Betrieb",
+"Steuersignale für Satelliten, vertrauliche Informationen und Mitteilung persönlicher Art",
+"Inhalte, die auf Grund des verwendeten Übertragungsverfahrens digital codiert werden",
+"Inhalte, die schützenswerte technische Sachverhalte des Amateurfunkdienstes betreffen"
+],
+"VD118": [
+"N",
+"Wie ist der Begriff „Relaisfunkstelle“ nach dem Wortlaut der Amateurfunkverordnung (AFuV) definiert?",
+"Eine „Relaisfunkstelle“ ist eine fernbediente oder automatisch arbeitende Amateurfunkstelle oder fernbedient und automatisch arbeitende Amateurfunkstelle in Satelliten, die empfangene Amateurfunk-Aussendungen, Teile davon oder sonstige eingespeiste oder eingespeicherte Inhalte fernausgelöst wieder aussendet oder weiterleitet.",
+"Eine „Relaisfunkstelle“ ist eine von einem Funkamateur ständig besetzte Amateurfunkstelle, die empfangene Amateurfunkaussendungen, Teile davon oder sonstige eingespeiste oder eingespeicherte Signale fern ausgelöst aussendet und dabei zur Erhöhung der Erreichbarkeit von Amateurfunkstellen dient.",
+"Eine „Relaisfunkstelle“ ist eine fernbediente Amateurfunkstelle, die mit dem persönlichen Rufzeichen des Inhabers betrieben wird.",
+"Eine „Relaisfunkstelle“ ist eine fernbediente Amateurfunkstelle, die nur an einem geografisch exponierten Standort betrieben werden darf."
+],
+"VD119": [
+"N",
+"Wie ist der Begriff „Funkbake“ nach dem Wortlaut der Amateurfunkverordnung (AFuV) definiert?",
+"Eine „Funkbake“ ist eine automatisch arbeitende Amateurfunk-Sendeanlage (auch in Satelliten), die selbsttätig ständig wiederkehrende Aussendungen zur Feldstärkebeobachtung oder zu Empfangsversuchen erzeugt.",
+"Eine „Funkbake“ ist eine automatisch arbeitende Amateurfunk-Sendeanlage (auch in Satelliten), die selbsttätig ständig wiederkehrende Aussendungen zur Positionsbestimmung auf hoher See erzeugt.",
+"Eine „Funkbake“ ist eine Amateurfunk-Sendeanlage, die ständig wiederkehrende Aussendungen zur Positionsbestimmung in Not- und Katastrophenfällen erzeugt.",
+"Eine „Funkbake“ ist eine Amateurfunk-Sendeanlage, die ständig wiederkehrende Signale zur Identifikation der Kurzwellen-Bandgrenzen aussendet."
+]
+}

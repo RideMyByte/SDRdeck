@@ -9,7 +9,7 @@ export const OPERATE = ['plans', 'device', 'decoders', 'station', 'system'] as c
 export type Page = (typeof EXPLORE)[number] | (typeof OPERATE)[number] | 'settings';
 export interface Part { id: string; name: Key; /** Not for guests; for people with an account who are not administrators. */ only?: 'account' | 'listener' }
 export const PARTS: Partial<Record<Page, Part[]>> = {
-  find: [{ id: 'stations', name: 'stations' }, { id: 'bands', name: 'bands' }],
+  find: [{ id: 'stations', name: 'stations' }, { id: 'bands', name: 'bands' }, { id: 'learn', name: 'learn' }],
   results: [
     { id: 'overview', name: 'overview' }, { id: 'messages', name: 'messages' }, { id: 'media', name: 'mediaAll' }, { id: 'weather', name: 'c_weather' }, { id: 'sondes', name: 'c_sonde' },
     { id: 'chat', name: 'chat' }, { id: 'nodes', name: 'nodes', only: 'account' }, { id: 'calls', name: 'calls', only: 'account' }, { id: 'ahead', name: 'upcoming' }, { id: 'check', name: 'check', only: 'listener' },

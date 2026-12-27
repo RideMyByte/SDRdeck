@@ -49,6 +49,15 @@ Decoder starten von selbst, sobald ihre Frequenz im Empfangsbereich liegt. Was s
 <td width="50%" valign="top"><img src="docs/images/de/stations.webp" alt="Sender finden"><br><b>Sender finden</b><br>UKW, DAB+, Kurzwellen-Sendeplan, Relais, Datendienste, Funkfeuer und deine Lesezeichen.</td>
 </tr></table>
 
+## Nebenbei lernen
+
+Was ist FT8? Drück auf das kleine *i* neben einem Dienst: erst ein einfacher Satz für den Einstieg, dann woran du ihn erkennst, wie er funktioniert und die technischen Daten. Die Seite *Wissen* ergänzt die Grundlagen, von der Wellenlänge bis zur Ausbreitung. Wer für die Amateurfunkprüfung lernt, findet passende amtliche Fragen für die Klassen N, E und A.
+
+<table><tr>
+<td width="50%" valign="top"><img src="docs/images/de/explain.webp" alt="Erklärung zu FT8 mit technischen Daten"><br><b>Jeder Dienst erklärt</b><br>Zuerst in einfachen Worten, darunter mit allen Einzelheiten.</td>
+<td width="50%" valign="top"><img src="docs/images/de/exam.webp" alt="Eine Prüfungsfrage mit vier Antworten"><br><b>Fragen aus der Prüfung</b><br>Dein Fortschritt bleibt im Browser gespeichert.</td>
+</tr></table>
+
 ## Keinen Satelliten mehr verpassen
 
 SDRdeck sagt Überflüge voraus, nimmt sie mit Dopplerkorrektur auf und zeigt, wie stark das Signal war. So lassen sich Antennen vergleichen. Du legst fest, was vorgeht, wenn zwei Dinge den Empfänger wollen.

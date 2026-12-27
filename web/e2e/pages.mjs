@@ -254,7 +254,7 @@ check(r.ok, 'the first account can be set up');
   await own.locator('form [name=name]').fill('Evening'); await own.locator('form button.primary').click();
   check(await own.getByText('Evening').first().waitFor({ timeout: 8000 }).then(() => true, () => false), 'a plan can be made there');
   const wide = [];
-  for (const h of ['listen', 'find/stations', 'find/bands', 'results/overview', 'results/messages', 'results/media', 'results/weather', 'results/sondes', 'results/chat', 'results/nodes', 'results/calls', 'results/ahead', 'infos', 'plans', 'device', 'decoders/setup', 'decoders/check', 'station', 'system/alerts', 'system/storage', 'system/accounts', 'settings']) {
+  for (const h of ['listen', 'find/stations', 'find/bands', 'find/learn', 'results/overview', 'results/messages', 'results/media', 'results/weather', 'results/sondes', 'results/chat', 'results/nodes', 'results/calls', 'results/ahead', 'infos', 'plans', 'device', 'decoders/setup', 'decoders/check', 'station', 'system/alerts', 'system/storage', 'system/accounts', 'settings']) {
     await own.evaluate((h) => { location.hash = `#/${h}`; }, h); await own.waitForTimeout(500);
     const w = await own.evaluate(() => [document.documentElement.scrollWidth, document.querySelector('header').scrollWidth - document.querySelector('header').clientWidth, document.querySelector('main').scrollWidth - document.querySelector('main').clientWidth, document.querySelector('[role=alert]')?.textContent ?? '']);
     if (w[0] > 390 || w[1] > 0 || w[2] > 0 || w[3]) wide.push(`${h} ${w}`);
@@ -478,6 +478,37 @@ check(r.ok, 'the first account can be set up');
   const other = await visit(open);
   check((await other.evaluate(() => fetch('/api/infos').then((r) => r.status))) === 404, 'the public entrance knows nothing of it');
   await other.context().close();
+  await p.context().close();
+}
+// Explanations: the "i" beside a service, the page of all of them, and the questions of the exam.
+{
+  const p = await signIn();
+  await p.evaluate(() => { localStorage.setItem('pro', JSON.stringify({ v: true })); location.hash = '#/find/stations'; }); await p.reload();
+  await p.getByRole('button', { name: 'Data services' }).click();
+  await p.getByRole('button', { name: 'What is FT8?' }).click();
+  const box = p.locator('dialog.explain');
+  check(await box.getByText('Computers of radio amateurs').waitFor({ timeout: 8000 }).then(() => true, () => false), 'the "i" beside FT8 explains it');
+  check(await box.locator('td').first().innerText() === '12.6 s', 'numbers are written in the English way');
+  check(/1\.84 MHz/.test(await box.locator('.chips .chip').first().innerText()), 'the first place to receive it belongs to FT8');
+  const answers = box.locator('.answers button'), done = () => p.evaluate(() => JSON.parse(localStorage.getItem('examSolved') ?? '[]').length);
+  check(await answers.count() === 4, 'a question of the exam with four answers');
+  await box.getByRole('button', { name: 'N', exact: true }).click();
+  check(/NF114|BC213/.test(await box.locator('.exam').innerText()), 'only questions for the chosen class');
+  await answers.first().click();
+  const right = box.locator('.answers .right'), text = (await right.innerText()).replace('✓ ', '');
+  check(await right.count() === 1, 'the right answer is marked');
+  if (await box.getByRole('button', { name: 'Try again' }).isVisible()) { await box.getByRole('button', { name: 'Try again' }).click(); await box.locator('.answers button', { hasText: text }).click(); }
+  check(await box.getByText('Correct!').isVisible() && await done() === 1, 'a right answer counts');
+  if (process.env.SHOTS) { await box.screenshot({ path: `${process.env.SHOTS}/explain-exam.png` }); await box.evaluate((d) => { d.scrollTop = 0; }); await p.screenshot({ path: `${process.env.SHOTS}/explain-phone.png` }); }
+  check(await box.evaluate((d) => d.scrollWidth <= d.clientWidth), 'the window fits a phone');
+  await box.getByRole('link', { name: 'All explanations' }).click();
+  await p.locator('.topics').first().waitFor();
+  check(await p.locator('dialog.explain').count() === 0 && /Answered correctly: 1 \/ /.test(await p.locator('.learn').innerText()), 'the page of all explanations shows the progress');
+  await p.locator('.learn input[type=search]').fill('shooting'); await p.waitForTimeout(200);
+  check(await p.locator('.topics li').count() === 1, 'explanations can be searched');
+  await p.locator('.topics button').click();
+  await p.locator('dialog.explain').getByRole('button', { name: /50\.28/ }).click();
+  check(await p.waitForFunction(() => location.hash.startsWith('#/listen')).then(() => true, () => false) && await p.locator('dialog.explain').count() === 0, 'an explanation leads to the place on the dial');
   await p.context().close();
 }
 check(errors.length === 0, `no errors on the pages ${errors.join('; ')}`);

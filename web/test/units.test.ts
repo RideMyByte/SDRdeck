@@ -317,3 +317,20 @@ test('spectrum: the scale', () => {
   assert.deepEqual([spectrum.named('40 m', 'de').length, spectrum.named('70cm', 'en')[0].from], [1, 430e6]);
   assert.ok(spectrum.named('telekom', 'de').length > 8 && spectrum.named('polizei', 'de').every((b) => b.lane === 'authority'));
 });
+
+test('explanations: every decoder has one, every exam question exists', async () => {
+  const { KNOWLEDGE, entryFor } = await import('../src/knowledge'), { USE_ENTRY } = await import('../src/explain');
+  const { readdirSync, readFileSync } = await import('node:fs');
+  const exam = JSON.parse(readFileSync('src/exam.json', 'utf8')) as Record<string, string[]>;
+  const decoders = readdirSync('../plugins').filter((f) => f.endsWith('.toml')).map((f) => /^id = "(.+)"/m.exec(readFileSync(`../plugins/${f}`, 'utf8'))![1]);
+  assert.ok(decoders.length > 50);
+  assert.deepEqual(decoders.filter((d) => !entryFor(d)), []);
+  assert.deepEqual(KNOWLEDGE.flatMap((k) => k.ids).filter((i) => !decoders.includes(i)), []);
+  const used = KNOWLEDGE.flatMap((k) => k.exam);
+  assert.deepEqual(used.filter((n) => !exam[n]), []);
+  assert.deepEqual(Object.keys(exam).filter((n) => !used.includes(n)), []);
+  for (const [n, q] of Object.entries(exam)) { assert.equal(q.length, 6, n); assert.equal(new Set(q.slice(2)).size, 4, n); assert.ok(!q.some((x) => /[\\{}$]/.test(x)), n); }
+  assert.equal(new Set(KNOWLEDGE.map((k) => k.id)).size, KNOWLEDGE.length);
+  for (const k of KNOWLEDGE) for (const v of [k.name, k.what, k.sense, k.how]) assert.ok(v.en && v.de, k.id);
+  assert.deepEqual(Object.values(USE_ENTRY).filter((i) => !entryFor(i)), []);
+});

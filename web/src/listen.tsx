@@ -5,6 +5,7 @@ import { bandAt, dataMode, DIGITAL, identify, isDigital, isSpur, lookAt, metres,
 import { nowPlaying, programsAt, radioAt, useSchedule } from './onair';
 import { Block, dabName, Stations, waitText } from './dab';
 import { Catalogue } from './catalogue';
+import { Info } from './explain';
 import { FmStations } from './fm';
 import { markerAt, useStations } from './markers';
 import { About } from './about';
@@ -274,7 +275,7 @@ function Decoding() {
         return (
           <li key={`${a.decoder}${a.freq}`} class={a.paused ? 'off' : ''}>
             <i class={`lamp ${fresh ? 'on' : ''} ${a.error ? 'bad' : ''}`} />
-            <div><b>{decoderName(a)}</b> <button class="link" onClick={() => hear(a.decoder === 'cw' ? freq.value : a.freq, dataMode(a.freq, a.decoder))}>{a.high - a.low > 8000 && a.high - a.low < 100e3 ? `${freqText(a.low)} – ${freqText(a.high)}` : freqText(channel(a))}</button>
+            <div><b>{decoderName(a)}</b><Info id={a.decoder} name={decoderName(a)} /> <button class="link" onClick={() => hear(a.decoder === 'cw' ? freq.value : a.freq, dataMode(a.freq, a.decoder))}>{a.high - a.low > 8000 && a.high - a.low < 100e3 ? `${freqText(a.low)} – ${freqText(a.high)}` : freqText(channel(a))}</button>
               <small class="muted">{state(a)}</small>{a.last_text && <small class="heard">{a.last_text}</small>}</div>
             {can && (admin.value || a.manual) && <button class="link" disabled={busy === a.decoder} onClick={() => void act(a.paused ? 'run' : 'stop', a.decoder, a.paused && list.find((d) => d.id === a.decoder && (d as any).wide) ? (a.low + a.high) / 2 : a.freq)}>{a.paused ? tr('resume') : a.manual ? tr('end') : tr('pause')}</button>}
           </li>);

@@ -49,6 +49,15 @@ Decoders start by themselves as soon as their frequency is in range. What they f
 <td width="50%" valign="top"><img src="docs/images/stations.webp" alt="Find stations"><br><b>Find stations</b><br>FM, DAB+, short wave schedule, repeaters, data services, beacons and your bookmarks.</td>
 </tr></table>
 
+## Learn along the way
+
+What is FT8? Press the small *i* beside a service: one plain sentence for beginners, then how to recognise it, how it works and the technical data. The *Learn* page adds the basics, from wavelength to propagation. If you are preparing for the German amateur radio exam, matching official questions for classes N, E and A are included.
+
+<table><tr>
+<td width="50%" valign="top"><img src="docs/images/explain.webp" alt="Explanation of FT8 with technical data"><br><b>Every service explained</b><br>In plain words first, in detail below.</td>
+<td width="50%" valign="top"><img src="docs/images/exam.webp" alt="A question of the exam with four answers"><br><b>Questions from the exam</b><br>In German, with your progress kept in the browser.</td>
+</tr></table>
+
 ## Never miss a satellite again
 
 SDRdeck predicts passes, records them with Doppler correction and shows how strong the signal was, so that you can compare antennas. You decide what goes first when two things want the receiver.

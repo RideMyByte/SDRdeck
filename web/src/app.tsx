@@ -11,6 +11,7 @@ import { DecodersPage, SettingsPage, StationPart, SystemPage } from './settings'
 import { Safe } from './safe';
 import { Share } from './share';
 import { Simple } from './simple';
+import { explained } from './explain';
 import { freqText } from './format';
 import { tr, type Key } from './i18n';
 import { fromLink } from './bands';
@@ -20,6 +21,8 @@ import { InfosPage } from './infos';
 import { admin, api, edge, freq, info, listeners, online, planned, present, play, playing, pro, recording, refresh, say, stop, theme, toast, until, visit, visitor } from './state';
 
 const BandsPage = lazy(() => import('./bandview').then((m) => ({ default: m.BandsPage })));
+const Explanation = lazy(() => import('./learn'));
+const LearnPage = lazy(() => import('./learn').then((m) => ({ default: m.LearnPage })));
 const MapPage = lazy(() => import('./map').then((m) => ({ default: m.MapPage })));
 /** A link may name a frequency; afterwards the address is plain again, so that a reload does not go back there. */
 function link() {
@@ -152,6 +155,7 @@ export function App() {
         {page === 'listen' && <Listen />}
         {page === 'find' && part === 'stations' && <StationsPage />}
         {page === 'find' && part === 'bands' && <Suspense fallback={<div class="splash">{tr('loading')}</div>}><BandsPage /></Suspense>}
+        {page === 'find' && part === 'learn' && <Suspense fallback={<div class="splash">{tr('loading')}</div>}><LearnPage /></Suspense>}
         {page === 'map' && <Suspense fallback={<div class="splash">{tr('loading')}</div>}><MapPage /></Suspense>}
         {page === 'results' && <Results part={part} />}
         {page === 'infos' && <InfosPage />}
@@ -162,6 +166,7 @@ export function App() {
         {page === 'system' && <SystemPage part={part} />}
         {page === 'settings' && <SettingsPage />}
       </Safe></main>
+      {explained.value && <Suspense fallback={null}><Explanation key={explained.value} /></Suspense>}
       {message}
     </div>
   );

@@ -2,6 +2,7 @@
 import { signal } from '@preact/signals';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { linkTo, usualMode } from './bands';
+import { Info, USE_ENTRY } from './explain';
 import { freqRange, parseFreq, waveText, wideFreq } from './format';
 import { lang, tr, type Key } from './i18n';
 import { every } from './poll';
@@ -216,7 +217,7 @@ export function BandsPage() {
           {c.mode && (inReach(c.from) || inReach(c.to) ? !c.spots.length && <a class="chip" href={linkTo((c.from + c.to) / 2, c.mode)}>▶ {tr('bnListen')}</a> : <span class="muted">{tr('bnOutside')}</span>)}
         </div>
         {own.antennas.length > 0 && inReach(c.from) && <p class="muted">{tr('bnAntennaHere')}: {[...new Set(own.antennas.filter((a) => a.from < c.to && a.to > c.from).map((a) => a.name))].join(', ')}</p>}
-        {c.pieces.length > 0 && <><h3>{tr('bnParts')}</h3><table><tbody>{c.pieces.map((p) => <tr key={p.from}><th>{p.name[l]}</th><td>{cut(p)}</td></tr>)}</tbody></table></>}
+        {c.pieces.length > 0 && <><h3>{tr('bnParts')}</h3><table><tbody>{c.pieces.map((p) => <tr key={p.from}><th>{p.name[l]}{p.use && <Info id={USE_ENTRY[p.use]} name={p.name[l]} />}</th><td>{cut(p)}</td></tr>)}</tbody></table></>}
         {c.spots.length > 0 && <><h3>{tr('bnSpots')}</h3><div class="chips">{c.spots.map((s) => (s.mode && inReach(s.freq)
           ? <a key={s.freq} class="chip" href={linkTo(s.freq, s.mode)}>▶ {s.name[l]} <small>{wideFreq(s.freq)}</small></a>
           : <span key={s.freq} class="chip">{s.name[l]} <small>{wideFreq(s.freq)}</small></span>))}</div></>}
