@@ -486,7 +486,15 @@ check(r.ok, 'the first account can be set up');
   // The programs for FT8 and the others need not be installed where this runs.
   await p.route('**/api/decoders', async (r) => { const v = await (await r.fetch()).json(); for (const d of v.decoders) d.available = d.enabled = true; await r.fulfill({ json: v }); });
   await p.evaluate(() => { localStorage.setItem('pro', JSON.stringify({ v: true })); location.hash = '#/find/stations'; }); await p.reload();
+  let every = true;
+  for (const [g, words] of [['FM radio', 'The ordinary radio'], ['Short wave', 'across whole continents'], ['Repeaters', 'A repeater on a hill'], ['CB, PMR, Freenet', 'Radio without an exam']]) {
+    await p.locator('.groups').getByRole('button', { name: g, exact: true }).click(); await p.locator('.aboutgroup').click();
+    if (!await p.locator('dialog.explain').getByText(words).waitFor({ timeout: 8000 }).then(() => true, () => false)) { every = false; console.log(g); }
+    await p.keyboard.press('Escape'); await p.locator('dialog.explain').waitFor({ state: 'detached' });
+  }
+  check(every, 'every group of stations is explained');
   await p.getByRole('button', { name: 'Data services' }).click();
+  if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/explain-list.png` });
   await p.getByRole('button', { name: 'What is FT8?' }).click();
   const box = p.locator('dialog.explain');
   check(await box.getByText('Computers of radio amateurs').waitFor({ timeout: 8000 }).then(() => true, () => false), 'the "i" beside FT8 explains it');
@@ -511,6 +519,8 @@ check(r.ok, 'the first account can be set up');
   await p.locator('.topics button').click();
   await p.locator('dialog.explain').getByRole('button', { name: /50\.28/ }).click();
   check(await p.waitForFunction(() => location.hash.startsWith('#/listen')).then(() => true, () => false) && await p.locator('dialog.explain').count() === 0, 'an explanation leads to the place on the dial');
+  if (process.env.SHOTS) { await p.evaluate(() => { location.hash = '#/find/bands'; }); await p.locator('.strip-of').waitFor(); await p.locator('input[type=search]').fill('20 m'); await p.waitForTimeout(500); await p.screenshot({ path: `${process.env.SHOTS}/explain-bands.png` }); }
+  await p.unrouteAll({ behavior: 'ignoreErrors' });
   await p.context().close();
 }
 check(errors.length === 0, `no errors on the pages ${errors.join('; ')}`);

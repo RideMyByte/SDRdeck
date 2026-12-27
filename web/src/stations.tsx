@@ -4,7 +4,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { About, forgetSites, powerText, whereText } from './about';
 import { blockAt, dataMode, usualMode, type Mode } from './bands';
 import { DabSearch, loadDab, store } from './dab';
-import { Info } from './explain';
+import { explained, Info } from './explain';
 import { ago, freqText, parseFreq } from './format';
 import { FmSearch } from './fm';
 import { category, decoderName, genre, lang, tr, type Key } from './i18n';
@@ -15,6 +15,8 @@ import { admin, api, dab, decoders, freq, hear, hearDab, loadDecoders, mode, pla
 
 type Group = 'fm' | 'dab' | 'sw' | 'repeater' | 'beacon' | 'data' | 'channel' | 'bookmark';
 const GROUPS: [Group, Key][] = [['fm', 'gFm'], ['dab', 'gDab'], ['sw', 'gShort'], ['repeater', 'gRepeater'], ['data', 'gData'], ['beacon', 'gBeacon'], ['channel', 'gChannel'], ['bookmark', 'bookmarks']];
+/** What explains a whole group; data services have an explanation each. */
+export const GROUP_ENTRY: Partial<Record<Group, string>> = { fm: 'fmradio', dab: 'dab', sw: 'swl', repeater: 'repeater', beacon: 'beacons', channel: 'everybody' };
 const group = signal<Group>('fm');
 const near = signal<Station[]>([]);
 interface Spot { freq: number; mode: Mode; sid?: number; label?: string }
@@ -112,6 +114,7 @@ export function StationsPage() {
       <input type="search" placeholder={tr('searchAll')} aria-label={tr('searchAll')} value={q} onInput={(e) => setQ(e.currentTarget.value)} />
       {s ? (found.length ? found.map(([id, name, list]) => <section key={id} class="panel"><h2>{tr(name)}</h2><List list={list} /></section>) : <p class="muted">{tr('noResults')}</p>) : <>
         <div class="chips groups">{GROUPS.map(([id, name]) => <button key={id} class="chip" aria-pressed={g === id} onClick={() => (group.value = id)}>{tr(name)}</button>)}</div>
+        {GROUP_ENTRY[g] && <button class="link aboutgroup" onClick={() => (explained.value = GROUP_ENTRY[g]!)}><i class="why" aria-hidden="true">i</i>{tr('lnAbout')} {tr(GROUPS.find((x) => x[0] === g)![1])}</button>}
         {g === 'sw' ? <><Weather /><Schedule /></> : <section class="panel">
           <h2>{tr(GROUPS.find((x) => x[0] === g)![1])}</h2>
           {g === 'repeater' && admin.value && <AddStation />}{g === 'fm' && <FmSearch />}{g === 'dab' && <DabSearch />}

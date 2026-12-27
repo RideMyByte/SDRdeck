@@ -332,5 +332,5 @@ test('explanations: every decoder has one, every exam question exists', async ()
   for (const [n, q] of Object.entries(exam)) { assert.equal(q.length, 6, n); assert.equal(new Set(q.slice(2)).size, 4, n); assert.ok(!q.some((x) => /[\\{}$]/.test(x)), n); }
   assert.equal(new Set(KNOWLEDGE.map((k) => k.id)).size, KNOWLEDGE.length);
   for (const k of KNOWLEDGE) for (const v of [k.name, k.what, k.sense, k.how]) assert.ok(v.en && v.de, k.id);
-  assert.deepEqual(Object.values(USE_ENTRY).filter((i) => !entryFor(i)), []);
+  assert.deepEqual([...Object.values(USE_ENTRY), ...['fmradio', 'dab', 'swl', 'repeater', 'beacons', 'everybody']].filter((i) => !entryFor(i)), []);
 });
