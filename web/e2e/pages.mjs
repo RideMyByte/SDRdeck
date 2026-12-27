@@ -488,6 +488,7 @@ check(r.ok, 'the first account can be set up');
   await p.getByRole('link', { name: 'Course' }).first().click(); await p.locator('.chapter').first().waitFor();
   check(await p.locator('.chapter li').count() === 51, 'every lesson is on the map'); await shot('course-map');
   await p.getByRole('link', { name: 'Von AM zu SSB' }).click();
+  await p.locator('.model canvas').first().waitFor();
   check(await p.locator('.model canvas').count() === 2, 'a lesson begins with something to play with');
   // Answer everything in the first step; a wrong answer brings the question back.
   const solve = async () => { for (let i = 0; i < 24 && await p.locator('.checkup .answers').count(); i++) { const id = (await p.locator('.asked small').innerText()).slice(0, 5); const wrong = i === 0; const at = await p.evaluate(async ([id, wrong]) => { const right = window.course[id]; return [...document.querySelectorAll('.checkup .answers button > span')].findIndex((x) => (x.innerHTML.trim() === right) !== wrong); }, [id, wrong]); await p.locator('.checkup .answers button').nth(at).click(); await p.locator('.verdict .primary').click(); } };
