@@ -4,7 +4,7 @@ name = "DWD weather (RTTY, short wave)"
 category = "weather"
 class = "public"
 command = ["python3", "{plugins}/helpers/textmodes.py", "rtty", "--wide"]
-needs = ["/usr/lib/python3/dist-packages/pycsdr"]
+needs = ["/usr/lib/python3/dist-packages/pycsdr", "/usr/lib/python3/dist-packages/numpy"]
 parser = "json"
 frequencies = [4583000, 7646000, 10100800, 11039000, 14467300]
 [input]

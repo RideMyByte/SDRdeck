@@ -59,7 +59,7 @@ Der Hub läuft auch ohne sie; was fehlt, wird als „nicht installiert“ angeze
 | DRM | Dream 2.2, gebaut mit `--status-socket`, `python3-numpy` |
 | FreeDV RADE | `librade.so.2` in `/usr/local/lib`, gebaut aus [rade_c](https://github.com/freedv/rade_c) (`cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build && sudo cmake --install build`), `python3-numpy` |
 | DAB+ | `dablin`, `python3-csdr-eti`, `python3-csdr`, `python3-numpy` und ein Empfänger mit mehr als 2,048 MS/s |
-| NAVTEX, Wetter-RTTY, PSK, DSC, SSTV | `python3-csdr` |
+| NAVTEX, Wetter-RTTY, PSK, DSC, SSTV | `python3-csdr`, `python3-numpy` |
 | Wettersatelliten auf der Karte, Europabild | SatDump, `python3-numpy`, `python3-pil`, `python3-sgp4` |
 | Wetterfax | `python3-numpy`, `python3-pil` |
 | DCF77, EFR | `python3-numpy` |

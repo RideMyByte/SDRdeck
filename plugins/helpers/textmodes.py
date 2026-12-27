@@ -16,8 +16,8 @@ import sys
 import threading
 import time
 
-from pycsdr.modules import (Agc, BaudotDecoder, Buffer, Ccir476Decoder, Ccir493Decoder, Convert, DBPskDecoder, DscDecoder, FmDemod, Lowpass,
-                            RttyDecoder, SitorBDecoder, SstvDecoder, TimingRecovery, VaricodeDecoder)
+from pycsdr.modules import (Agc, Buffer, Ccir476Decoder, Ccir493Decoder, Convert, DBPskDecoder, DscDecoder, FmDemod, Lowpass,
+                            SitorBDecoder, SstvDecoder, TimingRecovery, VaricodeDecoder)
 from pycsdr.types import Format
 
 from plausible import plausible, without_loop
@@ -240,11 +240,10 @@ class Picture:
 iq = Buffer(Format.COMPLEX_FLOAT)
 audio = None
 if MODE == "rtty":
+    import numpy as np
+    from baudot import Baudot
     # Services differ in which tone means 1. Only one of the two gives readable text.
-    bits = fsk(iq, 50, 450 if "--wide" in sys.argv else 85)
-    ms = [Messages("weather", False), Messages("weather", False)]
-    for invert, m in enumerate(ms):
-        follow(chain(bits, RttyDecoder(bool(invert)), BaudotDecoder()), lambda d, m=m: m.add(d.decode("ascii", "replace")))
+    ms, tones = [Messages("weather", False), Messages("weather", False)], Baudot(450 if "--wide" in sys.argv else 85)
 elif MODE in ("navtex", "sitorb"):
     m = Messages("weather", MODE == "navtex")
     follow(chain(fsk(iq, 100, 170), SitorBDecoder(), Ccir476Decoder()), lambda d: m.add(d.decode("ascii", "replace")))
@@ -274,7 +273,12 @@ rest = b""
 while d := sys.stdin.buffer.read1(8192):
     rest += d
     n = len(rest) // unit * unit
-    target.write(rest[:n])
+    if MODE == "rtty":
+        for m, t in zip(ms, tones.feed(np.frombuffer(rest[:n], np.complex64))):
+            if t:
+                m.add(t)
+    else:
+        target.write(rest[:n])
     rest = rest[n:]
 time.sleep(1)
 if MODE == "sstv":

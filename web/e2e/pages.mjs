@@ -140,11 +140,28 @@ check(r.ok, 'the first account can be set up');
   await p.waitForTimeout(1500);
   const centre = () => p.evaluate(() => window.got.filter((m) => m.type === 'status').at(-1).edge.device.tuning.center);
   const at = (low, high) => p.waitForFunction(([a, b]) => { const c = window.got.filter((m) => m.type === 'status').at(-1).edge.device.tuning.center; return c > a && c < b; }, [low, high], { timeout: 8000 }).then(() => true, () => false);
+  // Which programs are installed must not matter here.
+  const mode = (id, frequencies) => ({ id, name: id, category: 'spot', class: 'amateur', frequencies, available: true, enabled: true, parser: 'json', input: { low: 100, high: 3000 }, hours: [], follow: null, hunt: null });
+  await p.route('**/api/decoders', (r) => r.fulfill({ json: { decoders: [mode('ft8', [7074000]), mode('wspr', [7038600, 14095600]), mode('rtty', [])], active: [] } }));
+  await p.route('**/api/decoders/run', async (r) => { const f = r.request().postDataJSON().freq; await p.evaluate((f) => (window.ran = [...(window.ran ?? []), f]), f); return r.fulfill({ json: { ok: true } }); });
   await p.locator('.card.ham .head').click();
-  check(await p.locator('.card.ham .chip').count() === 25, 'all amateur bands that the receiver reaches are offered');
+  check(await p.locator('.card.ham .chips').first().locator('.chip').count() === 25, 'all amateur bands that the receiver reaches are offered');
   if (process.env.SHOTS) await p.locator('.card.ham').screenshot({ path: `${process.env.SHOTS}/ham.png` });
   await p.locator('.card.ham').getByRole('button', { name: /^6 m/ }).click();
   check(await at(49e6, 52e6), 'a button of a band moves the receiver there');
+  await p.locator('.card.ham').getByRole('button', { name: 'WSPR' }).click();
+  await p.locator('.card.ham').getByRole('button', { name: /^20 m\s*14/ }).click();
+  check(await at(13e6, 15.5e6), 'a digital mode has a button for every band');
+  if (process.env.SHOTS) await p.locator('.card.ham').screenshot({ path: `${process.env.SHOTS}/ham.png` });
+  await p.locator('.card.ham').getByRole('button', { name: /^Received messages/ }).click();
+  const only = p.getByRole('button', { name: 'wspr', exact: true });
+  check(await only.waitFor({ timeout: 5000 }).then(() => only.getAttribute('aria-pressed'), () => null) === 'true', 'the received messages of one mode are one click away');
+  if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/log.png` });
+  await p.evaluate(() => { location.hash = '#/listen'; });
+  await p.locator('.card.ham .head').click();
+  await p.locator('.card.ham').getByRole('button', { name: 'RTTY' }).click();
+  await p.locator('.card.ham').getByRole('button', { name: /7\.04 MHz/ }).click();
+  check(await p.waitForFunction(() => window.ran?.length, null, { timeout: 12000 }).then(() => true, () => false) && (await p.evaluate(() => window.ran)).join() === '7045050', 'the RTTY decoder starts once the receiver is there');
   await p.locator('.card.all .head').click();
   await p.locator('.card.all').getByRole('button', { name: /^Television/ }).click();
   check(await at(470e6, 476e6), 'a part of the whole range starts at its beginning');
@@ -180,6 +197,25 @@ check(r.ok, 'the first account can be set up');
   check(await until((s) => s.running.length === 0), 'and all of them go again');
   await p.context().close();
 }
+// A recording is announced on every page for as long as it runs, also after a reload.
+{
+  const p = await signIn();
+  await p.getByRole('button', { name: 'Explore' }).click();
+  await p.evaluate(async () => { await fetch('/api/planner', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Trial', freq: 98.4e6, mode: 'wfm', start: Date.now() - 1000, minutes: 5, repeat: 'once', every: 0 }) }); });
+  const bar = p.locator('.recording');
+  check(await bar.waitFor({ timeout: 45000 }).then(() => true, () => false) && /Trial.*98\.4/.test(await bar.innerText()), 'a running recording is announced');
+  await p.reload();
+  let all = true;
+  for (const page of ['listen', 'stations', 'plan', 'media', 'map', 'log', 'situation', 'infos', 'settings']) {
+    await p.evaluate((h) => { location.hash = `#/${h}`; }, page);
+    all &&= await p.locator(`main.page-${page}`).waitFor({ timeout: 8000 }).then(() => bar.waitFor({ timeout: 8000 })).then(() => true, () => false);
+  }
+  check(all, 'on every page');
+  if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/recording.png` });
+  await bar.getByRole('button', { name: 'Stop recording' }).click();
+  check(await bar.waitFor({ state: 'detached', timeout: 10000 }).then(() => true, () => false), 'and gone when it is stopped');
+  await p.context().close();
+}
 // Satellite pictures on the map and in the weather, with a prepared answer of the hub.
 {
   const p = await signIn(), px = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'), shots = process.env.PICTURES;
@@ -198,9 +234,11 @@ check(r.ok, 'the first account can be set up');
   const box = p.locator('.maplayers'), on = p.locator('.leaflet-satellite-pane img');
   await box.getByRole('button', { name: 'Clouds' }).click();
   await p.waitForTimeout(1500);
-  check(await on.count() === 2 && /satmaps\/2\//.test(await on.last().getAttribute('src')), 'both passes lie on the map');
-  await box.getByRole('checkbox', { name: /M1/ }).uncheck();
-  check(await p.waitForFunction(() => document.querySelectorAll('.leaflet-satellite-pane img').length === 1, null, { timeout: 5000 }).then(() => true, () => false), 'one of them can be taken away');
+  check(await on.count() === 1 && /satmaps\/2\//.test(await on.last().getAttribute('src')), 'only the newest pass lies on the map');
+  await p.getByRole('button', { name: 'Timeline' }).click();
+  await p.locator('.timeline input[type=range]').last().fill('670');
+  check(await p.waitForFunction(() => { const v = [...document.querySelectorAll('.leaflet-satellite-pane img')]; return v.length === 1 && /satmaps\/1\//.test(v[0].src); }, null, { timeout: 5000 }).then(() => true, () => false), 'in the past it is the one of that time');
+  await p.locator('.timeline .chips button').nth(1).dispatchEvent('click'); await p.getByRole('button', { name: 'Timeline' }).click();
   await box.getByLabel('Picture strength').fill('40');
   check(await p.waitForFunction(() => getComputedStyle(document.querySelector('.leaflet-satellite-pane')).opacity === '0.4', null, { timeout: 5000 }).then(() => true, () => false), 'its strength can be set');
   check(await box.getByRole('button', { name: 'Grey' }).getAttribute('aria-pressed') === 'true' && await box.getByLabel('Wind at sea').isChecked(), 'grey map, clouds and weather are there from the beginning');
@@ -229,9 +267,9 @@ check(r.ok, 'the first account can be set up');
 }
 // Strength of the stations, the call sign book, the clock, the computer, the stored map.
 {
-  const p = await signIn(), t = Date.now(), pos = (category, source, lat) => ({ category, source, name: null, lat, lon: 9, alt: null, time: t - 60e3, freq: null, text: source, decoder: 'x', track: [[lat, 9, t - 60e3]] });
+  const p = await signIn(), t = Date.now(), pos = (category, source, lat, age = 60e3) => ({ category, source, name: null, lat, lon: 9, alt: null, time: t - age, freq: null, text: source, decoder: 'x', track: [[lat, 9, t - age]] });
   const local = process.env.OFFLINE_MAP, area = local && { km: 25, lat: 51.5, lon: 7.5, detail: 14, bytes: 135e6, day: '20261227', time: 1 };
-  await p.route('**/api/positions?**', (r) => r.fulfill({ json: [pos('aircraft', 'A1', 50), pos('aprs', 'B1', 51)] }));
+  await p.route('**/api/positions?**', (r) => r.fulfill({ json: [pos('aircraft', 'A1', 50, 20e3), pos('aircraft', 'A2', 50.5, 95e3), pos('aircraft', 'A3', 49, 300e3), pos('aprs', 'B1', 51, 300e3)] }));
   const asked = [];
   await p.route('**/api/calls?**', (r) => { asked.push(new URL(r.request().url()).searchParams); return r.fulfill({ json: [{ call: 'DL1XYZ', country: null, first: t, last: t, count: 1, freq: 145.5e6, mode: 'nfm', locator: null, peer: null, peer_time: null, name: 'Max', note: '', lat: 48, lon: 11, place: 'position', person: null }] }); });
   if (local) {
@@ -245,6 +283,14 @@ check(r.ok, 'the first account can be set up');
   await p.getByRole('button', { name: 'Layers', exact: true }).click();
   const box = p.locator('.maplayers'), mark = p.locator('.leaflet-marker-pane .mark.free');
   await mark.first().waitFor({ timeout: 8000 });
+  const planes = (n, timeout) => p.waitForFunction((n) => document.querySelectorAll('.leaflet-marker-pane .mark.free').length === n, n, { timeout }).then(() => true, () => false);
+  check(await planes(2, 3000), 'live, only aircraft of the last two minutes are there');
+  check(await planes(1, 40000), 'and they go when their time is over');
+  await p.getByRole('button', { name: 'Timeline' }).click();
+  await p.locator('.timeline input[type=range]').last().fill('671');
+  check(await planes(3, 5000), 'the past shows them all');
+  await p.locator('.timeline .chips button').nth(1).dispatchEvent('click'); await p.getByRole('button', { name: 'Timeline' }).click();
+  await planes(1, 5000);
   await box.locator('.slide', { hasText: 'Aircraft' }).locator('input').fill('30');
   await p.waitForTimeout(300);
   const other = await p.locator('.leaflet-marker-pane .mark:not(.free):not(.home)').first().evaluate((e) => Number(e.style.opacity));

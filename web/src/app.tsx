@@ -18,7 +18,7 @@ import { freqText } from './format';
 import { tr, type Key } from './i18n';
 import { fromLink } from './bands';
 import { InfosPage } from './infos';
-import { admin, edge, freq, info, listeners, online, planned, present, play, playing, pro, recording, refresh, stop, theme, toast, until, visit, visitor } from './state';
+import { admin, api, edge, freq, info, listeners, online, planned, present, play, playing, pro, recording, refresh, say, stop, theme, toast, until, visit, visitor } from './state';
 
 const MapPage = lazy(() => import('./map').then((m) => ({ default: m.MapPage })));
 const PAGES = ['listen', 'stations', 'plan', 'media', 'map', 'log', 'situation', 'infos', 'settings'] as const;
@@ -57,6 +57,13 @@ function ViewSwitch() {
   );
 }
 
+async function stopRecording() {
+  try {
+    const { busy } = await api<{ busy: { key: string } | null }>('GET', '/planner');
+    if (busy) await skip(busy.key);
+  } catch (e) { say((e as Error).message); }
+}
+
 export function App() {
   useEffect(() => void refresh(), []);
   const i = info.value;
@@ -66,14 +73,20 @@ export function App() {
   if (!i.user) return <Login setup={i.setup} name={i.name} />;
   const e = edge.value;
   const problem = !online.value ? tr('noHub') : e && !e.connected ? tr('noEdge') : e && !e.device.running ? `${tr('sdrStopped')}${e.device.error ? `: ${e.device.error}` : ''}` : null;
-  const notices = <>
+  // As long as it runs, on every page: it explains why the receiver does not follow.
+  const rec = recording.value;
+  const notices = <div class="notices">
     {problem && <div class="problem" role="alert">{problem}</div>}
-    {planned.value && planned.value.phase !== 'end' && <div class="problem planned" role="status">
+    {rec && <div class="problem planned recording" role="status">
+      <span><i class="lamp on" /> {tr('recRuns')} <b>{rec.name}</b>, {freqText(rec.freq)}, {until('recUntil', rec.end)}</span>
+      {admin.value && <button onClick={() => void stopRecording()}>{tr('stopRecording')}</button>}
+    </div>}
+    {planned.value && planned.value.phase !== 'end' && !(rec && planned.value.phase === 'start') && <div class="problem planned" role="status">
       <span>{planned.value.phase === 'start' ? tr('recNow') : tr(planned.value.retune ? 'recSoon' : 'recSoonHere')} <b>{planned.value.job.name}</b>, {freqText(planned.value.job.freq)}</span>
       {admin.value && <button onClick={() => { void skip(planned.value!.job.key); planned.value = null; }}>{tr(planned.value.phase === 'start' ? 'stopRecording' : 'skip')}</button>}
       <button aria-label={tr('close')} onClick={() => (planned.value = null)}>×</button>
     </div>}
-  </>;
+  </div>;
   // Who else has the page open, so nobody retunes under someone's feet unknowingly.
   const people = present.value;
   const others = people ? Math.max(0, listeners.value - people.length) : 0;

@@ -115,6 +115,9 @@ function area(sq: [[number, number], [number, number]], color: string, count: ()
 const large = (a: [string, unknown], b: [string, unknown]) => a[0].length - b[0].length;
 const stations = (name: string, n: number) => `${name} · ${n} ${tr(n === 1 ? 'stationOne' : 'stationMany')}`;
 
+/** Aircraft move on quickly: what was not heard for so long is somewhere else by now. The past shows them all. */
+const LIVE_AIRCRAFT = 120_000;
+
 export function MapPage() {
   const box = useRef<HTMLDivElement>(null);
   const layer = useRef<L.LayerGroup | null>(null);
@@ -206,7 +209,10 @@ export function MapPage() {
     places.value = new Map(places.peek()).set(key, { ...e, locator: e.data?.locator, course: e.data?.course ?? e.data?.track, speed: e.data?.speed, symbol: e.data?.symbol ?? old?.symbol, net: e.data?.net ?? old?.net, source: e.source, lat: e.lat, lon: e.lon, track });
   }), []);
 
-  const all = [...places.value.values()];
+  // Aircraft go by the clock, also when nothing new arrives.
+  const [, tick] = useState(0), live = until.value === null, now = serverNow();
+  useEffect(() => { if (!live) return; const t = every(5000, () => tick((x) => x + 1)); return () => t(); }, [live]);
+  const all = [...places.value.values()].filter((p) => !live || p.category !== 'aircraft' || now - p.time <= LIVE_AIRCRAFT);
   useEffect(() => {
     const g = layer.current;
     if (!g) return;
@@ -296,7 +302,7 @@ export function MapPage() {
       for (const l of x.layers) l.remove();
       shapes.current.delete(key);
     }
-  }, [places.value, hiddenCats.value, book.value, people.value, fixed.value, sites.value, lang.value, until.value, strength.value]);
+  }, [places.value, all.length, hiddenCats.value, book.value, people.value, fixed.value, sites.value, lang.value, until.value, strength.value]);
 
   const cats = [...new Set(all.map(kindOf))].sort();
   return (

@@ -1,12 +1,12 @@
 import { coastAt, locate, pressures, stationAt, stepAt, strongest as strongestIn } from '../src/chart';
-import { dayOf } from '../src/satday';
+import { newest } from '../src/satday';
 import { inside, NETWORKS } from '../src/presets';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 (globalThis as any).localStorage = { getItem: () => 'en', setItem() {} };
 (globalThis as any).document = { documentElement: {} };
 const { brief, inARow, moved, searched, since, parseFreq, freqText, km, wav, compass } = await import('../src/format');
-const { BANDS, BLOCKS, PRESETS, SCANS, bandAt, dataMode, fromLink, identify, linkTo, lookAt, PARTS, programMode, snap, square, together, usualMode } = await import('../src/bands');
+const { BANDS, BLOCKS, PRESETS, SCANS, bandAt, dataMode, fromLink, DIGITAL, identify, linkTo, lookAt, metres, PARTS, programMode, snap, square, together, usualMode } = await import('../src/bands');
 
 test('frequency input', () => {
   const cases: [string, number | null][] = [
@@ -59,6 +59,15 @@ test('every amateur band has a button, and the whole range has no gaps', () => {
   // A wide part starts at the left edge of the picture, a narrow one lies completely inside and off the middle.
   assert.equal(lookAt({ from: 470e6, to: 694e6, name: PARTS[0].name }, 2e6), 471e6);
   assert.ok(Math.abs(lookAt({ from: 144e6, to: 144.2e6, name: PARTS[0].name }, 2e6) - 144.5e6) < 1);
+});
+test('digital modes: every frequency of a decoder lies in a band, and is heard in the right way', async () => {
+  const { readFileSync } = await import('node:fs');
+  for (const m of DIGITAL) for (const id of m.from) {
+    const text = readFileSync(`../plugins/${id}.toml`, 'utf8'), list = m.usual ?? JSON.parse(/^frequencies = (\[.*\])/m.exec(text)![1]) as number[];
+    assert.ok(list.length > 1, id);
+    for (const f of list) { assert.match(metres(f), /^\d+ c?m$/, `${id} ${f}`); assert.equal(dataMode(f, id), id === 'sstv-fm' ? 'nfm' : 'usb', `${id} ${f}`); }
+  }
+  assert.deepEqual([metres(7.074e6), metres(144.489e6), metres(474.2e3)], ['40 m', '2 m', '630 m']);
 });
 test('signals are named and tuned correctly', () => {
   const s = (low: number, high: number, peak = (low + high) / 2) => ({ id: 1, active: true, low, high, peak, center: (low + high) / 2, snr: 20, since: 0, last: 0 });
@@ -221,12 +230,12 @@ test('many messages of one kind leave the others alone', async () => {
   assert.deepEqual(mixed(l.slice(0, 3), 60, 15).map((e) => e.id), [500, 499, 498]);
 });
 
-test('satellite pictures of one day lie on the map, the newest on top', () => {
+test('only the newest satellite picture lies on the map, in the past the one of that time', () => {
   const p = (recording: number, h: number, layers: any = { clouds: [[0, 0], [1, 1]] }) => ({ recording, name: '', time: h * 3600e3, layers });
   const v = [p(4, 60), p(3, 50, {}), p(2, 40), p(1, 30)];
-  assert.deepEqual(dayOf(v, 'clouds', null).map((x) => x.recording), [2, 4]);
-  assert.deepEqual(dayOf(v, 'clouds', 45 * 3600e3).map((x) => x.recording), [1, 2]);
-  assert.deepEqual(dayOf(v, 'color', null), []);
+  assert.deepEqual(newest(v, 'clouds', null)?.recording, 4);
+  assert.deepEqual(newest(v, 'clouds', 45 * 3600e3)?.recording, 2);
+  assert.deepEqual([newest(v, 'color', null), newest(v, 'clouds', 90 * 3600e3), newest(v, 'clouds', 20 * 3600e3)], [null, null, null]);
 });
 test('presets of additional receivers reach their channels, away from the middle', () => {
   const of: Record<string, [number[], number]> = { meshtastic: [[869.525e6], 150e3], meshcore: [[869.618e6], 45e3], reticulum: [[869.462e6], 65e3], aprs: [[144.8e6, 145.825e6], 8e3] };

@@ -46,6 +46,10 @@ export const SERVICES: Service[] = [
   text(5, ONE, 'Gale warnings, North Sea and Baltic', 'Sturmwarnungen Nord- und Ostsee', '00:00', '03:00', '06:00', '09:00', '12:00', '15:00', '18:00', '21:00'),
   text(25, ONE, 'Sea weather report, North Sea and Baltic', 'Seewetterbericht Nord- und Ostsee', '00:05', '03:05', '05:35', '08:35', '11:35', '14:35', '17:35', '20:35'),
   text(30, TWO, 'Gale warnings and sea weather report', 'Sturmwarnungen und Seewetterbericht', '05:00', '06:00', '09:00', '12:00', '15:00', '18:00', '21:00'),
+  // Second programme, edition 09/2023; the map takes wind and measurements from these.
+  text(5, TWO, 'Station reports, North Sea and Baltic', 'Stationsmeldungen Nord- und Ostsee', '01:25', '04:25', '05:30', '07:25', '10:25', '13:25', '16:25', '19:25', '22:25'),
+  text(25, TWO, 'Baltic, wind and waves for 5 days', 'Ostsee, Wind und Wellen für 5 Tage', '00:30', '10:35', '15:45', '21:55'),
+  text(25, TWO, 'North Sea, wind and waves for 5 days', 'Nordsee, Wind und Wellen für 5 Tage', '00:55', '11:00', '16:35', '22:35'),
   text(25, ONE, 'Baltic, forecast for 5 days', 'Ostsee, Vorhersage für 5 Tage', '03:30', '15:05'),
   text(20, ONE, 'North Sea, forecast for 5 days', 'Nordsee, Vorhersage für 5 Tage', '03:55', '15:30'),
   navtex('S', 518, 'Pinneberg'), navtex('L', 490, 'Pinneberg'), navtex('P', 518, 'Den Helder'), navtex('T', 518, 'Oostende'),

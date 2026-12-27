@@ -25,7 +25,7 @@ What exists and how it was checked. Please keep this honest: "works" means it wa
 | FANET | works with generated signals | nothing certain on air: four packets in one night at -13 dB without a position, each from another device, are probably noise that passed the checksum |
 | RTTY of amateurs | works with generated signals | generated signals; nothing decoded on air yet |
 | Weather page: warnings, outlook by day, wind map, situation, coast, measurements | works, young | automated tests; real reports of one night (45 pieces from 147.3 kHz and NAVTEX), compared with their text; browser test on a desktop and a telephone size. It only knows what was received while the receiver was on these frequencies |
-| Weather service RTTY, long wave | works | on air, 147.3 kHz: sea forecast read from a recording; both polarities are tried |
+| Weather service RTTY, long wave | works | on air, 147.3 kHz: a whole sea forecast without a wrong letter; one filter per tone since 2026-12-27, before that numbers were often wrong; both polarities are tried |
 | Weather service RTTY, short wave | works, young | the text filter against noise was too strict: tables with much west wind and the loop between the reports were thrown away. With the corrected filter a recording made on air on 4583 kHz on 2026-12-20 gives the loop with the call signs DDK2, DDH7 and DDK9; a whole report on short wave has not been seen yet |
 | NAVTEX | works | on air, 518 kHz; generated signals |
 | SITOR-B, PSK31 | works with generated signals | generated signals |
@@ -35,7 +35,7 @@ What exists and how it was checked. Please keep this honest: "works" means it wa
 | SSTV | works with generated signals | a generated picture (Martin 1) came back complete; nothing received on air yet, in 150 minutes on short wave. Noise was stored as a picture twice on 2026-12-21; both, and an older one, are rejected since then, while the weak real picture from UmKA-1 passes the same check |
 | Weather fax | works, young | own decoder for weak signals, which needs neither the start tone nor the beginning. First chart from the air 2026-12-21 10:45 to 11:05 on 3855 kHz: sea surface temperatures of the North Sea, date and coast lines readable, small print partly. It was decoded from a recording; 14 minutes of steady tone between charts gave no false chart. While it arrives it builds up in a small window on the waterfall, from about 40 s after its beginning (SSTV likewise, tested with a generated picture). The finished chart appears about two minutes after its end, so a planned recording should run a few minutes longer |
 | ACARS, VDL2 (off by default) | work | on air |
-| JS8 | works | on air on 2026-12-19, 7.078 MHz: three lines of one station with call sign and locator; nothing in most other hours |
+| JS8 | works | on air on 7.078 MHz. Until 2026-12-27 contacts and free text were marked unverified and stayed hidden; now the pieces of a message are put together and shown. Joining is covered by automated tests |
 | JT9, JT65, FST4, Q65, PSK63, DSC, pagers, DAPNET, tones, DFM, M10, M20 | untested | the programs start or are installed separately; no decode seen yet |
 | DMR while listening, with voice | works | on air and with a recording; voice needs a separately installed codec server |
 | D-Star | works | on air, 145.5875 MHz: three calls with call sign and text, 2026-12-16 and 2026-12-19 |

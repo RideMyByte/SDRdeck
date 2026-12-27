@@ -37,8 +37,8 @@ export const BANDS: Band[] = [
   { from: 70.15 * M, to: 70.2 * M, name: t('4 m amateur', '4 m Amateurfunk'), mode: 'usb', step: 100, group: 'amateur' },
   { from: 87.5 * M, to: 108 * M, name: t('FM radio', 'UKW-Radio'), mode: 'wfm', step: 100 * k, group: 'broadcast' },
   { from: 137 * M, to: 138 * M, name: t('Weather satellites', 'Wettersatelliten'), mode: 'nfm', step: 5 * k, group: 'space' },
-  { from: 144 * M, to: 144.4 * M, name: t('2 m amateur (SSB)', '2 m Amateurfunk (SSB)'), mode: 'usb', step: 100, group: 'amateur' },
-  { from: 144.4 * M, to: 145.8 * M, name: t('2 m amateur', '2 m Amateurfunk'), mode: 'nfm', step: 12.5 * k, group: 'amateur' },
+  { from: 144 * M, to: 144.491 * M, name: t('2 m amateur (SSB)', '2 m Amateurfunk (SSB)'), mode: 'usb', step: 100, group: 'amateur' },
+  { from: 144.491 * M, to: 145.8 * M, name: t('2 m amateur', '2 m Amateurfunk'), mode: 'nfm', step: 12.5 * k, group: 'amateur' },
   { from: 145.8 * M, to: 146 * M, name: t('2 m satellites', '2 m Satelliten'), mode: 'nfm', step: 5 * k, group: 'space' },
   { from: 149.01875 * M, to: 149.11875 * M, name: t('Freenet (Germany)', 'Freenet'), mode: 'nfm', step: 12.5 * k, base: 149.025 * M, group: 'citizen' },
   { from: 174 * M, to: 240 * M, name: t('Digital radio (DAB+)', 'Digitalradio (DAB+)'), mode: 'dab', step: 1712 * k, group: 'broadcast' },
@@ -82,6 +82,16 @@ export const PRESETS: PresetGroup[] = [
   { id: 'emergency', title: t('In an emergency', 'Für den Notfall'), hint: t('What can still be heard when power and internet are down', 'Was noch zu hören ist, wenn Strom und Internet ausfallen'), presets: [p(98 * M, 'wfm', 'Public radio on FM', 'Öffentlich-rechtliches UKW-Radio'), p(27.005 * M, 'nfm', 'CB channel 4', 'CB-Kanal 4'), p(26.985 * M, 'nfm', 'CB channel 3 (3-3-3 rule)', 'CB-Kanal 3 (3-3-3-Regel)'), p(446.03125 * M, 'nfm', 'PMR channel 3 (3-3-3 rule)', 'PMR-Kanal 3 (3-3-3-Regel)'), p(145.5 * M, 'nfm', '2 m calling channel', '2-m-Anrufkanal'), p(3.76 * M, 'lsb', '80 m emergency centre', '80-m-Notfunkfrequenz'), p(7.11 * M, 'lsb', '40 m emergency centre', '40-m-Notfunkfrequenz'), p(14.3 * M, 'usb', '20 m emergency centre', '20-m-Notfunkfrequenz')] },
   { id: 'all', title: t('Everything', 'Alles'), hint: t('The whole range of the receiver, from one end to the other', 'Der ganze Bereich des Empfängers, von einem Ende zum anderen'), presets: [] },
 ];
+
+/** Digital modes of amateurs. Those that send on fixed frequencies have them in their decoder; for the others these are the usual parts of the bands. */
+export const DIGITAL: { id: string; name: string; from: string[]; usual?: number[] }[] = [
+  { id: 'ft8', name: 'FT8', from: ['ft8'] }, { id: 'ft4', name: 'FT4', from: ['ft4'] }, { id: 'wspr', name: 'WSPR', from: ['wspr'] }, { id: 'js8', name: 'JS8', from: ['js8'] },
+  { id: 'psk31', name: 'PSK31', from: ['psk31'], usual: [1838, 3580, 7040, 10142, 14070, 18100, 21080, 24920, 28120].map((f) => f * k) },
+  { id: 'rtty', name: 'RTTY', from: ['rtty'], usual: [3580, 7040, 14080, 21080, 28080].map((f) => f * k) },
+  { id: 'sstv', name: 'SSTV', from: ['sstv', 'sstv-fm'] },
+];
+/** "40 m" for a frequency in an amateur band. */
+export const metres = (f: number) => BANDS.find((b) => f >= b.from && f <= b.to && /^\d+ c?m /.test(b.name.en))?.name.en.match(/^\d+ c?m/)?.[0] ?? '';
 
 /**
  * The whole range without gaps, to look around in. A name tells what is mainly found there. Not part of

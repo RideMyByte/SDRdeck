@@ -11,7 +11,7 @@ import { ago, since } from './format';
 import { lang, tr, type Key } from './i18n';
 import { every } from './poll';
 import { num, span, wind } from './report';
-import { dayOf, type Layer } from './satday';
+import { newest as lastPass, type Layer } from './satday';
 import { allowed, LAYERS, maps, stamp, title, useMaps } from './satmap';
 import { api, events, stored, type Ev } from './state';
 import { seaName } from './weather';
@@ -23,8 +23,7 @@ interface Choice { picture: Layer | null; ground: number; opacity: number; weath
 const choice = stored<Choice>('mapLayers2', { picture: 'clouds', ground: 100, opacity: 80, weather: 80, kinds: KINDS.map((k) => k[0]) });
 const change = (c: Partial<Choice>) => (choice.value = { ...choice.value, ...c });
 const open = signal(false);
-/** Passes that were taken away one by one, and hours from now for the wind; both start anew with the page. */
-const without = signal<Set<number>>(new Set());
+/** Hours from now for the wind; starts anew with the page. */
 const ahead = signal(0);
 const reports = signal<Ev[]>([]);
 
@@ -61,7 +60,7 @@ export function Layers({ map, until, kinds }: { map: { current: L.Map | null }; 
   const now = until ?? serverNow(), time = Math.round(now / 600e3) * 600e3, target = time + ahead.value * HOUR;
 
   // Pictures
-  const on = useRef(new Map<string, L.ImageOverlay>()), passes = maps.value?.passes ?? [], day = c.picture && use ? dayOf(passes, c.picture, until) : [], visible = day.filter((p) => !without.value.has(p.recording));
+  const on = useRef(new Map<string, L.ImageOverlay>()), passes = maps.value?.passes ?? [], pass = c.picture && use ? lastPass(passes, c.picture, until) : null;
   useEffect(() => {
     const m = map.current;
     if (!ready || !m) return;
@@ -71,19 +70,15 @@ export function Layers({ map, until, kinds }: { map: { current: L.Map | null }; 
     m.getPane('weather')!.style.opacity = String(c.weather / 100);
     m.getPane('tilePane')!.style.opacity = String(c.ground / 100);
   }, [ready, c.opacity, c.weather, c.ground]);
-  const shown = visible.map((p) => p.recording).join();
   useEffect(() => {
     const m = map.current;
     if (!ready || !m) return;
-    const want = new Map(visible.map((p) => [`${p.recording} ${c.picture} ${p.time}`, p]));
+    const want = new Map(pass ? [[`${pass.recording} ${c.picture} ${pass.time}`, pass]] : []);
     for (const [k, o] of on.current) if (!want.has(k)) { o.remove(); on.current.delete(k); }
-    let z = 1;
     for (const [k, p] of want) {
-      let o = on.current.get(k);
-      if (!o) { o = L.imageOverlay(`/api/satmaps/${p.recording}/${c.picture}?t=${p.time}`, p.layers[c.picture!]!, { pane: 'satellite', alt: `${p.name} ${stamp(p.time)}` }).addTo(m); on.current.set(k, o); }
-      o.setZIndex(z++);
+      if (!on.current.has(k)) on.current.set(k, L.imageOverlay(`/api/satmaps/${p.recording}/${c.picture}?t=${p.time}`, p.layers[c.picture!]!, { pane: 'satellite', alt: `${p.name} ${stamp(p.time)}` }).addTo(m));
     }
-  }, [ready, passes, c.picture, shown]);
+  }, [ready, c.picture, pass?.recording, pass?.time]);
 
   // Reports
   const active = use && c.kinds.length > 0, newest = events.value.find((e) => e.category === 'weather')?.id, long = until !== null && serverNow() - until > 6 * HOUR;
@@ -142,7 +137,7 @@ export function Layers({ map, until, kinds }: { map: { current: L.Map | null }; 
 
   const seen = winds.map((w) => w.x.seen), flip = (k: Kind) => change({ kinds: c.kinds.includes(k) ? c.kinds.filter((x) => x !== k) : [...c.kinds, k] });
   const times = (<>
-    {c.picture && visible.length > 0 && <p><b>{title(c.picture)}:</b> {[...visible].reverse().map((p) => `${stamp(p.time)} (${ago(p.time)})`).slice(0, 3).join(' · ')}{visible.length > 3 && ` + ${visible.length - 3}`}</p>}
+    {c.picture && pass && <p><b>{title(c.picture)}:</b> {stamp(pass.time)} ({ago(pass.time)}), {pass.name}</p>}
     {c.kinds.includes('wind') && d && <p><b>{tr('lyWindOf')}:</b> {seen.length ? `${tr('lyFor')} ${stamp(target)}, ${tr('lyReceived')} ${stamp(Math.max(...seen))}` : tr('lyNoWind')}</p>}
     {c.kinds.includes('warnings') && warned && <p><b>{tr('lyWarnings')}:</b> {tr('lyReceived')} {stamp(warned.time)} ({ago(warned.time)})</p>}
     {c.kinds.includes('pressure') && situation && <p><b>{tr('lySituation')}:</b> {tr('lyReceived')} {stamp(situation.time)} ({ago(situation.time)})</p>}
@@ -150,7 +145,7 @@ export function Layers({ map, until, kinds }: { map: { current: L.Map | null }; 
   const slide = (name: Key, value: number, set: (v: number) => void) => <label class="slide">{tr(name)}<input type="range" min={0} max={100} step={5} value={value} onInput={(e) => set(Number(e.currentTarget.value))} /><output>{value} %</output></label>;
   // On the map only the age; the times are in the panel.
   const old = [
-    c.picture && visible.length > 0 && [title(c.picture), [...visible].reverse().slice(0, 3).map((p) => since(p.time, now)).join(' · ')],
+    c.picture && pass && [title(c.picture), since(pass.time, now)],
     c.kinds.includes('wind') && seen.length > 0 && [tr('lyWindOf'), since(Math.max(...seen), now) + (ahead.value ? ` · +${ahead.value} h` : '')],
     c.kinds.includes('warnings') && warned && [tr('lyWarnings'), since(warned.time, now)],
     c.kinds.includes('pressure') && situation && [tr('lySituation'), since(situation.time, now)],
@@ -165,7 +160,7 @@ export function Layers({ map, until, kinds }: { map: { current: L.Map | null }; 
       {shownGround.value !== 'outline' && slide('lyGround', c.ground, (v) => change({ ground: v }))}
       {use && <><h3>{tr('satPictures')}</h3>
       <div class="chips"><button class="chip" aria-pressed={!c.picture} onClick={() => change({ picture: null })}>{tr('lyNone')}</button>{LAYERS.filter((l) => passes.some((p) => p.layers[l])).map((l) => <button key={l} class="chip" aria-pressed={c.picture === l} onClick={() => change({ picture: l })}>{title(l)}</button>)}</div>
-      {c.picture && <><p class="muted"><small>{tr('lyTaken')}:</small></p>{[...day].reverse().map((p) => <label key={p.recording} class="check"><input type="checkbox" checked={!without.value.has(p.recording)} onChange={() => { const s = new Set(without.value); if (!s.delete(p.recording)) s.add(p.recording); without.value = s; }} /><span>{stamp(p.time)} <small class="muted">{ago(p.time)} · {p.name}</small></span></label>)}{slide('lyPicture', c.opacity, (v) => change({ opacity: v }))}</>}
+      {c.picture && <><p class="muted"><small>{pass ? `${tr('lyTaken')} ${stamp(pass.time)} (${ago(pass.time)}), ${pass.name}` : tr('lyNoPicture')}</small></p>{slide('lyPicture', c.opacity, (v) => change({ opacity: v }))}</>}
       <h3>{tr('lyReports')}</h3>
       {KINDS.map(([k, name]) => <label key={k} class="check"><input type="checkbox" checked={c.kinds.includes(k)} onChange={() => flip(k)} />{tr(name)}</label>)}
       {c.kinds.length > 0 && slide('lyWeather', c.weather, (v) => change({ weather: v }))}

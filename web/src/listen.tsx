@@ -1,7 +1,7 @@
 import { serverNow } from './clock';
 import { Arriving } from './arriving';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { bandAt, dataMode, identify, isDigital, isSpur, lookAt, PARTS, PRESETS, voiceBand, type Mode } from './bands';
+import { bandAt, dataMode, DIGITAL, identify, isDigital, isSpur, lookAt, metres, PARTS, PRESETS, voiceBand, type Mode } from './bands';
 import { nowPlaying, programsAt, radioAt, useSchedule } from './onair';
 import { Block, dabName, Stations, waitText } from './dab';
 import { Catalogue } from './catalogue';
@@ -11,6 +11,7 @@ import { About } from './about';
 import { WhoIsHere } from './calls';
 import { Scanner } from './scan';
 import { EventRow } from './events';
+import { showMessages } from './log';
 import { mixed } from './recent';
 import { ago, digits, freqText, parseFreq } from './format';
 import { category, decoderName, lang, tr, type Key } from './i18n';
@@ -137,6 +138,37 @@ function Everything({ min, max }: { min: number; max: number }) {
     <div class="chips">{PARTS.filter((x) => x.to > min && x.from < max).map((x) => <button key={x.from} class="chip" disabled={!s.full} aria-pressed={s.center >= x.from && s.center < x.to} onClick={() => lookAround(lookAt(x, s.usable))}>{x.name[l]}<small>{range(Math.max(x.from, min), Math.min(x.to, max))}</small></button>)}</div>
   </>;
 }
+/** The RTTY decoder looks through 10 kHz at once, and is given the middle of it. */
+const RTTY_MIDDLE = 5050;
+let starting = 0;
+/** Start a decoder once the receiver has arrived. Whoever may not do that still hears the signal. */
+function startThere(id: string, f: number) {
+  clearInterval(starting);
+  if (!mayPan()) return;
+  let left = 20;
+  starting = window.setInterval(() => {
+    if (!left-- || freq.value !== f) return clearInterval(starting);
+    if (Math.abs(f + RTTY_MIDDLE - span.value.center) > span.value.usable / 2 - RTTY_MIDDLE) return;
+    clearInterval(starting);
+    void api('POST', '/decoders/run', { id, freq: f + RTTY_MIDDLE }).then(loadDecoders).catch((e) => say((e as Error).message));
+  }, 500);
+}
+const digitalMode = stored<string>('digitalMode', 'ft8');
+/** Digital modes of amateurs: first the mode, then the band. */
+function Digital({ min, max }: { min: number; max: number }) {
+  useEffect(() => void loadDecoders(), []);
+  const list = decoders.value.decoders.filter((d) => d.available && d.enabled), modes = DIGITAL.filter((x) => list.some((d) => x.from.includes(d.id)));
+  const now = modes.find((x) => x.id === digitalMode.value) ?? modes[0];
+  if (!now) return null;
+  const at = now.usual?.map((f) => [f, now.id] as const) ?? list.filter((d) => now.from.includes(d.id)).flatMap((d) => d.frequencies.map((f) => [f, d.id] as const));
+  return <>
+    <h3>{tr('hamDigital')}</h3>
+    <div class="chips" role="group" aria-label={tr('hamDigital')}>{modes.map((x) => <button key={x.id} class="chip" aria-pressed={x === now} onClick={() => (digitalMode.value = x.id)}>{x.name}</button>)}</div>
+    <p class="muted">{tr(now.id === 'psk31' ? 'hamPsk' : now.id === 'rtty' ? 'hamRtty' : 'hamAuto')}</p>
+    <div class="chips">{at.filter(([f]) => f >= min && f <= max).sort((a, b) => a[0] - b[0]).map(([f, id]) => <button key={f} class="chip" aria-pressed={freq.value === f} onClick={() => { hear(f, dataMode(f, id)); if (id === 'rtty') startThere(id, f); }}>{metres(f)}<small>{freqText(f)}</small></button>)}</div>
+    <p><button class="link" onClick={() => showMessages(list.find((d) => d.id === now.from[0])?.category ?? 'spot', now.from.length === 1 ? now.from[0] : '')}>{tr('hamShow')} {now.name}</button></p>
+  </>;
+}
 function Presets() {
   const [open, setOpen] = useState<string | null>(null);
   const l = lang.value, i = edge.value?.device.info, [min, max] = i && i.freq_max > i.freq_min ? [i.freq_min, i.freq_max] : [0, Infinity];
@@ -147,6 +179,7 @@ function Presets() {
         <div key={g.id} class={`card ${g.id} ${open === g.id ? 'open' : ''}`}>
           <button class="head" aria-expanded={open === g.id} onClick={() => setOpen(open === g.id ? null : g.id)}><Icon of={SIGNS[g.id] ?? 'radio'} /><b>{g.title[l]}</b><small>{g.hint[l]}</small></button>
           {open === g.id && g.id === 'dab' ? <Stations /> : open === g.id && g.id === 'fm' ? <FmStations /> : open === g.id && g.id === 'data' ? <Catalogue /> : open === g.id && g.id === 'all' ? <Everything min={min} max={max} /> : open === g.id && <div class="chips">{g.presets.filter((p) => p.freq >= min && p.freq <= max).map((p) => <button key={p.name.en} class="chip" aria-pressed={freq.value === p.freq} onClick={() => hear(p.freq, p.mode)}>{p.name[l]}<small>{freqText(p.freq)}</small></button>)}</div>}
+          {open === g.id && g.id === 'ham' && <Digital min={min} max={max} />}
         </div>))}
       </div>
     </section>
