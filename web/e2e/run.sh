@@ -19,7 +19,7 @@ for _ in $(seq 60); do
   sleep .5
 done
 [ -n "$code" ] || { cat "$dir/hub.log"; echo "the hub did not start"; exit 1; }
-BASE=http://127.0.0.1:18080 PUBLIC=http://127.0.0.1:18081 CODE=$code timeout 360 node web/e2e/pages.mjs
+BASE=http://127.0.0.1:18080 PUBLIC=http://127.0.0.1:18081 CODE=$code timeout 480 node web/e2e/pages.mjs
 result=$?
 [ $result = 0 ] || tail -n 20 "$dir/hub.log" "$dir/edge.log"
 exit $result

@@ -175,6 +175,63 @@ check(r.ok, 'the first account can be set up');
   check(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'nothing sticks out of the page');
   await p.context().close();
 }
+// The whole spectrum on one scale.
+{
+  const p = await signIn();
+  const shot = (name) => process.env.SHOTS && p.screenshot({ path: `${process.env.SHOTS}/${name}.png`, fullPage: false });
+  await p.locator('.switch.view button').nth(1).click();
+  await p.evaluate(() => { location.hash = '#/bands'; });
+  const chart = p.locator('.strip-of'), text = (sel) => chart.locator(sel).allTextContents().then((t) => t.join('|'));
+  await chart.locator('.block').first().waitFor();
+  check(await chart.locator('.lane').count() === 9 && /kHz/.test(await text('.tick text')) && /THz|GHz/.test(await text('.tick text')), 'all services from kHz to THz are on one scale');
+  check(await chart.locator('.sdr').count() === 1 && await chart.locator('.reach').count() === 1, 'the receiver and its range have their own rows');
+  check(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the scale fits on a phone');
+  await shot('bands-phone');
+  await p.getByRole('searchbox').fill('40 m');
+  await p.locator('.blocks button', { hasText: '40 m' }).first().click();
+  check(/CW|Morse/.test(await text('.piece text')) && /SSB|Voice/.test(await text('.piece text')) && /7\.04 – 7\.06 MHz/.test(await p.locator('.chosen').innerText()), 'an amateur band shows its parts');
+  await shot('bands-40m');
+  await p.getByRole('searchbox').fill('Telekom'); await p.locator('.blocks button', { hasText: '1800 MHz ↓' }).click();
+  check(/Telekom[^]*O2[^]*Vodafone/.test(await text('.piece text')) && await p.locator('.chosen a').count() === 0, 'mobile networks have their owners, without a button to listen');
+  await p.getByRole('searchbox').fill('145.5'); await p.getByRole('searchbox').press('Enter');
+  check(/2 m/.test(await p.locator('.chosen h2').innerText()), 'a frequency finds its band');
+  await p.getByRole('searchbox').fill('');
+  await p.getByRole('button', { name: 'Everything', exact: true }).click();
+  const b = await chart.boundingBox(), label = () => chart.locator('svg').getAttribute('aria-label'), all = await label();
+  await p.mouse.move(b.x + b.width / 2, b.y + 60); await p.mouse.wheel(0, -600); await p.waitForTimeout(200);
+  const near = await label();
+  await p.mouse.down(); await p.mouse.move(b.x + b.width / 2 - 90, b.y + 60, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(200);
+  check(near !== all && await label() !== near, 'the wheel zooms and dragging moves');
+  await p.setViewportSize({ width: 1300, height: 900 }); await p.getByRole('button', { name: 'Everything', exact: true }).click(); await p.waitForTimeout(400); await shot('bands-wide');
+  await p.getByRole('button', { name: 'Mobile networks', exact: true }).click(); await p.waitForTimeout(200); await shot('bands-mobile');
+  await p.getByRole('button', { name: 'Our receiver', exact: true }).click(); await p.waitForTimeout(200); await shot('bands-own');
+  // Three antennas, one of them only for a narrow part inside the range of another.
+  const saved = await p.evaluate(async () => {
+    const s = await (await fetch('/api/settings')).json(), before = JSON.stringify(s), port = (n) => `Antenna ${n}`;
+    s.antennas = [['C', 'Loop', 0, 30e6], ['A', 'Discone', 30e6, 2e9], ['B', 'Dipole', 0, 0]].map(([n, name, from, to]) => ({ port: port(n), name, setup: '', from, to }));
+    s.rules = [{ name: '', from: 137e6, to: 138e6, tuning: { antenna: port('B') } }];
+    const r = await fetch('/api/settings', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(s) });
+    localStorage.setItem('lang', 'de'); localStorage.setItem('theme', '{"v":"dark"}');
+    return r.ok && before;
+  });
+  await p.reload(); await chart.locator('.aerial').first().waitFor({ timeout: 9000 }).catch(() => {});
+  const rows = (await chart.locator('.aerial text').allTextContents()).join('|');
+  check(!!saved && /Loop/.test(rows) && /Discone/.test(rows) && /Dipole/.test(rows), 'every antenna has its row, also one for a narrow part');
+  await shot('bands-antennas');
+  await p.evaluate(async (body) => { await fetch('/api/settings', { method: 'PUT', headers: { 'content-type': 'application/json' }, body }); localStorage.setItem('lang', 'en'); localStorage.setItem('theme', '{"v":"system"}'); }, saved);
+  await p.reload();
+  await p.getByRole('searchbox').fill('FM radio'); await p.locator('.blocks button', { hasText: 'FM radio' }).first().click(); await p.locator('.chosen a.chip').first().click();
+  check(await at(p, 97.75e6) && /listen/.test(p.url()), 'a band can be listened to from here');
+  // A listener sees the chart without the parts for administrators.
+  await p.evaluate(() => fetch('/api/users', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'ear', password: 'correct horse', role: 'listener' }) }));
+  const q = await visit(base), refused = [];
+  q.on('response', (x) => { if (x.status() === 403) refused.push(x.url()); });
+  await q.locator('input[name=name]').fill('ear'); await q.locator('input[type=password]').fill('correct horse'); await q.locator('form button').first().click(); await connected(q);
+  await q.evaluate(() => { localStorage.setItem('pro', '{"v":true}'); location.hash = '#/bands'; location.reload(); });
+  const drawn = await q.locator('.strip-of .sdr').waitFor({ timeout: 20000 }).then(() => true, () => false);
+  check(drawn && await q.locator('.strip-of .aerial').count() === 0 && !refused.length, `a listener sees the receiver, and nothing is refused${refused.length ? `: ${refused}` : ''}`);
+  await q.context().close(); await p.context().close();
+}
 // Additional receivers: one in the network by hand, one that the hub starts itself.
 {
   const p = await signIn();
@@ -206,7 +263,7 @@ check(r.ok, 'the first account can be set up');
   check(await bar.waitFor({ timeout: 45000 }).then(() => true, () => false) && /Trial.*98\.4/.test(await bar.innerText()), 'a running recording is announced');
   await p.reload();
   let all = true;
-  for (const page of ['listen', 'stations', 'plan', 'media', 'map', 'log', 'situation', 'infos', 'settings']) {
+  for (const page of ['listen', 'bands', 'stations', 'plan', 'media', 'map', 'log', 'situation', 'infos', 'settings']) {
     await p.evaluate((h) => { location.hash = `#/${h}`; }, page);
     all &&= await p.locator(`main.page-${page}`).waitFor({ timeout: 8000 }).then(() => bar.waitFor({ timeout: 8000 })).then(() => true, () => false);
   }

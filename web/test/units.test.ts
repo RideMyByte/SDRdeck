@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 (globalThis as any).localStorage = { getItem: () => 'en', setItem() {} };
 (globalThis as any).document = { documentElement: {} };
-const { brief, inARow, moved, searched, since, parseFreq, freqText, km, wav, compass } = await import('../src/format');
+const { freqRange, brief, inARow, moved, searched, since, parseFreq, freqText, km, wav, compass } = await import('../src/format');
 const { BANDS, BLOCKS, PRESETS, SCANS, bandAt, dataMode, fromLink, DIGITAL, identify, linkTo, lookAt, metres, PARTS, programMode, snap, square, together, usualMode } = await import('../src/bands');
 
 test('frequency input', () => {
@@ -262,4 +262,48 @@ test('stations and coasts are found in spite of one damaged character', () => {
   assert.deepEqual([strongestIn('SW TO W 7 SOON'), strongestIn('SUEDWEST 6, DABEI BOEEN VON 8 BEAUFORT.'), strongestIn('NO WARNING.')], [7, 8, 0]);
   const s: any = { steps: [{ time: 12 * 3600e3, from: 90, force: [4, 5] }, { time: 24 * 3600e3, from: 180, force: null }] };
   assert.deepEqual([stepAt(s, 13 * 3600e3)?.from, stepAt(s, 20 * 3600e3)?.from, stepAt(s, 31 * 3600e3)], [90, 180, null]);
+});
+
+const spectrum = await import('../src/spectrum');
+test('spectrum: every block is complete and inside the scale', () => {
+  const { BLOCKS: all, LANES, LOWEST, HIGHEST } = spectrum;
+  for (const b of all) {
+    const id = `${b.lane} ${b.name.en} ${b.from}`;
+    assert.ok(b.from >= LOWEST && b.from < b.to && b.to <= HIGHEST, id);
+    assert.ok(LANES.includes(b.lane) && b.name.en && b.name.de, id);
+    b.pieces.forEach((p, i) => assert.ok(p.from < p.to && p.from >= b.from && p.to <= b.to && (!i || p.from === b.pieces[i - 1].to), `${id}: ${p.name.en} ${p.from}`));
+    if (b.pieces.length) assert.deepEqual([b.pieces[0].from, b.pieces.at(-1)!.to], [b.from, b.to], id);
+    for (const s of b.spots) assert.ok(s.freq >= b.from && s.freq <= b.to, `${id}: ${s.name.en}`);
+    // What is not meant for the public can only be looked at.
+    if (b.lane === 'authority' || b.lane === 'mobile' || b.lane === 'business') assert.ok(!b.mode && b.spots.every((s) => !s.mode), id);
+  }
+});
+test('spectrum: the amateur bands are those of the tuner', () => {
+  const ham = spectrum.BLOCKS.filter((b) => b.lane === 'amateur');
+  for (const b of BANDS.filter((x) => x.group === 'amateur')) assert.ok(ham.some((h) => h.from <= b.from && h.to >= b.to), b.name.en);
+  const forty = ham.find((b) => b.name.en === '40 m')!;
+  assert.deepEqual([forty.pieces[0].use, forty.pieces[0].to, forty.pieces.at(-1)!.use], ['cw', 7.04e6, 'voice']);
+});
+test('spectrum: the networks own as much as the regulator lists', () => {
+  const sum = (net: string, a: number, b: number) => spectrum.BLOCKS.filter((x) => x.lane === 'mobile').flatMap((x) => x.pieces).filter((p) => p.name.en === net && p.from >= a * 1e6 && p.to <= b * 1e6).reduce((n, p) => n + (p.to - p.from) / 1e6, 0);
+  // Telekom, Vodafone, O2, 1&1 in MHz; pairs count twice.
+  const list: [number, number, number[]][] = [[703, 788, [20, 20, 20, 0]], [791, 862, [20, 20, 20, 0]], [880, 960, [30, 20, 20, 0]], [1452, 1492, [20, 20, 0, 0]], [1710, 1880, [60, 50, 40, 0]], [1920, 2170, [40, 40, 20, 20]], [2500, 2690, [40, 40, 40, 0]], [3400, 3700, [90, 90, 70, 50]]];
+  for (const [a, b, mhz] of list) assert.deepEqual(['Telekom', 'Vodafone', 'O2', '1&1'].map((n) => sum(n, a, b)), mhz, `${a}`);
+  assert.deepEqual([within(796), within(837)], [['O2', '↓'], ['O2', '↑']], 'the masts have the lower half at 800 MHz');
+  function within(mhz: number) { const b = spectrum.within(mhz * 1e6).find((x) => x.lane === 'mobile')!; return [b.pieces.find((p) => mhz * 1e6 < p.to)!.name.en, b.name.en.slice(-1)]; }
+});
+test('spectrum: the scale', () => {
+  const { ALL, around, freqIn, place, ticks, zoomed, LOWEST, HIGHEST } = spectrum;
+  const near = (a: number, b: number) => assert.ok(Math.abs(a / b - 1) < 1e-6, `${a} ${b}`);
+  near(freqIn(ALL, place(ALL, 7.1e6)), 7.1e6);
+  const z = zoomed(ALL, 0.1, place(ALL, 100e6));
+  near(freqIn(z, place(ALL, 100e6)), 100e6);
+  assert.deepEqual(zoomed(ALL, 5), zoomed(ALL, 1, 0.5, 9), 'never beyond the ends');
+  near(zoomed(ALL, 5).from, LOWEST); near(zoomed(ALL, 5).to, HIGHEST);
+  const w = around(7e6, 7.2e6);
+  assert.ok(w.from < 7e6 && w.to > 7.2e6 && w.to < 7.4e6);
+  assert.ok(ticks(w, 360).includes(7.1e6) && ticks(w, 360).length < 8 && ticks(ALL, 360).length <= 6 && ticks(ALL, 1200).length >= 8);
+  assert.deepEqual([freqRange(7e6, 7.2e6), freqRange(5e5, 1.6e6), freqRange(1e12, 3e12)], ['7 – 7.2 MHz', '500 kHz – 1.6 MHz', '1 – 3 THz']);
+  assert.deepEqual([spectrum.named('40 m', 'de').length, spectrum.named('70cm', 'en')[0].from], [1, 430e6]);
+  assert.ok(spectrum.named('telekom', 'de').length > 8 && spectrum.named('polizei', 'de').every((b) => b.lane === 'authority'));
 });

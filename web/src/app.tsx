@@ -20,8 +20,9 @@ import { fromLink } from './bands';
 import { InfosPage } from './infos';
 import { admin, api, edge, freq, info, listeners, online, planned, present, play, playing, pro, recording, refresh, say, stop, theme, toast, until, visit, visitor } from './state';
 
+const BandsPage = lazy(() => import('./bandview').then((m) => ({ default: m.BandsPage })));
 const MapPage = lazy(() => import('./map').then((m) => ({ default: m.MapPage })));
-const PAGES = ['listen', 'stations', 'plan', 'media', 'map', 'log', 'situation', 'infos', 'settings'] as const;
+const PAGES = ['listen', 'bands', 'stations', 'plan', 'media', 'map', 'log', 'situation', 'infos', 'settings'] as const;
 type Page = (typeof PAGES)[number];
 const read = (): Page => PAGES.find((p) => location.hash.startsWith(`#/${p}`)) ?? 'listen';
 export const page = signal<Page>(read());
@@ -38,6 +39,7 @@ theme.subscribe((t) => (document.documentElement.dataset.theme = t));
 
 const ICONS: Record<Page, string> = {
   listen: 'M3 14v-2a9 9 0 0 1 18 0v2M3 14h4v7H5a2 2 0 0 1-2-2zM21 14h-4v7h2a2 2 0 0 0 2-2z',
+  bands: 'M3 20h18M5 16V9M9 16V4M13 16v-5M17 16V7M20 16v-3',
   map: 'M9 4 3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14',
   log: 'M4 6h16M4 12h16M4 18h10',
   stations: 'M12 13v8M8 21h8M12 13a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM7.5 15.5a6.4 6.4 0 0 1 0-9M16.5 15.5a6.4 6.4 0 0 0 0-9M4.5 18.5a10.6 10.6 0 0 1 0-15M19.5 18.5a10.6 10.6 0 0 0 0-15',
@@ -141,6 +143,7 @@ export function App() {
       <main class={`page-${page.value}`}><Safe key={page.value}>
         {page.value === 'listen' && <Listen />}
         {page.value === 'map' && <Suspense fallback={<div class="splash">{tr('loading')}</div>}><MapPage /></Suspense>}
+        {page.value === 'bands' && <Suspense fallback={<div class="splash">{tr('loading')}</div>}><BandsPage /></Suspense>}
         {page.value === 'stations' && <StationsPage />}
         {page.value === 'media' && <MediaPage />}
         {page.value === 'log' && <Log />}

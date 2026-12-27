@@ -94,3 +94,18 @@ export function inARow<T extends { source: string | null; category: string; deco
   }
   return out;
 }
+/** The same for the whole spectrum: large units, so that ranges stay short. */
+export function wideFreq(hz: number) {
+  const [v, u] = hz < 1e6 ? [hz / 1e3, 'kHz'] : hz < 3e9 ? [hz / 1e6, 'MHz'] : hz < 1e12 ? [hz / 1e9, 'GHz'] : [hz / 1e12, 'THz'];
+  return `${v.toLocaleString(lang.value, { maximumFractionDigits: 6, useGrouping: false })} ${u}`;
+}
+/** "7 – 7.2 MHz": the unit once if it is the same. */
+export function freqRange(a: number, b: number) {
+  const x = wideFreq(a), y = wideFreq(b), u = x.slice(x.indexOf(' '));
+  return `${y.endsWith(u) ? x.slice(0, -u.length) : x} – ${y}`;
+}
+/** Length in metres with a fitting unit. */
+export function waveText(m: number) {
+  const [v, u] = m >= 1000 ? [m / 1000, 'km'] : m >= 1 ? [m, 'm'] : m >= 0.01 ? [m * 100, 'cm'] : [m * 1000, 'mm'];
+  return `${v.toLocaleString(lang.value, { maximumSignificantDigits: 3 })} ${u}`;
+}

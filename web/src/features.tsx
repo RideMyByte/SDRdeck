@@ -11,6 +11,7 @@ const FEATURES: Feature[] = [
   f('works', 'Decoders start by themselves where something is to be heard', 'Decoder starten von selbst, wo etwas zu hören ist'),
   f('works', 'Satellite passes planned and recorded', 'Satellitenüberflüge planen und aufnehmen'),
   f('works', 'Map, log, mesh chat', 'Karte, Protokoll, Mesh-Chat'),
+  f('works', 'All bands from long wave to THz at a glance: who uses what, where the receivers are', 'Alle Bänder von Langwelle bis THz auf einen Blick: wer was nutzt, wo die Empfänger stehen'),
   f('works', 'Settings per band and per channel, comparing antennas on a signal', 'Einstellungen je Band und Kanal, Antennenvergleich am Signal'),
   f('young', 'Situation page: who was on the air, open bands', 'Lageseite: wer gefunkt hat, offene Bänder'),
   f('young', 'Setting the clock by DCF77 or GPS', 'Uhr stellen über DCF77 oder GPS'),
