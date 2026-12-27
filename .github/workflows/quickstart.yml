@@ -1,0 +1,28 @@
+# Runs the commands of the quick start in the README on an empty machine, as somebody new would.
+name: Quick start
+on:
+  push:
+    branches: [main]
+    paths: ['docker/**', 'compose.yaml', '.env.example', 'Cargo.lock', 'web/package-lock.json', '.github/workflows/quickstart.yml']
+  workflow_dispatch:
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          cp .env.example .env
+          sed -i "s/^SDRDECK_EDGE_SECRET=.*/SDRDECK_EDGE_SECRET=$(openssl rand -hex 24)/" .env
+          docker compose --profile all up -d --build
+      - name: The interface answers, the setup code is shown and the simulator is received
+        run: |
+          for _ in $(seq 30); do curl -fsS http://127.0.0.1:8080/api/health && break; sleep 2; done
+          curl -fsS http://127.0.0.1:8080/ | grep -qi '<title>'
+          code=$(docker compose --profile all logs hub | grep "setup code" | grep -oE '[0-9]{6}' | tail -1)
+          curl -fsS -c jar -H 'content-type: application/json' -d "{\"code\":\"$code\",\"name\":\"op\",\"password\":\"quick start test\"}" http://127.0.0.1:8080/api/setup
+          for _ in $(seq 15); do curl -fsS http://127.0.0.1:8080/api/health | tee health.json; grep -q '"edge":true' health.json && break; sleep 2; done
+          grep -q '"edge":true' health.json
+          curl -fsS -b jar http://127.0.0.1:8080/api/decoders | jq -r '.decoders[] | select(.available) | .id' | tee available.txt
+          for d in ft8 wspr aprs fax dcf77 sensors; do grep -qx $d available.txt || { echo "missing: $d"; exit 1; }; done
+      - if: failure()
+        run: docker compose --profile all logs

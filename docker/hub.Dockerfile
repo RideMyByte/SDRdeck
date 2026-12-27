@@ -16,6 +16,7 @@ RUN cargo build --release --locked -p sdrdeck-hub
 FROM debian:bookworm-slim
 # Decoders that Debian packages. More can be added in an image of your own, see docs/plugins.md.
 RUN apt-get update && apt-get install -y --no-install-recommends libopus0 curl direwolf wsjtx rtl-433 multimon-ng hamradio-files \
+      python3 python3-numpy python3-pil
     && rm -rf /var/lib/apt/lists/* && useradd --system --uid 10001 --home /data sdrdeck && install -d -o sdrdeck /data
 COPY --from=build /src/target/release/sdrdeck-hub /usr/local/bin/
 COPY --from=web /web/dist /usr/share/sdrdeck/web
