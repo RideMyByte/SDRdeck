@@ -39,7 +39,8 @@ struct Inner {
     subs: Mutex<Subs>,
     next: AtomicU32,
     wanted: Mutex<Tuning>,
-    db: Db,
+    /// Where the settings are remembered; additional receivers have theirs from the administrator.
+    db: Option<Db>,
 }
 #[derive(Clone)]
 pub struct EdgeLink(Arc<Inner>);
@@ -91,6 +92,14 @@ impl Drop for View {
 
 impl EdgeLink {
     pub fn start(addr: String, secret: String, db: Db) -> Self {
+        let wanted = db.get("tuning").unwrap_or_default();
+        Self::open(addr, secret, wanted, Some(db)).0
+    }
+    /// A receiver that always has these settings. It ends with the task.
+    pub fn fixed(addr: String, secret: String, tuning: Tuning) -> (Self, tokio::task::JoinHandle<()>) {
+        Self::open(addr, secret, tuning, None)
+    }
+    fn open(addr: String, secret: String, wanted: Tuning, db: Option<Db>) -> (Self, tokio::task::JoinHandle<()>) {
         let (cmd, cmd_rx) = mpsc::unbounded_channel();
         let l = Self(Arc::new(Inner {
             cmd,
@@ -98,11 +107,15 @@ impl EdgeLink {
             errors: broadcast::channel(16).0,
             subs: Default::default(),
             next: AtomicU32::new(1),
-            wanted: Mutex::new(db.get("tuning").unwrap_or_default()),
+            wanted: Mutex::new(wanted),
             db,
         }));
-        tokio::spawn(l.clone().run(addr, secret, cmd_rx));
-        l
+        let run = tokio::spawn(l.clone().run(addr, secret, cmd_rx));
+        (l, run)
+    }
+    /// Is it the same connection?
+    pub fn same(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
     }
     fn send(&self, m: ToEdge) {
         let _ = self.0.cmd.send(m);
@@ -120,7 +133,7 @@ impl EdgeLink {
             w.merge(&t);
             w.clone()
         };
-        if let Err(e) = self.0.db.set("tuning", &all) {
+        if let Some(Err(e)) = self.0.db.as_ref().map(|d| d.set("tuning", &all)) {
             warn!("storing the tuning: {e:#}");
         }
         self.send(ToEdge::Tune { tuning: t });

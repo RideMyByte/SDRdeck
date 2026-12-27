@@ -12,6 +12,7 @@ import { focus, mapMinutes as minutes, mapUntil as until, timeline } from './foc
 import { SPANS, spanName, Timeline } from './timeline';
 import { ago, freqText, kmText } from './format';
 import { category, lang, tr } from './i18n';
+import { SatLayer } from './satmap';
 import { api, events, hear, info, tiles } from './state';
 import { every } from './poll';
 
@@ -291,6 +292,7 @@ export function MapPage() {
           {SPANS.map((m) => <option key={m} value={m}>{spanName(m)}</option>)}
         </select>
         {!book.value && <button class="chip" aria-pressed={timeline.value} style={{ '--hue': 'var(--accent)' }} onClick={() => (timeline.value = !timeline.value)}><Icon of="clock" />{tr('tlTitle')}</button>}
+        {!book.value && <SatLayer map={map} until={until.value} />}
         {!book.value && cats.map((c) => (
           <button key={c} class="chip" aria-pressed={!hiddenCats.value.has(c)} style={{ '--hue': hueOf(...(c.split(':') as [string, string?])) }} onClick={() => { const s = new Set(hiddenCats.value); if (!s.delete(c)) s.add(c); hiddenCats.value = s; }}>
             <Icon of={symbolOf(c.split(':')[0], null, c.split(':')[1])} />{kindName(c)} <small>{all.filter((p) => kindOf(p) === c).length}</small>

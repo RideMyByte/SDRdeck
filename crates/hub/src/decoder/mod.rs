@@ -7,7 +7,7 @@ pub mod manifest;
 pub mod parse;
 pub mod runner;
 
-use crate::{db::Db, edge::EdgeLink, events::Events, station::Settings};
+use crate::{db::Db, edge::EdgeLink, events::Events, receivers::Receivers, station::Settings};
 use anyhow::{ensure, Context, Result};
 use manifest::{Class, Manifest};
 use serde::Serialize;
@@ -41,6 +41,8 @@ pub struct Active {
     pub manual: bool,
     /// Switched off by an administrator until the hub restarts.
     pub paused: bool,
+    /// Name of the additional receiver it runs on.
+    pub receiver: Option<String>,
     #[serde(flatten)]
     pub health: Health,
 }
@@ -57,6 +59,7 @@ type Key = (String, i64);
 struct Task {
     handle: tokio::task::JoinHandle<()>,
     health: Arc<Mutex<Health>>,
+    link: EdgeLink,
 }
 impl Drop for Task {
     fn drop(&mut self) {
@@ -85,9 +88,12 @@ struct Wishes {
 struct Inner {
     manifests: Vec<Arc<Manifest>>,
     tasks: Mutex<HashMap<Key, Task>>,
+    /// The same on additional receivers, by the id of the receiver.
+    extra: Mutex<HashMap<(String, Key), Task>>,
     wishes: Mutex<Wishes>,
     changed: Notify,
     edge: EdgeLink,
+    receivers: Receivers,
     events: Events,
     db: Db,
 }
@@ -117,15 +123,24 @@ fn fits(m: &Manifest, f: f64, center: f64, usable: f64) -> bool {
     [m.input.low, m.input.high].iter().all(|e| (f + e - center).abs() <= usable / 2.0)
 }
 
+/// What an additional receiver decodes: all or the chosen ones that find a frequency of theirs in its range.
+fn choice(all: &[Arc<Manifest>], chosen: &[String], center: f64, usable: f64, rate: u32, ready: impl Fn(&Manifest) -> bool) -> Vec<(Arc<Manifest>, f64)> {
+    all.iter().filter(|m| (chosen.is_empty() || chosen.contains(&m.id)) && m.input.rate <= rate && m.parser != "none" && ready(m))
+        .flat_map(|m| m.frequencies.iter().filter(|f| fits(m, **f, center, usable)).map(|f| (m.clone(), *f)).collect::<Vec<_>>())
+        .collect()
+}
+
 impl Decoders {
     /// `own` holds the station's own decoders next to the shipped ones in `dir`.
-    pub fn start(dir: &Path, own: &Path, edge: EdgeLink, events: Events, db: Db) -> Result<Self> {
+    pub fn start(dir: &Path, own: &Path, edge: EdgeLink, receivers: Receivers, events: Events, db: Db) -> Result<Self> {
         let d = Self(Arc::new(Inner {
             manifests: manifest::load_own(own, dir, manifest::load_dir(dir)?)?.into_iter().map(Arc::new).collect(),
             tasks: Default::default(),
+            extra: Default::default(),
             wishes: Default::default(),
             changed: Notify::new(),
             edge,
+            receivers,
             events,
             db,
         }));
@@ -152,13 +167,24 @@ impl Decoders {
         let entry = |k: &Key, health: Health, paused: bool| {
             let m = self.0.manifests.iter().find(|m| m.id == k.0)?;
             let f = k.1 as f64;
-            Some(Active { decoder: k.0.clone(), name: m.name.clone(), freq: f, low: f + m.input.low, high: f + m.input.high, manual: w.manual.contains(k), paused, health })
+            Some(Active { decoder: k.0.clone(), name: m.name.clone(), freq: f, low: f + m.input.low, high: f + m.input.high, manual: w.manual.contains(k), paused, receiver: None, health })
         };
         let t = self.0.tasks.lock().unwrap();
         let mut v: Vec<_> = t.iter().filter_map(|(k, t)| entry(k, t.health.lock().unwrap().clone(), false)).collect();
         v.extend(w.paused.iter().filter(|k| !t.contains_key(k)).filter_map(|k| entry(k, Health::default(), true)));
+        let stations = self.0.receivers.list();
+        v.extend(self.0.extra.lock().unwrap().iter().filter_map(|((id, k), t)| {
+            let r = stations.iter().find(|s| s.config.id == *id)?;
+            Some(Active { manual: false, receiver: Some(r.config.name.clone()), ..entry(k, t.health.lock().unwrap().clone(), false)? })
+        }));
         v.sort_by(|a, b| a.freq.total_cmp(&b.freq).then(a.decoder.cmp(&b.decoder)));
         v
+    }
+    /// The additional receiver that already takes care of this decoder on a frequency.
+    pub fn covered(&self, id: &str, freq: f64) -> Option<String> {
+        let f = freq.round() as i64;
+        let of = self.0.extra.lock().unwrap().keys().find(|(_, k)| k.0 == id && k.1 == f).map(|x| x.0.clone())?;
+        self.0.receivers.list().iter().find(|s| s.config.id == of).map(|s| s.config.name.clone())
     }
     /// Run a decoder on any frequency inside the received span.
     pub fn run(&self, id: &str, freq: f64) -> Result<()> {
@@ -168,6 +194,9 @@ impl Decoders {
         let f = if m.wide { freq - (m.input.low + m.input.high) / 2.0 } else { freq };
         let d = self.0.edge.status().borrow().device.clone();
         ensure!(m.input.rate <= d.tuning.rate.unwrap_or(0) && fits(&m, f, d.tuning.center.unwrap_or(0.0), d.usable_bandwidth), "outside the received range");
+        if let Some(r) = self.covered(&m.id, f) {
+            anyhow::bail!("the receiver '{r}' already does this");
+        }
         let k = (m.id.clone(), f.round() as i64);
         {
             let mut w = self.0.wishes.lock().unwrap();
@@ -263,6 +292,7 @@ impl Decoders {
                     calm = tokio::time::Instant::now() + CALM;
                 }
                 _ = self.0.changed.notified() => {}
+                _ = self.0.receivers.changed() => {}
                 _ = tokio::time::sleep_until(calm), if waiting => {}
                 _ = cleanup.tick() => {
                     let e = self.0.events.clone();
@@ -276,6 +306,7 @@ impl Decoders {
 
     fn reconcile(&self, (center, usable, rate): (f64, f64, u32), start: bool) {
         let s = Settings::load(&self.0.db);
+        let elsewhere = self.reconcile_extra(&s);
         let mut want: HashMap<Key, (Arc<Manifest>, f64)> = HashMap::new();
         let mut w = self.0.wishes.lock().unwrap();
         if rate > 0 {
@@ -309,7 +340,7 @@ impl Decoders {
             for m in self.0.manifests.iter().filter(|_| s.auto_decode) {
                 for &f in &m.frequencies {
                     let k = (m.id.clone(), f.round() as i64);
-                    if usable_now(m, f) && !w.paused.contains(&k) && want.len() < MAX_TASKS {
+                    if usable_now(m, f) && !w.paused.contains(&k) && !elsewhere.contains(&k) && want.len() < MAX_TASKS {
                         want.insert(k, (m.clone(), f));
                     }
                 }
@@ -325,7 +356,55 @@ impl Decoders {
             let health = Arc::new(Mutex::new(Health::default()));
             let station = s.lat.zip(s.lon);
             let handle = tokio::spawn(runner::run(m, f, station, self.0.edge.clone(), self.0.events.clone(), health.clone()));
-            t.insert(k, Task { handle, health });
+            t.insert(k, Task { handle, health, link: self.0.edge.clone() });
         }
+    }
+    /// Decoders on additional receivers. Returns what they take care of, which the main receiver then leaves out.
+    fn reconcile_extra(&self, s: &Settings) -> HashSet<Key> {
+        let (mut want, mut done) = (HashMap::new(), HashSet::new());
+        for r in self.0.receivers.list() {
+            let Some((center, usable, rate)) = r.span() else { continue };
+            for (m, f) in choice(&self.0.manifests, &r.config.decoders, center, usable, rate, |m| enabled(m, s) && available(m)) {
+                let k = (m.id.clone(), f.round() as i64);
+                // Two receivers on the same channel would only report everything twice.
+                if done.len() < MAX_TASKS && done.insert(k.clone()) {
+                    want.insert((r.config.id.clone(), k), (m, f, r.link.clone()));
+                }
+            }
+        }
+        let mut t = self.0.extra.lock().unwrap();
+        t.retain(|k, t| want.get(k).is_some_and(|w| w.2.same(&t.link)) && !t.handle.is_finished());
+        for (k, (m, f, link)) in want {
+            if t.contains_key(&k) {
+                continue;
+            }
+            let health = Arc::new(Mutex::new(Health::default()));
+            let handle = tokio::spawn(runner::run(m, f, s.lat.zip(s.lon), link.clone(), self.0.events.clone(), health.clone()));
+            t.insert(k, Task { handle, health, link });
+        }
+        done
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn additional_receivers_take_what_is_in_their_range() {
+        let v: Vec<Arc<Manifest>> = manifest::load_dir(Path::new("../../plugins")).unwrap().into_iter().map(Arc::new).collect();
+        let ids = |chosen: &[&str], center: f64, usable: f64, rate: u32| {
+            let c: Vec<String> = chosen.iter().map(|s| s.to_string()).collect();
+            let mut l: Vec<String> = choice(&v, &c, center, usable, rate, |_| true).into_iter().map(|(m, _)| m.id.clone()).collect();
+            l.sort();
+            l.dedup();
+            l
+        };
+        let lora = ids(&[], 868.9e6, 2.0e6, 2_000_000);
+        for m in ["meshtastic", "meshcore", "reticulum"] {
+            assert!(lora.iter().any(|l| l == m), "{m} is missing in {lora:?}");
+        }
+        assert_eq!(ids(&["meshcore", "aprs"], 868.9e6, 2.0e6, 2_000_000), ["meshcore"], "only what was chosen and lies in the range");
+        assert!(ids(&["aprs"], 145.1e6, 2.0e6, 2_000_000) == ["aprs"]);
+        assert!(ids(&["meshtastic"], 868.9e6, 2.0e6, 100_000).is_empty(), "too few samples");
     }
 }

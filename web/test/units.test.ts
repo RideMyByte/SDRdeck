@@ -1,3 +1,5 @@
+import { dayOf } from '../src/satday';
+import { inside, NETWORKS } from '../src/presets';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 (globalThis as any).localStorage = { getItem: () => 'en', setItem() {} };
@@ -195,4 +197,19 @@ test('many messages of one kind leave the others alone', async () => {
   const m = mixed(l, 60, 15);
   assert.deepEqual([m.length, m[0].id, m[58].id, m[59].category], [60, 500, 442, 'pager']);
   assert.deepEqual(mixed(l.slice(0, 3), 60, 15).map((e) => e.id), [500, 499, 498]);
+});
+
+test('satellite pictures of one day lie on the map, the newest on top', () => {
+  const p = (recording: number, h: number, layers: any = { clouds: [[0, 0], [1, 1]] }) => ({ recording, name: '', time: h * 3600e3, layers });
+  const v = [p(4, 60), p(3, 50, {}), p(2, 40), p(1, 30)];
+  assert.deepEqual(dayOf(v, 'clouds', null).map((x) => x.recording), [2, 4]);
+  assert.deepEqual(dayOf(v, 'clouds', 45 * 3600e3).map((x) => x.recording), [1, 2]);
+  assert.deepEqual(dayOf(v, 'color', null), []);
+});
+test('presets of additional receivers reach their channels, away from the middle', () => {
+  const of: Record<string, [number[], number]> = { meshtastic: [[869.525e6], 150e3], meshcore: [[869.618e6], 45e3], reticulum: [[869.462e6], 65e3], aprs: [[144.8e6, 145.825e6], 8e3] };
+  for (const p of NETWORKS) for (const d of p.decoders) for (const f of of[d][0]) {
+    assert.ok(inside({ frequencies: [f], input: { low: -of[d][1], high: of[d][1] } }, p.center, p.rate * 0.85), d);
+    assert.ok(Math.abs(f - p.center) > of[d][1], d);
+  }
 });

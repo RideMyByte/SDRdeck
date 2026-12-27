@@ -112,6 +112,10 @@ pub fn router(app: Shared, web: &std::path::Path) -> Router {
         .route("/planner/skip", post(skip_job))
         .route("/recordings/{id}", delete(remove_recording).post(decode_again).put(keep_recording))
         .route("/receptions", get(receptions))
+        .route("/receivers", get(receivers))
+        .route("/satmaps", get(satmaps))
+        .route("/satmaps/europe/{layer}", get(satmap_europe))
+        .route("/satmaps/{id}/{layer}", get(satmap))
         .route("/recordings/{id}/{*file}", get(recording))
         .route("/pictures/{file}", get(picture).delete(remove_picture))
         .route("/ws", get(ws))
@@ -131,6 +135,8 @@ fn serve(api: Router, web: &std::path::Path) -> Router {
 async fn headers(r: Request, next: Next) -> Response {
     let path = r.uri().path().to_string();
     let mut res = next.run(r).await;
+    // Large pictures; their address changes with their content.
+    let res_ok = res.status().is_success();
     let h = res.headers_mut();
     // Map tiles need a referrer, so it is limited to the origin instead of removed.
     h.insert("referrer-policy", HeaderValue::from_static("strict-origin-when-cross-origin"));
@@ -143,7 +149,7 @@ async fn headers(r: Request, next: Next) -> Response {
         ),
     );
     // File names below /assets contain a hash, everything else must be revalidated after an update.
-    let cache = if path.starts_with("/assets/") { "public, max-age=31536000, immutable" } else if path.starts_with("/api/") { "no-store" } else { "no-cache" };
+    let cache = if path.starts_with("/assets/") { "public, max-age=31536000, immutable" } else if path.starts_with("/api/satmaps/") && res_ok { "private, max-age=604800" } else if path.starts_with("/api/") { "no-store" } else { "no-cache" };
     h.insert(header::CACHE_CONTROL, HeaderValue::from_static(cache));
     res
 }
@@ -207,6 +213,7 @@ async fn get_settings(State(a): State<Shared>, h: HeaderMap) -> Result<Json<Sett
 async fn put_settings(State(a): State<Shared>, h: HeaderMap, Json(s): Json<Settings>) -> Result {
     user(&a, &h, Role::Admin)?;
     s.save(&a.db)?;
+    a.receivers.apply(&s);
     a.decoders.refresh();
     a.reference.notify_one();
     Ok(Json(json!({"ok": true})))
@@ -717,6 +724,36 @@ async fn decode_again(State(a): State<Shared>, h: HeaderMap, Path(id): Path<i64>
 async fn receptions(State(a): State<Shared>, h: HeaderMap) -> Result<Json<Vec<crate::reception::Reception>>> {
     user(&a, &h, Role::Listener)?;
     Ok(Json(crate::reception::list(&a)?))
+}
+/// How the additional receivers are doing, and what is plugged in.
+async fn receivers(State(a): State<Shared>, h: HeaderMap) -> Result {
+    user(&a, &h, Role::Admin)?;
+    let running: Vec<Value> = a.receivers.list().iter().map(|s| {
+        let st = s.link.status();
+        let st = st.borrow();
+        let d = &st.device;
+        let error = s.error.lock().unwrap().clone().or_else(|| d.error.clone()).or_else(|| st.error.clone().filter(|_| !st.connected));
+        json!({"id": s.config.id, "connected": st.connected, "running": d.running, "error": error, "device": d.info, "tuning": d.tuning, "usable": d.usable_bandwidth, "peak": d.peak_dbfs, "overruns": d.overruns})
+    }).collect();
+    let active: Vec<_> = a.decoders.active().into_iter().filter(|x| x.receiver.is_some()).collect();
+    let devices = blocking(|| Ok(crate::receivers::devices(std::path::Path::new("/sys/bus/usb/devices")))).await?;
+    Ok(Json(json!({"running": running, "active": active, "devices": devices, "program": a.receivers.has_program()})))
+}
+async fn satmaps(State(a): State<Shared>, h: HeaderMap) -> Result<Json<crate::satmap::Maps>> {
+    user(&a, &h, Role::Listener)?;
+    Ok(Json(blocking(move || crate::satmap::list(&a)).await?))
+}
+async fn satmap_file(a: &Shared, id: Option<i64>, layer: &str, r: Request) -> Result<Response> {
+    let p = crate::satmap::file(a, id, layer).ok_or(ApiError(StatusCode::NOT_FOUND, "not found".into()))?;
+    Ok(tower::ServiceExt::oneshot(ServeFile::new(p), r).await.into_response())
+}
+async fn satmap(State(a): State<Shared>, h: HeaderMap, Path((id, layer)): Path<(i64, String)>, r: Request) -> Result<Response> {
+    user(&a, &h, Role::Listener)?;
+    satmap_file(&a, Some(id), &layer, r).await
+}
+async fn satmap_europe(State(a): State<Shared>, h: HeaderMap, Path(layer): Path<String>, r: Request) -> Result<Response> {
+    user(&a, &h, Role::Listener)?;
+    satmap_file(&a, None, &layer, r).await
 }
 async fn recording(State(a): State<Shared>, h: HeaderMap, Path((id, file)): Path<(i64, String)>, r: Request) -> Result<Response> {
     user(&a, &h, Role::Listener)?;

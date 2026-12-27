@@ -99,8 +99,8 @@ const WARN_MS: i64 = 90_000;
 const DAY_MS: i64 = 86_400_000;
 
 pub struct Planner {
-    dir: PathBuf,
-    plugins: PathBuf,
+    pub dir: PathBuf,
+    pub plugins: PathBuf,
     db: Db,
     satellites: Vec<Satellite>,
     pub busy: watch::Sender<Option<Job>>,

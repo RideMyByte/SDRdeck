@@ -1,3 +1,4 @@
+import { Europe } from './satmap';
 import { signal } from '@preact/signals';
 import { useEffect, useState } from 'preact/hooks';
 import { Calls } from './calls';
@@ -24,7 +25,7 @@ export function Log() {
   return (
     <div class="log">
       <div class="chips groups" role="tablist">{tabs.map(([t, name]) => <button key={t} role="tab" class="chip" aria-selected={tab.value === t} aria-pressed={tab.value === t} onClick={() => (tab.value = t)}>{tr(name)}</button>)}</div>
-      <Safe key={tab.value}>{tab.value === 'today' ? <Today open={(t, c) => { if (c) filter.value = { category: c, q: '', unverified: false }; tab.value = t; }} /> : tab.value === 'weather' ? <Skies /> : tab.value === 'sondes' ? <Sondes /> : tab.value === 'chat' ? <Chat /> : tab.value === 'nodes' && !guest ? <Nodes /> : tab.value === 'calls' && !guest ? <Calls /> : tab.value === 'check' && !guest ? <Check /> : <Messages />}</Safe>
+      <Safe key={tab.value}>{tab.value === 'today' ? <Today open={(t, c) => { if (c) filter.value = { category: c, q: '', unverified: false }; tab.value = t; }} /> : tab.value === 'weather' ? <><Europe /><Skies /></> : tab.value === 'sondes' ? <Sondes /> : tab.value === 'chat' ? <Chat /> : tab.value === 'nodes' && !guest ? <Nodes /> : tab.value === 'calls' && !guest ? <Calls /> : tab.value === 'check' && !guest ? <Check /> : <Messages />}</Safe>
     </div>
   );
 }

@@ -34,6 +34,9 @@ struct Args {
     /// Shared secret of the edge.
     #[arg(long, env = "SDRDECK_EDGE_SECRET", hide_env_values = true)]
     secret: String,
+    /// The edge that is started for additional receivers at this computer; usually it lies next to this program.
+    #[arg(long, env = "SDRDECK_EDGE_PROGRAM")]
+    edge_program: Option<PathBuf>,
 }
 
 #[tokio::main]
@@ -49,13 +52,15 @@ async fn main() -> Result<()> {
     let _ = sdrdeck_hub::mesh::KEYS.set(std::path::absolute(a.data.join("mesh.keys"))?);
     sdrdeck_hub::mesh::write_keys(&sdrdeck_hub::station::Settings::load(&db).mesh_channels)?;
     let events = events::Events::new(db.clone());
+    let receivers = sdrdeck_hub::receivers::Receivers::new(a.secret.clone(), a.edge_program.or_else(sdrdeck_hub::receivers::program));
+    receivers.apply(&sdrdeck_hub::station::Settings::load(&db));
     let edge = edge::EdgeLink::start(a.edge, a.secret, db.clone());
     let auth = auth::Auth::new(db.clone())?;
-    let decoders = decoder::Decoders::start(&a.plugins, &a.data.join("plugins"), edge.clone(), events.clone(), db.clone())?;
+    let decoders = decoder::Decoders::start(&a.plugins, &a.data.join("plugins"), edge.clone(), receivers.clone(), events.clone(), db.clone())?;
     // A recording that was cut off by a restart or power failure.
     db.conn().execute("UPDATE recordings SET status='interrupted' WHERE status='running'", [])?;
     let planner = planner::Planner::new(&a.data, &a.plugins, db.clone())?;
-    let app = Arc::new(App { planner, compare: Default::default(), probe: Default::default(), db, edge, events, auth, decoders, signals: Default::default(), listeners: Default::default(), reference: Default::default(), mqtt_error: Default::default(), survey_left: Default::default() });
+    let app = Arc::new(App { planner, compare: Default::default(), probe: Default::default(), db, edge, receivers, events, auth, decoders, signals: Default::default(), listeners: Default::default(), reference: Default::default(), mqtt_error: Default::default(), survey_left: Default::default() });
     planner::start(app.clone());
     sdrdeck_hub::alert::start(app.clone());
     sdrdeck_hub::check::start(app.clone());
@@ -64,6 +69,7 @@ async fn main() -> Result<()> {
     reference::start(app.clone(), a.web.clone(), a.plugins.clone());
     let _ = app.signals.set(signals::start(app.clone()));
     sdrdeck_hub::survey::start(app.clone());
+    sdrdeck_hub::satmap::start(app.clone());
     sdrdeck_hub::rounds::start(app.clone());
     sdrdeck_hub::feed::start(app.clone(), a.beast_listen, std::path::absolute(&a.data)?, a.plugins.clone());
     let l = tokio::net::TcpListener::bind(&a.listen).await.with_context(|| format!("listening on {}", a.listen))?;

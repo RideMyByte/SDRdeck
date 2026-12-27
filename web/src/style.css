@@ -270,3 +270,5 @@ details.panel > summary { cursor: pointer; list-style: revert; } details.panel >
 .timeline .days { position: relative; height: 1.1rem; font-size: .72rem; color: var(--muted); } .timeline .days span { position: absolute; border-left: 1px solid var(--line); padding-left: .2rem; }
 @media (max-width: 480px) { .timeline .chips { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; } .timeline .chip { flex: none; } }
 .kinds .chip, .nets .chip { display: inline-flex; align-items: center; gap: .35rem; } .nets .icon { fill: var(--hue); } .chat .nets { grid-column: 1 / -1; margin-bottom: 0; }
+
+.europe img { display: block; width: 100%; max-width: 60rem; aspect-ratio: 1; border-radius: 8px; } .receivers fieldset { border: 1px solid var(--line); border-radius: 8px; } .maptools select.satellite { max-width: 15rem; }

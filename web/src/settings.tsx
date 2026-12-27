@@ -9,6 +9,7 @@ import { ago, freqText, parseFreq } from './format';
 import { category, decoderName, lang, setLang, tr, type Key } from './i18n';
 import { shortcuts } from './keys';
 import { antennaName, gainName, Receiver } from './receiver';
+import { Receivers, type Extra } from './receivers';
 import { signal } from '@preact/signals';
 import { admin, api, codec, disconnect, edge, freq, info, playing, play, pro, refresh, say, theme, tiles, type Active, type DecoderInfo, type Tuning, visitor } from './state';
 import { every } from './poll';
@@ -21,7 +22,7 @@ interface Antenna { port: string; name: string; setup: string; from: number; to:
 const CHANNEL = 100e3;
 interface AlertRule { name: string; category: string | null; text: string | null; chat: boolean; within_km: number | null }
 interface Broker { host: string; port: number | null; user: string; password: string; topic: string; all: boolean }
-interface Station { share_aircraft: boolean; trail_days: number; fr24: Fr24; alerts: AlertRule[]; mqtt: Broker; backups: number; name: string; lat: number | null; lon: number | null; guests: boolean; auto_decode: boolean; keep: Record<string, number>; keep_default: number; public_name: string; rules: Rule[]; antennas: Antenna[]; disabled: string[]; enabled_other: string[]; lookup: boolean; schedules: boolean; repeaters: boolean; mesh_channels: { name: string; key: string }[]; propagation: boolean; satellites: boolean }
+interface Station { share_aircraft: boolean; trail_days: number; fr24: Fr24; alerts: AlertRule[]; mqtt: Broker; backups: number; name: string; lat: number | null; lon: number | null; guests: boolean; auto_decode: boolean; keep: Record<string, number>; keep_default: number; public_name: string; rules: Rule[]; antennas: Antenna[]; disabled: string[]; enabled_other: string[]; lookup: boolean; schedules: boolean; repeaters: boolean; mesh_channels: { name: string; key: string }[]; propagation: boolean; satellites: boolean; receivers: Extra[] }
 
 function Display() {
   return (
@@ -159,6 +160,7 @@ function StationSettings({ part }: { part: Part }) {
         </fieldset>)}
         <button class="chip" onClick={() => void save({ ...s, antennas: [...antennas, { port: t?.antenna ?? ports[0] ?? '', name: '', setup: '', from: band?.from ?? 0, to: band?.to ?? 0 }] })}>+ {tr('addAntenna')}</button>
       </section>}
+      {part === 'device' && pro.value && <Receivers list={s.receivers ?? []} decoders={dec.decoders} save={(receivers) => save({ ...s, receivers })} />}
       {part === 'device' && <Interference />}
       {part === 'device' && <Coverage s={s} save={save} />}
       {part === 'device' && <details class="panel">

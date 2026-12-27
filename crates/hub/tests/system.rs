@@ -25,11 +25,12 @@ async fn start_with(plugins: &std::path::Path) -> (SocketAddr, String, Shared) {
     let db = db::Db::memory().unwrap();
     let events = events::Events::new(db.clone());
     let edge = edge::EdgeLink::start(edge_addr, SECRET.into(), db.clone());
+    let receivers = sdrdeck_hub::receivers::Receivers::new(SECRET.into(), None);
     let auth = auth::Auth::new(db.clone()).unwrap();
     let code = auth.setup_code().unwrap();
-    let decoders = decoder::Decoders::start(plugins, "/nonexistent".as_ref(), edge.clone(), events.clone(), db.clone()).unwrap();
+    let decoders = decoder::Decoders::start(plugins, "/nonexistent".as_ref(), edge.clone(), receivers.clone(), events.clone(), db.clone()).unwrap();
     let planner = planner::Planner::new(&std::env::temp_dir().join(format!("sdrdeck-system-{}", std::process::id())), "/nonexistent".as_ref(), db.clone()).unwrap();
-    let app = Arc::new(App { planner, compare: Default::default(), probe: Default::default(), db, edge, events, auth, decoders, signals: Default::default(), listeners: Default::default(), reference: Default::default(), mqtt_error: Default::default(), survey_left: Default::default() });
+    let app = Arc::new(App { planner, compare: Default::default(), probe: Default::default(), db, edge, receivers, events, auth, decoders, signals: Default::default(), listeners: Default::default(), reference: Default::default(), mqtt_error: Default::default(), survey_left: Default::default() });
     planner::start(app.clone());
     let _ = app.signals.set(signals::start(app.clone()));
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -383,7 +384,7 @@ async fn restricted_results_stay_with_administrators() {
     let paths = [
         "/state", "/health", "/settings", "/users", "/decoders", "/check", "/compare", "/probe", "/coverage", "/interference", "/events", "/events?limit=100", "/events?q=DB0SECRET", "/events?category=pager", "/events?unverified=true",
         "/events.csv", "/events.jsonl", "/today", "/situation", "/points", "/backups", "/mesh", "/sondes", "/positions", "/positions/hours", "/bookmarks", "/calls", "/calls.csv", "/calls/DB0SECRET",
-        "/places", "/radio", "/stations?low=466000000&high=467000000", "/stations/at?freq=466075000", "/dab", "/schedule", "/propagation", "/planner", "/feed", "/receptions",
+        "/places", "/radio", "/stations?low=466000000&high=467000000", "/stations/at?freq=466075000", "/dab", "/schedule", "/propagation", "/planner", "/feed", "/receptions", "/receivers", "/satmaps",
     ];
     let (_, _, seen) = http(a, "GET", "/events?limit=100", &admin, Value::Null).await;
     assert!(all.iter().all(|d| seen.contains(&format!("{MARK} {} 7", d.0)) && seen.contains(&format!("{MARK} {} 0", d.0))), "{seen}");
@@ -406,5 +407,61 @@ async fn restricted_results_stay_with_administrators() {
         assert!(!m.to_text().unwrap_or_default().contains(MARK));
         if m.to_text().is_ok_and(|t| t.contains("\"status\"")) { break; }
     }
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// An additional receiver decodes by itself, keeps its frequency and goes when it is switched off.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_additional_receiver_works_beside_the_main_one() {
+    let _alone = ALONE.lock().await;
+    let dir = std::env::temp_dir().join(format!("sdrdeck-extra-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    // One frequency only the additional receiver has, one that both have.
+    let toml = "id = \"dummy\"\nname = \"Dummy\"\ncategory = \"other\"\nclass = \"public\"\ncommand = [\"cat\"]\nparser = \"json\"\nfrequencies = [145000000, 98100000]\n[input]\nkind = \"fm\"\nrate = 24000\nformat = \"s16\"\nlow = -8000\nhigh = 8000\n";
+    std::fs::write(dir.join("dummy.toml"), toml).unwrap();
+    let (a, code, app) = start_with(&dir).await;
+    let (_, admin, _) = http(a, "POST", "/setup", "", json!({"code": code, "name": "op", "password": "correct horse"})).await;
+    let extra = |port: u16, center: f64| {
+        let e = engine::start("sim".into(), Tuning { center: Some(center), rate: Some(1_000_000), ..Default::default() });
+        let l = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
+        let at = l.local_addr().unwrap().to_string();
+        std::thread::spawn(move || server::serve(l, "extra", SECRET, e));
+        at
+    };
+    let (one, two) = (extra(0, 90e6), extra(0, 90e6));
+    let mut s: Value = serde_json::from_str(&http(a, "GET", "/settings", &admin, Value::Null).await.2).unwrap();
+    s["auto_decode"] = json!(true);
+    s["receivers"] = json!([
+        {"id": "r1", "name": "Two metres", "on": true, "address": one, "tuning": {"center": 145.1e6, "rate": 1_000_000}, "decoders": ["dummy"]},
+        {"id": "r2", "name": "Same", "on": true, "address": two, "tuning": {"center": 98.3e6, "rate": 1_000_000}, "decoders": []},
+    ]);
+    assert_eq!(http(a, "PUT", "/settings", &admin, s.clone()).await.0, 200);
+    let active = |app: &Shared| app.decoders.active().into_iter().map(|x| (x.freq.round() as i64, x.receiver)).collect::<Vec<_>>();
+    let wait = |want: Vec<(i64, Option<String>)>| {
+        let app = app.clone();
+        async move {
+            for _ in 0..100 {
+                if active(&app) == want {
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            panic!("{:?} instead of {want:?}", active(&app));
+        }
+    };
+    wait(vec![(98_100_000, Some("Same".into())), (145_000_000, Some("Two metres".into()))]).await;
+    assert!(app.decoders.covered("dummy", 98.1e6).is_some());
+    assert_ne!(http(a, "POST", "/decoders/run", &admin, json!({"id": "dummy", "freq": 98.1e6})).await.0, 200, "it runs there already");
+    // Tuning the main receiver does not touch the others, and theirs is not remembered as its own.
+    let st = app.receivers.list()[0].link.status();
+    assert_eq!(st.borrow().device.tuning.center, Some(145.1e6));
+    assert_eq!(app.edge.status().borrow().device.tuning.center, Some(98e6));
+    assert!(http(a, "GET", "/receivers", &admin, Value::Null).await.2.contains("Two metres"));
+    // Switched off: the main receiver takes over what it can.
+    s["receivers"][1]["on"] = json!(false);
+    assert_eq!(http(a, "PUT", "/settings", &admin, s.clone()).await.0, 200);
+    wait(vec![(98_100_000, None), (145_000_000, Some("Two metres".into()))]).await;
+    s["receivers"][0]["address"] = json!("nonsense");
+    assert_ne!(http(a, "PUT", "/settings", &admin, s).await.0, 200, "refused");
     std::fs::remove_dir_all(dir).unwrap();
 }

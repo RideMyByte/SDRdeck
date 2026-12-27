@@ -84,8 +84,10 @@ fn choose(goals: &[Goal], visits: &HashMap<(String, i64), u32>, hour: u32, minut
 }
 fn goals(app: &App) -> anyhow::Result<Vec<Goal>> {
     let state: HashMap<String, State> = check::rows(app)?.into_iter().map(|r| (r.id, r.state)).collect();
+    // What an additional receiver listens to all the time needs no visit.
+    let covered = |id: &str, f: f64| app.decoders.covered(id, f).is_some();
     Ok(app.decoders.list().into_iter().filter_map(|i| Some((need(*state.get(&i.manifest.id)?), i.manifest))).filter(|(n, _)| *n > 0.0)
-        .flat_map(|(need, m)| m.frequencies.iter().map(|&freq| Goal { id: m.id.clone(), freq, low: m.input.low, high: m.input.high, rate: m.input.rate, need, hours: m.hours.iter().filter_map(|(a, b)| minute(a).zip(minute(b))).collect() }).collect::<Vec<_>>())
+        .flat_map(|(need, m)| m.frequencies.iter().filter(|f| !covered(&m.id, **f)).map(|&freq| Goal { id: m.id.clone(), freq, low: m.input.low, high: m.input.high, rate: m.input.rate, need, hours: m.hours.iter().filter_map(|(a, b)| minute(a).zip(minute(b))).collect() }).collect::<Vec<_>>())
         .collect())
 }
 pub fn hour() -> u32 {

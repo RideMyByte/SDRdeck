@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 
 const { BASE: base, PUBLIC: open, CODE: code } = process.env;
@@ -129,6 +130,49 @@ check(r.ok, 'the first account can be set up');
   await p.locator('button[aria-label="+"]').click(); await p.locator('button[aria-label="+"]').click();
   await drag(-40); await p.waitForTimeout(800);
   check(await sent(p, 'pan') === n, 'inside the received range only the picture moves');
+  await p.context().close();
+}
+// Additional receivers: one in the network by hand, one that the hub starts itself.
+{
+  const p = await signIn();
+  await p.getByRole('button', { name: 'Explore' }).click();
+  await p.evaluate(() => { location.hash = '#/settings'; });
+  await p.getByRole('tab', { name: /receiver|device/i }).or(p.getByRole('button', { name: /^(receiver|device)/i })).first().click();
+  const box = p.locator('.receivers');
+  await box.getByRole('button', { name: '+ LoRa' }).click();
+  await box.locator('select').first().selectOption('');
+  await box.getByPlaceholder('192.168.1.20:7373').fill('127.0.0.1:17374');
+  await box.getByRole('button', { name: 'Save' }).click();
+  const state = () => p.evaluate(() => fetch('/api/receivers').then((r) => r.json()));
+  const until = async (f) => { for (let i = 0; i < 40; i++) { if (f(await state())) return true; await p.waitForTimeout(500); } console.log(JSON.stringify(await state()).slice(0, 1500)); return false; };
+  check(await until((s) => s.running.length === 1 && s.running[0].running && Math.abs(s.running[0].tuning.center - 869.3e6) < 1), 'an additional receiver in the network runs on its frequency');
+  await p.waitForFunction(() => /running/.test(document.querySelector('.receivers li')?.textContent ?? ''), null, { timeout: 9000 }).then(() => check(true, 'and the page says so'), () => check(false, 'and the page says so'));
+  if (process.env.SHOTS) await box.screenshot({ path: `${process.env.SHOTS}/receivers.png` });
+  const put = await p.evaluate(async () => { const s = await (await fetch('/api/settings')).json(); s.receivers.push({ id: 'own', name: '-Own', on: true, source: 'sim', address: '', tuning: { center: 145.3e6, rate: 1536000 }, decoders: ['aprs'] }); return (await fetch('/api/settings', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(s) })).status; });
+  check(put === 200 && await until((s) => s.running.some((r) => r.id === 'own' && r.running && r.tuning.rate === 1536000)), 'the hub starts the program for a receiver of its own');
+  await p.evaluate(async () => { const s = await (await fetch('/api/settings')).json(); s.receivers = []; await fetch('/api/settings', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(s) }); });
+  check(await until((s) => s.running.length === 0), 'and all of them go again');
+  await p.context().close();
+}
+// Satellite pictures on the map and in the weather, with a prepared answer of the hub.
+{
+  const p = await signIn(), px = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'), shots = process.env.PICTURES;
+  const now = Date.now(), corners = shots ? JSON.parse(readFileSync(`${shots}/114/map.json`)).layers.clouds.bounds : [[40, -10], [60, 25]];
+  await p.route('**/api/satmaps**', (r) => r.fulfill({ json: { passes: [{ recording: 2, name: 'M2', time: now, layers: { clouds: corners } }, { recording: 1, name: 'M1', time: now - 3600e3, layers: { clouds: corners } }], europe: { clouds: { times: [now] } } } }));
+  await p.route('**/api/satmaps/**', (r) => r.fulfill(shots ? { path: r.request().url().includes('europe') ? `${shots}/eu/europe-clouds.jpg` : `${shots}/114/map-clouds.webp` } : { body: px, contentType: 'image/png' }));
+  await p.getByRole('button', { name: 'Explore' }).click();
+  await p.evaluate(() => { location.hash = '#/map'; });
+  await p.locator('select.satellite').selectOption('clouds');
+  const on = p.locator('.leaflet-satellite-pane img');
+  await p.waitForTimeout(1500);
+  check(await on.count() === 2 && /satmaps\/2\//.test(await on.last().getAttribute('src')), 'both passes lie on the map');
+  if (shots) await p.screenshot({ path: `${process.env.SHOTS}/map.png` });
+  await p.locator('select.satellite').selectOption('');
+  check(await on.count() === 0, 'and can be taken away');
+  await p.evaluate(() => { location.hash = '#/log'; });
+  await p.getByRole('tab', { name: 'Weather', exact: true }).click();
+  check(await p.locator('.europe img').waitFor({ timeout: 8000 }).then(() => true, () => false), 'the picture of Europe is on the weather page');
+  if (shots) { await p.waitForTimeout(1000); await p.screenshot({ path: `${process.env.SHOTS}/weather.png` }); }
   await p.context().close();
 }
 check(errors.length === 0, `no errors on the pages ${errors.join('; ')}`);

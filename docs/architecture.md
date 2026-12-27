@@ -29,4 +29,6 @@ antenna ─ SDR ─ edge ──(TCP, narrow IQ + spectra)── hub ──(WebSo
 
 **Audio** is sent as 20 ms Opus packets or plain PCM. Playback uses the basic Web Audio API because browsers offer newer interfaces only over HTTPS.
 
+**Additional receivers.** Each is an edge of its own with a connection of its own. For a device at the same computer the hub starts the edge itself. They stay on their frequency and only feed decoders; listening, searching, recordings and plans use the main receiver. The main receiver leaves out what an additional one is decoding, and takes over again when that one fails.
+
 **Events.** Decoder output becomes a common record: time, category, decoder, frequency, source, position, signal-to-noise ratio, a flag for verified checksums, text and the original data. Repeats within 15 seconds are dropped and positions are kept at most every 10 seconds per sender.

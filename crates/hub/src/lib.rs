@@ -21,10 +21,12 @@ pub mod interference;
 pub mod mesh;
 pub mod planner;
 pub mod points;
+pub mod receivers;
 pub mod reception;
 pub mod reference;
 pub mod rounds;
 pub mod satellites;
+pub mod satmap;
 pub mod scanner;
 pub mod signals;
 pub mod situation;
@@ -39,6 +41,8 @@ use std::sync::Arc;
 pub struct App {
     pub db: db::Db,
     pub edge: edge::EdgeLink,
+    /// Those that only decode.
+    pub receivers: receivers::Receivers,
     pub events: events::Events,
     pub auth: auth::Auth,
     pub decoders: decoder::Decoders,
