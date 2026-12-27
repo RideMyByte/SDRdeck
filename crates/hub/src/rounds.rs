@@ -106,7 +106,7 @@ struct Round {
     last: HashMap<(String, i64), u64>,
 }
 fn watch(app: &App, r: &mut Round) {
-    for a in app.decoders.active() {
+    for a in app.decoders.active().into_iter().filter(|a| a.receiver.is_none()) {
         let k = (a.decoder.clone(), a.freq as i64);
         let Some(f) = r.stop.decoders.iter_mut().find(|f| f.id == a.decoder && f.freq == a.freq) else { continue };
         let old = r.last.insert(k, a.health.events).unwrap_or(0);

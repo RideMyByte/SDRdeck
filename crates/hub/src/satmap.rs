@@ -3,7 +3,7 @@
 use crate::{now_ms, App, Shared};
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -102,18 +102,25 @@ fn recent(passes: &[Pass]) -> Vec<&Pass> {
     passes.iter().filter(|p| newest - p.time < DAY_MS).collect()
 }
 
-async fn update(app: &App) -> Result<()> {
+/// What failed since the start. The helper itself notes pictures that cannot be used; what is remembered here had
+/// other reasons, such as a missing library or too little memory, and gets another chance after a restart.
+#[derive(Default)]
+struct Failed {
+    recordings: HashSet<i64>,
+    europe: Vec<i64>,
+}
+
+async fn update(app: &App, failed: &mut Failed) -> Result<()> {
     for (id, name) in recordings(app)? {
         let Some(d) = source(&app.planner.folder(id)) else { continue };
         // SatDump may still be writing.
         let fresh = d.join("MSU-MR/product.cbor").metadata()?.modified()?.elapsed().is_ok_and(|t| t < Duration::from_secs(60));
-        if fresh || d.join("map.json").exists() {
+        if fresh || failed.recordings.contains(&id) || d.join("map.json").exists() {
             continue;
         }
         if let Err(e) = helper(app, vec![d.clone()], false).await {
             tracing::warn!("map of '{name}': {e:#}");
-            // Without the helper or one of its libraries every pass would fail again and again.
-            std::fs::write(d.join("map.json"), "{}")?;
+            failed.recordings.insert(id);
         }
     }
     let passes = list(app)?.passes;
@@ -123,22 +130,26 @@ async fn update(app: &App) -> Result<()> {
     }
     let (to, ids) = (folder(app), v.iter().map(|p| p.recording).collect::<Vec<_>>());
     let state = to.join("used.json");
-    if std::fs::read(&state).ok().and_then(|b| serde_json::from_slice::<Vec<i64>>(&b).ok()).is_some_and(|old| old == ids) {
+    if std::fs::read(&state).ok().and_then(|b| serde_json::from_slice::<Vec<i64>>(&b).ok()).is_some_and(|old| old == ids) || failed.europe == ids {
         return Ok(());
     }
     std::fs::create_dir_all(&to)?;
     let args = std::iter::once(to.clone()).chain(ids.iter().filter_map(|id| source(&app.planner.folder(*id)))).collect();
-    let r = helper(app, args, true).await;
+    if let Err(e) = helper(app, args, true).await {
+        failed.europe = ids;
+        return Err(e);
+    }
     std::fs::write(&state, serde_json::to_vec(&ids)?)?;
-    r
+    Ok(())
 }
 
 pub fn start(app: Shared) {
     tokio::spawn(async move {
+        let mut failed = Failed::default();
         loop {
             tokio::time::sleep(Duration::from_secs(60)).await;
             let begin = now_ms();
-            if let Err(e) = update(&app).await {
+            if let Err(e) = update(&app, &mut failed).await {
                 tracing::warn!("satellite pictures on the map: {e:#}");
             } else if now_ms() - begin > 5000 {
                 tracing::info!("satellite pictures put on the map");

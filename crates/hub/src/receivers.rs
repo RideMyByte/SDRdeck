@@ -198,7 +198,7 @@ async fn keep_running(program: Option<PathBuf>, secret: String, address: String,
 pub struct Device {
     pub label: String,
     pub source: String,
-    /// Another one has the same number, so they may be mixed up after a restart.
+    /// Another one has the same number. The driver knows them by that alone, so only one can be used.
     pub same: bool,
 }
 /// Looks at what the system knows about its USB ports. Asking the drivers could disturb a device in use.
@@ -217,16 +217,13 @@ pub fn devices(usb: &Path) -> Vec<Device> {
         }
     }
     v.sort();
-    let mut n = 0;
+    let mut seen = HashSet::new();
     v.iter().map(|(_, serial, driver, label)| {
         let same = v.iter().filter(|x| x.2 == *driver && x.1 == *serial).count() > 1;
-        // RTL-SDR sticks can also be told apart by their order.
-        let index = n;
-        n += (*driver == "rtlsdr") as usize;
         let plain = !serial.is_empty() && serial.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c));
-        let which = if *driver == "rtlsdr" && (same || !plain) { format!(",rtl={index}") } else if plain { format!(",serial={serial}") } else { String::new() };
+        let which = if plain { format!(",serial={serial}") } else { String::new() };
         Device { label: if plain { format!("{label}, {serial}") } else { label.clone() }, source: format!("soapy:driver={driver}{which}"), same }
-    }).collect()
+    }).filter(|d| seen.insert(d.source.clone())).collect()
 }
 
 #[cfg(test)]
@@ -265,7 +262,7 @@ mod tests {
         let v = devices(&d);
         std::fs::remove_dir_all(&d).unwrap();
         assert_eq!(v.iter().map(|d| (d.source.as_str(), d.same)).collect::<Vec<_>>(), [
-            ("soapy:driver=rtlsdr,rtl=0", true), ("soapy:driver=rtlsdr,rtl=1", true), ("soapy:driver=rtlsdr,serial=LORA", false), ("soapy:driver=airspy", false),
+            ("soapy:driver=rtlsdr,serial=00000001", true), ("soapy:driver=rtlsdr,serial=LORA", false), ("soapy:driver=airspy", false),
         ], "the main receiver is not offered");
     }
 }

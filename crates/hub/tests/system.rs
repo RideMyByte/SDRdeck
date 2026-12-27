@@ -457,6 +457,7 @@ async fn an_additional_receiver_works_beside_the_main_one() {
     assert_eq!(st.borrow().device.tuning.center, Some(145.1e6));
     assert_eq!(app.edge.status().borrow().device.tuning.center, Some(98e6));
     assert!(http(a, "GET", "/receivers", &admin, Value::Null).await.2.contains("Two metres"));
+    assert!(!http(a, "GET", "/decoders", &admin, Value::Null).await.2.contains("Two metres"), "nothing to pause there");
     // Switched off: the main receiver takes over what it can.
     s["receivers"][1]["on"] = json!(false);
     assert_eq!(http(a, "PUT", "/settings", &admin, s.clone()).await.0, 200);

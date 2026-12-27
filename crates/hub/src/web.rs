@@ -301,7 +301,8 @@ async fn decoders(State(a): State<Shared>, h: HeaderMap) -> Result {
     let hide = hidden(&a, &user(&a, &h, Role::Guest)?);
     let (mut list, mut active) = (a.decoders.list(), a.decoders.active());
     list.retain(|d| !hide.contains(&d.manifest.id));
-    active.retain(|d| !hide.contains(&d.decoder));
+    // Those on additional receivers can neither be paused nor heard here; they are shown with their receiver.
+    active.retain(|d| d.receiver.is_none() && !hide.contains(&d.decoder));
     Ok(Json(json!({"decoders": list, "active": active})))
 }
 #[derive(Deserialize)]
