@@ -483,6 +483,8 @@ check(r.ok, 'the first account can be set up');
 // Explanations: the "i" beside a service, the page of all of them, and the questions of the exam.
 {
   const p = await signIn();
+  // The programs for FT8 and the others need not be installed where this runs.
+  await p.route('**/api/decoders', async (r) => { const v = await (await r.fetch()).json(); for (const d of v.decoders) d.available = d.enabled = true; await r.fulfill({ json: v }); });
   await p.evaluate(() => { localStorage.setItem('pro', JSON.stringify({ v: true })); location.hash = '#/find/stations'; }); await p.reload();
   await p.getByRole('button', { name: 'Data services' }).click();
   await p.getByRole('button', { name: 'What is FT8?' }).click();
