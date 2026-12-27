@@ -70,7 +70,7 @@ export function Practice({ task }: { task: Task }) {
       seen.modes.add(mode.value); seen.mode = mode.value; seen.width = pass.value[1] - pass.value[0]; seen.heard += 0.5;
       if (seen.freq !== freq.value) { seen.freq = freq.value; seen.freqs.push(freq.value); }
       seen.above = m && m.noise !== null ? m.level - m.noise : 0;
-      if (m && (squelch.value !== null || autoSquelch.value)) { if (m.open) seen.opened = true; else seen.closed = true; }
+      if (m && squelch.value !== null && !autoSquelch.value) { if (m.open) seen.opened = true; else seen.closed = true; }
       setMet((v) => { const n = task.goals.map((g, i) => v[i] || (g.ok ? g.ok(seen) : false)); return n.some((x, i) => x !== v[i]) ? n : v; });
     }, 500);
     return () => clearInterval(t);

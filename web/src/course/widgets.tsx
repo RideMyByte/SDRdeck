@@ -257,7 +257,7 @@ const PLAN: [RegExp, string][] = [
   [/^DN9/, 'personengebunden, Klasse N'], [/^DO/, 'personengebunden, Klasse E'], [/^DP[01]/, 'exterritorialer Standort, Klasse A'], [/^DP2/, 'exterritorialer Standort, Klasse E'], [/^DP8/, 'exterritorialer Standort, Klasse N'], [/^DR/, 'Klubstation im Not- und Katastrophenschutz'],
   [/^D[BCDFGHJKLM]\d|^DA[12]/, 'personengebunden, Klasse A'],
 ];
-/** What a call sign tells. German ones by the plan of the Bundesnetzagentur (order 61/2024). */
+/** What a call sign tells. German ones by the plan of the Bundesnetzagentur (order 15/2025). */
 export function readCall(text: string): { parts: string[]; country?: string; kind?: string; extra?: string } | null {
   const [a, b = ''] = text.toUpperCase().trim().split('/'), m = /^(\d?[A-Z]{1,2})(\d+)([A-Z\d]*[A-Z])$/.exec(a);
   if (!m) return null;

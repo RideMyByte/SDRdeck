@@ -1,6 +1,7 @@
 name: CI
 on:
-  push: { branches: [main] }
+  # Branches try/... are tested before they become main.
+  push: { branches: [main, 'try/**'] }
   pull_request:
 permissions:
   contents: read

@@ -512,6 +512,14 @@ check(r.ok, 'the first account can be set up');
   check(kept['s:am-ssb.0'] && kept['x:am'] && Object.keys(kept).some((k) => /^NE/.test(k)), 'the account keeps the progress');
   const other = await signIn(); await other.evaluate(() => { localStorage.setItem('pro', JSON.stringify({ v: true })); location.hash = '#/learn/path'; }); await other.reload();
   check(await other.getByText('Hier wackelt es noch').waitFor({ timeout: 8000 }).then(() => true, () => false), 'another device shows it, with what is shaky'); await other.context().close();
+  // With a schedule and a repeater list, the places of this station come first; an open squelch by itself proves nothing.
+  const lesson = async (id) => { for (let i = 0; i < 9; i++) { await p.evaluate(([id, i]) => { location.hash = `#/learn/path/${id}/${i}`; }, [id, i]); await p.waitForTimeout(400); if (await p.locator('.practice').count()) return; } };
+  await p.route('**/api/schedule?**', (r) => r.fulfill({ json: [{ khz: 6070, start: 0, stop: 1440, days: '', country: 'D', station: 'Probesender', language: 'D', target: 'Eu', remarks: '', from: 0, to: 0, uncertain: false }] }));
+  await p.route('**/api/stations?**', (r) => r.fulfill({ json: /low=145/.test(r.request().url()) ? [{ id: 1, source: 'repeater', freq: 145.7e6, name: 'DB0PROBE', system: 'FM', place: 'Ort', access: '' }] : [] }));
+  await p.evaluate(() => { location.hash = '#/learn/path'; }); await lesson('am-ssb');
+  check(/Probesender\s*6[.,]07/.test(await p.locator('.practice .chips').innerText()), 'broadcasts on the air right now are offered');
+  await lesson('repeater');
+  check(/DB0PROBE\s*145[.,]7/.test(await p.locator('.practice .chips').first().innerText()), 'repeaters nearby are offered');
   await p.evaluate(() => { location.hash = '#/learn/path/am-ssb/4'; }); await p.getByRole('heading', { name: 'SSB richtig einstellen' }).waitFor(); await p.locator('.checkup .answers').waitFor(); await solve();
   await p.evaluate(() => { location.hash = '#/learn/path/today'; }); check(await p.locator('.answers').waitFor({ timeout: 8000 }).then(() => true, () => false), 'questions of finished steps come back for repetition');
   await p.evaluate(() => { location.hash = '#/learn/path'; }); await p.getByRole('button', { name: 'A', exact: true }).click(); await p.getByRole('button', { name: 'Themen Klasse A' }).click();

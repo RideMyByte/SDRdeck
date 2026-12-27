@@ -53,6 +53,15 @@ async function push() {
   waiting = {};
   try { await api('POST', '/learned', v); write(`${place()}:out`, waiting); } catch { waiting = merge(v, waiting); timer = window.setTimeout(() => void push(), 30e3); }
 }
+/** Questions solved in the earlier version count as seen and are asked again soon. Their time is the oldest possible, so
+ *  that they never replace a real answer, not even one from another device that has not arrived yet. */
+export const imported = (old: string[], have: Items, now: number): Items => Object.fromEntries(old.filter((n) => isQuestion(n) && !have[n]).map((n) => [n, [[1, now, 0], 1]]));
+function earlier() {
+  const old = read<string[]>('examSolved', []);
+  if (!old.length) return;
+  store(imported(old, items.value, Date.now()));
+  localStorage.removeItem('examSolved');
+}
 /** Call when the course is opened. */
 export async function open() {
   const u = account();
@@ -60,17 +69,17 @@ export async function open() {
     who = u;
     items.value = read<Items>(place(), {});
     waiting = read<Items>(`${place()}:out`, {});
-    // Questions solved in the earlier version count as seen, and are asked again soon.
-    const old = read<string[]>('examSolved', []);
-    if (old.length) { put(Object.fromEntries(old.filter((n) => !items.value[n]).map((n) => [n, [1, Date.now(), 0]]))); localStorage.removeItem('examSolved'); }
   }
-  if (!who) return;
-  try { items.value = merge(items.value, await api<Items>('GET', '/learned')); write(place(), items.value); } catch { /* later */ }
+  if (!who) return earlier();
+  try { items.value = merge(items.value, await api<Items>('GET', '/learned')); write(place(), items.value); earlier(); } catch { /* later */ }
   void push();
 }
 function put(v: Record<string, number[]>) {
   const now = Date.now(), add: Items = {};
   for (const [k, s] of Object.entries(v)) add[k] = [s, now];
+  store(add);
+}
+function store(add: Items) {
   items.value = { ...items.value, ...add };
   write(place(), items.value);
   if (!who) return;

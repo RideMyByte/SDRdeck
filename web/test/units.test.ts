@@ -364,12 +364,14 @@ test('course: every question of class N is explained in exactly one step', async
 
 test('course: what somebody knows grows only over days', async () => {
   pretend();
-  const { next, standing, merge } = await import('../src/course/progress'), day = 86400e3;
+  const { next, standing, merge, imported } = await import('../src/course/progress'), day = 86400e3;
   const a = next(undefined, true, 0)!; assert.deepEqual([a[0], standing(a)], [1, 'fresh']);
   assert.equal(next(a, true, 3600e3), null, 'right again at once proves nothing');
   const b = next(a, true, day)!; assert.deepEqual([b[0], standing(b)], [2, 'solid']); assert.ok(b[1] > 3 * day);
   const c = next(b, false, 2 * day)!; assert.deepEqual([c[0], c[2], standing(c)], [0, 1, 'shaky']);
   assert.deepEqual(merge({ x: [[1], 5], y: [[1], 5] }, { x: [[2], 4], y: [[2], 6] }), { x: [[1], 5], y: [[2], 6] });
+  const old = imported(['NA101', 'NA102', '?'], { NA101: [[3, 9, 1], 7] }, 50); assert.deepEqual(old, { NA102: [[1, 50, 0], 1] });
+  assert.deepEqual(merge(old, { NA102: [[0, 9, 2], 8] }).NA102, [[0, 9, 2], 8], 'a real answer wins over the earlier version');
 });
 
 test('course: the calculator and the models give the official numbers', async () => {

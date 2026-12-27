@@ -12,17 +12,17 @@ const SHEETS: Record<Exclude<Tab, 'rechner'>, Sheet[]> = {
     { file: 'formeln-8', name: 'MUF, Messfehler, Abtastung' }, { file: 'zeichen-1', name: 'Formelzeichen A–P' }, { file: 'zeichen-2', name: 'Formelzeichen P–Z' }, { file: 'tabellen', name: 'Werkstoffe, Kabeldämpfung' },
   ],
   frequenzen: [{ file: 'afuv-2', name: 'Tabelle: Bänder, Leistung, Status' }, { file: 'afuv-3', name: 'Zusätzliche Nutzungsbestimmungen' }, { file: 'afuv-1', name: 'Vorbemerkungen' }],
-  rufzeichen: [{ file: 'rufzeichen-2', name: 'Rufzeichenreihen und Klassen' }, { file: 'rufzeichen-3', name: 'Klubstationen' }, { file: 'rufzeichen-4', name: 'Notfunk, Kleinsender, Befristung' }, { file: 'rufzeichen-5', name: 'Zusätze, Ausbildung, Remote' }, { file: 'rufzeichen-1', name: 'Grundlagen' }],
+  rufzeichen: [{ file: 'rufzeichen-2', name: 'Rufzeichenreihen und Klassen' }, { file: 'rufzeichen-3', name: 'Klubstationen' }, { file: 'rufzeichen-4', name: 'Notfunk, Gäste, Peilsender' }, { file: 'rufzeichen-5', name: 'Befristung, Zusätze, Ausbildung' }, { file: 'rufzeichen-6', name: 'Remote-Betrieb' }, { file: 'rufzeichen-1', name: 'Grundlagen' }],
   bandplan: [{ file: 'bandplan-2m', name: '2 m' }, { file: 'bandplan-70cm', name: '70 cm' }],
 };
 const NAMES: [Tab, string][] = [['formeln', 'Formeln'], ['frequenzen', 'Frequenzen'], ['rufzeichen', 'Rufzeichen'], ['bandplan', 'Bandpläne'], ['rechner', 'Rechner']];
 export const SHEET_FILES = Object.values(SHEETS).flatMap((v) => v.map((x) => x.file));
 const NOTE: Record<Tab, string> = {
   formeln: 'Anhang der Prüfungsfragen, 4. Auflage. Liegt im Teil „Technische Kenntnisse“ bereit; eine eigene Formelsammlung ist nicht erlaubt.',
-  frequenzen: 'Anlage 1 der Amateurfunkverordnung aus der Hilfsmittelmappe der Bundesnetzagentur (Juni 2024).',
-  rufzeichen: 'Rufzeichenplan, Verfügung 61/2024, aus der Hilfsmittelmappe der Bundesnetzagentur (Juni 2024).',
-  bandplan: 'IARU-Bandpläne aus dem Anhang der Prüfungsfragen, 4. Auflage.',
-  rechner: 'Im Teil „Technische Kenntnisse“ darfst du einen eigenen, nicht programmierbaren Taschenrechner ohne Textspeicher benutzen. Übe am besten auch mit deinem eigenen.',
+  frequenzen: 'Anlage 1 der Amateurfunkverordnung, Fassung von Juni 2024. Wird in der Prüfung gestellt.',
+  rufzeichen: 'Rufzeichenplan, gültig ab April 2025 (Verfügung 15/2025). Wird in der Prüfung gestellt. Die Hilfsmittelmappe der Bundesnetzagentur enthielt im Dezember 2026 noch die Fassung von 2024; Rufzeichenreihen und Klassen sind darin gleich.',
+  bandplan: 'IARU-Bandpläne für 2 m und 70 cm aus dem Anhang der Prüfungsfragen, 4. Auflage. Werden in der Prüfung gestellt.',
+  rechner: 'Im Teil „Technische Kenntnisse“ darfst du einen eigenen einfachen wissenschaftlichen oder nicht programmierbaren Taschenrechner ohne Textspeicher benutzen. Übe am besten auch mit deinem eigenen.',
 };
 
 /** Which sheet lies open; null when the aids are put away. */
@@ -37,7 +37,9 @@ export function aidFor(n: string, text = ''): string | undefined {
   if (k === 'VD7' && i >= 6 && i !== 8) return 'afuv-2';
   if (k === 'VD5' && i === 3) return 'afuv-3';
   if (k === 'BC2' && i >= 5) return /70.cm|43\d,/.test(text) ? 'bandplan-70cm' : 'bandplan-2m';
-  if (k === 'BD1' || n === 'VD203' || n === 'VD204') return i === 9 && k === 'BD1' ? 'rufzeichen-4' : 'rufzeichen-2';
+  if (n === 'VD204') return 'rufzeichen-3';
+  if (n === 'BD208') return 'rufzeichen-6';
+  if (k === 'BD1' || n === 'VD203') return i === 9 && k === 'BD1' ? 'rufzeichen-4' : 'rufzeichen-2';
   if (k === 'BD2' && i <= 11) return 'rufzeichen-5';
   if (/^[VB]/.test(n)) return undefined;
   const topic = n.slice(1, 3), own = n[0] === 'N';
