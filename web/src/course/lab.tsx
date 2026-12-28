@@ -182,8 +182,8 @@ export function Decibel({ field = false }: { field?: boolean }) {
 type Ant = 'dipol' | 'gp' | 'yagi' | 'iso';
 /** Relative field strength by direction, seen from above for a dipole along the y axis and a beam towards +x. */
 export const pattern = (k: Ant, a: number) => (k === 'dipol' ? Math.abs(Math.cos((Math.PI / 2) * Math.sin(a)) / Math.max(1e-6, Math.abs(Math.cos(a)))) : k === 'yagi' ? Math.max(0.06, Math.abs(Math.cos(a)) ** 2.2 * (Math.cos(a) > 0 ? 1 : 0.22)) : 1);
-export function Pattern() {
-  const [k, set] = useState<Ant>('dipol'), [a, setA] = useState(0), r = pattern(k, (a * Math.PI) / 180);
+export function Pattern({ start = 'dipol' }: { start?: Ant }) {
+  const [k, set] = useState<Ant>(start), [a, setA] = useState(0), r = pattern(k, (a * Math.PI) / 180);
   return <Box title="Wohin strahlt die Antenne?">
     <Pick label="Antenne" of={[['dipol', 'Halbwellendipol'], ['gp', 'Groundplane'], ['yagi', 'Yagi-Uda'], ['iso', 'Isotropstrahler']]} value={k} set={set} />
     <Plot height={210} label="Strahlungsdiagramm von oben" draw={(g, w, h, c) => { const m = w / 2, y0 = h / 2, R = h * 0.44; g.strokeStyle = c.line; for (const s of [0.33, 0.66, 1]) { g.beginPath(); g.arc(m, y0, R * s, 0, 7); g.stroke(); } g.lineWidth = 2.5; g.strokeStyle = c.live; g.beginPath(); for (let d = 0; d <= 360; d += 2) { const t = (d * Math.PI) / 180, p = pattern(k, t) * R; g.lineTo(m + Math.cos(t) * p, y0 - Math.sin(t) * p); } g.stroke(); g.strokeStyle = c.text; g.lineWidth = 3; g.beginPath(); if (k === 'dipol') { g.moveTo(m, y0 - 26); g.lineTo(m, y0 + 26); } else if (k === 'yagi') { for (const [x, l] of [[-16, 26], [0, 23], [14, 20], [28, 19]]) { g.moveTo(m + x, y0 - l); g.lineTo(m + x, y0 + l); } } else g.arc(m, y0, 3, 0, 7); g.stroke(); const t = (a * Math.PI) / 180; g.lineWidth = 1.5; g.strokeStyle = c.accent; g.beginPath(); g.moveTo(m, y0); g.lineTo(m + Math.cos(t) * R, y0 - Math.sin(t) * R); g.stroke(); }} />
