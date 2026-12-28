@@ -48,6 +48,15 @@ async function signIn(clock) {
 const r = await fetch(`${base}/api/setup`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, name: 'op', password: 'correct horse' }) });
 check(r.ok, 'the first account can be set up');
 
+// The first view of a wide screen: no tile runs into the next one.
+{
+  const p = await signIn(false);
+  await p.setViewportSize({ width: 1500, height: 900 });
+  await p.locator('.simple .tiles button').first().waitFor();
+  check(await p.locator('.simple .tiles button').evaluateAll((v) => v.every((e) => e.scrollWidth <= e.clientWidth)), 'the tiles of the simple view have room for their text');
+  await p.context().close();
+}
+
 // A forgotten page gives up its connection.
 {
   const p = await signIn(true);
