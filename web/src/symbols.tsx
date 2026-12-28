@@ -1,5 +1,5 @@
 // Symbols for what is received, drawn for this project on a 24 x 24 grid. Aircraft and ships point up, so that they can be turned.
-export type Symbol = 'aircraft' | 'ship' | 'balloon' | 'car' | 'truck' | 'bike' | 'house' | 'cloud' | 'person' | 'tower' | 'antenna' | 'beacon' | 'sensor' | 'satellite' | 'mesh' | 'meshtastic' | 'meshcore' | 'meshcom' | 'fanet' | 'pager' | 'voice' | 'picture' | 'radio' | 'clock' | 'gate' | 'pin' | 'disc' | 'globe' | 'alarm';
+export type Symbol = 'aircraft' | 'ship' | 'balloon' | 'car' | 'truck' | 'bike' | 'house' | 'cloud' | 'person' | 'tower' | 'antenna' | 'beacon' | 'sensor' | 'satellite' | 'mesh' | 'meshtastic' | 'meshcore' | 'meshcom' | 'fanet' | 'pager' | 'voice' | 'picture' | 'radio' | 'clock' | 'gate' | 'pin' | 'disc' | 'globe' | 'alarm' | 'layers' | 'list';
 
 export const PATHS: Record<Symbol, string> = {
   aircraft: 'M12 1.5c1 0 1.6 1.2 1.6 2.6V9l8.4 5.2v2l-8.4-2.4v5l2.7 2v1.5L12 21l-4.3 1.3v-1.5l2.7-2v-5L2 16.2v-2L10.400 9V4.100c0-1.400.6-2.600 1.600-2.600z',
@@ -30,6 +30,8 @@ export const PATHS: Record<Symbol, string> = {
   pin: 'M12 2a7 7 0 0 1 7 7c0 5-7 13-7 13S5 14 5 9a7 7 0 0 1 7-7zm0 4.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5z',
   disc: 'M12 2.500a9.500 9.500 0 1 1 0 19 9.500 9.500 0 0 1 0-19zm0 5.500a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm0 2.700a1.300 1.300 0 1 1 0 2.600 1.300 1.300 0 0 1 0-2.600z',
   globe: 'M12 2.500a9.500 9.500 0 1 1 0 19 9.500 9.500 0 0 1 0-19zm-1.200 2.800A7 7 0 0 0 5.200 10.800h2.500a13 13 0 0 1 3.100-5.500zm2.400 0a13 13 0 0 1 3.100 5.500h2.500a7 7 0 0 0-5.600-5.500zM12 6.700a11 11 0 0 0-2 4.100h4a11 11 0 0 0-2-4.100zm-6.800 6.500a7 7 0 0 0 5.600 5.500 13 13 0 0 1-3.100-5.500zm4.800 0a11 11 0 0 0 2 4.100 11 11 0 0 0 2-4.100zm6.300 0a13 13 0 0 1-3.100 5.500 7 7 0 0 0 5.600-5.500z',
+  layers: 'M12 2.5 22.5 8 12 13.5 1.5 8zM4.3 11 12 15l7.7-4 2.8 1.5L12 18 1.500 12.500zM4.300 15.500 12 19.500l7.700-4L22.500 17 12 22.500 1.500 17z',
+  list: 'M3 4h4v3H3zM9 4h12v3H9zM3 10.500h4v3H3zM9 10.500h12v3H9zM3 17h4v3H3zM9 17h12v3H9z',
   alarm: 'M12 2.500 23 21.500H1zM11 9v6h2V9zM11 16.800V19h2v-2.200z',
 };
 const CATEGORY: Record<string, Symbol> = { aircraft: 'aircraft', ship: 'ship', aprs: 'pin', spot: 'antenna', sonde: 'balloon', sensor: 'sensor', mesh: 'mesh', pager: 'pager', satellite: 'satellite', voice: 'voice', picture: 'picture', beacon: 'beacon', radio: 'radio', weather: 'cloud', time: 'clock' };

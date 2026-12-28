@@ -11,10 +11,12 @@ import { ago, since } from './format';
 import { pulse } from './live';
 import { lang, tr, type Key } from './i18n';
 import { every } from './poll';
+import { RainPanel, rainAge, useRain } from './radar';
 import { num, span, wind } from './report';
 import { newest as lastPass, type Layer } from './satday';
 import { allowed, LAYERS, maps, stamp, title, useMaps } from './satmap';
 import { api, events, stored, type Ev } from './state';
+import { Icon } from './symbols';
 import { seaName } from './weather';
 
 const HOUR = 3600e3;
@@ -32,7 +34,7 @@ const reports = signal<Ev[]>([]);
 export const strength = stored<Record<string, number>>('mapStrength', {});
 export const strengthOf = (k: string) => (strength.value[k] ?? 100) / 100;
 
-export const LayerChip = () => <button class="chip" aria-pressed={open.value} style={{ '--hue': 'var(--accent)' }} onClick={() => (open.value = !open.value)}>{tr('lyTitle')}</button>;
+export const LayerChip = () => <button class="chip only" aria-pressed={open.value} aria-label={tr('lyTitle')} title={tr('lyTitle')} style={{ '--hue': 'var(--accent)' }} onClick={() => (open.value = !open.value)}><Icon of="layers" /></button>;
 
 /** Built from text nodes, because the text comes from the air. */
 const line = (tag: string, s: string, c = '') => { const e = document.createElement(tag); e.textContent = s; e.className = c; return e; };
@@ -80,6 +82,8 @@ export function Layers({ map, until, kinds }: { map: { current: L.Map | null }; 
       if (!on.current.has(k)) on.current.set(k, L.imageOverlay(`/api/satmaps/${p.recording}/${c.picture}?t=${p.time}`, p.layers[c.picture!]!, { pane: 'satellite', alt: `${p.name} ${stamp(p.time)}` }).addTo(m));
     }
   }, [ready, c.picture, pass?.recording, pass?.time]);
+
+  const rained = useRain(map, ready, until);
 
   // Reports
   const active = use && c.kinds.length > 0, newest = events.value.find((e) => e.category === 'weather')?.id, long = until !== null && serverNow() - until > 6 * HOUR;
@@ -146,12 +150,13 @@ export function Layers({ map, until, kinds }: { map: { current: L.Map | null }; 
   const slide = (name: Key, value: number, set: (v: number) => void) => <label class="slide">{tr(name)}<input type="range" min={0} max={100} step={5} value={value} onInput={(e) => set(Number(e.currentTarget.value))} /><output>{value} %</output></label>;
   // On the map only the age; the times are in the panel.
   const old = [
-    c.picture && pass && [title(c.picture), since(pass.time, now)],
-    c.kinds.includes('wind') && seen.length > 0 && [tr('lyWindOf'), since(Math.max(...seen), now) + (ahead.value ? ` · +${ahead.value} h` : '')],
-    c.kinds.includes('warnings') && warned && [tr('lyWarnings'), since(warned.time, now)],
-    c.kinds.includes('pressure') && situation && [tr('lySituation'), since(situation.time, now)],
+    rained !== null && rainAge(rained, now, until === null),
+    use && c.picture && pass && [title(c.picture), since(pass.time, now)],
+    use && c.kinds.includes('wind') && seen.length > 0 && [tr('lyWindOf'), since(Math.max(...seen), now) + (ahead.value ? ` · +${ahead.value} h` : '')],
+    use && c.kinds.includes('warnings') && warned && [tr('lyWarnings'), since(warned.time, now)],
+    use && c.kinds.includes('pressure') && situation && [tr('lySituation'), since(situation.time, now)],
   ].filter(Boolean) as [string, string][];
-  if (!open.value) return use && old.length ? <div class={`maplegend ${timeline.value ? 'raised' : ''}`} title={tr('lyAge')}>{old.map(([a, b]) => <p key={a}><b>{a}:</b> {b}</p>)}</div> : null;
+  if (!open.value) return old.length ? <div class={`maplegend ${timeline.value ? 'raised' : ''}`} title={tr('lyAge')}>{old.map(([a, b]) => <p key={a}><b>{a}:</b> {b}</p>)}</div> : null;
   return (
     <section class="maplayers panel" aria-label={tr('lyTitle')}>
       <div class="title"><h2>{tr('lyTitle')}</h2><button class="link" aria-label={tr('close')} onClick={() => (open.value = false)}>✕</button></div>
@@ -162,7 +167,9 @@ export function Layers({ map, until, kinds }: { map: { current: L.Map | null }; 
       {use && <><h3>{tr('satPictures')}</h3>
       <div class="chips"><button class="chip" aria-pressed={!c.picture} onClick={() => change({ picture: null })}>{tr('lyNone')}</button>{LAYERS.filter((l) => passes.some((p) => p.layers[l])).map((l) => <button key={l} class="chip" aria-pressed={c.picture === l} onClick={() => change({ picture: l })}>{title(l)}</button>)}</div>
       {c.picture && <><p class="muted"><small>{pass ? `${tr('lyTaken')} ${stamp(pass.time)} (${ago(pass.time)}), ${pass.name}` : tr('lyNoPicture')}</small></p>{slide('lyPicture', c.opacity, (v) => change({ opacity: v }))}</>}
-      <h3>{tr('lyReports')}</h3>
+      </>}
+      <RainPanel seen={rained} live={until === null} />
+      {use && <><h3>{tr('lyReports')}</h3>
       {KINDS.map(([k, name]) => <label key={k} class="check"><input type="checkbox" checked={c.kinds.includes(k)} onChange={() => flip(k)} />{tr(name)}</label>)}
       {c.kinds.length > 0 && slide('lyWeather', c.weather, (v) => change({ weather: v }))}
       {c.kinds.includes('wind') && <><label class="slide">{tr('lyTime')}<input type="range" min={0} max={72} step={6} value={ahead.value} aria-valuetext={stamp(target)} onInput={(e) => (ahead.value = Number(e.currentTarget.value))} /><output>{ahead.value ? `+${ahead.value} h` : tr('lyNow')}</output></label><p class="muted"><small>{tr('lyLegend')}</small></p></>}

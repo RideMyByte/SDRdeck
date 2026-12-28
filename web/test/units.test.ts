@@ -427,3 +427,19 @@ test('mesh paths: stations without a place leave a gap, and chains stay whole', 
   const s = (count: number) => ({ mark: 'a', count, share: 0, ways: [{ way: [], count }], from: [] });
   assert.equal(main([s(9), s(3), s(2)]).length, 2); assert.equal(main(Array.from({ length: 99 }, () => s(5))).length, 40);
 });
+
+test('rain radar: the last measured picture, and nothing older than what is kept', async () => {
+  const { measured, rainUrl } = await import('../src/rain');
+  const at = (s: string) => Date.parse(`2026-12-28T${s}Z`), now = at('12:07:30');
+  assert.equal(measured(now, null), at('12:00:00'));
+  assert.equal(measured(now, at('09:13:00')), at('09:10:00'));
+  assert.equal(measured(now, now - 80 * 3600e3), null);
+  assert.equal(new URL(rainUrl(at('12:00:00'))).searchParams.get('time'), '2026-12-28T12:00:00.000Z');
+});
+
+test('live log: one line for every sender, the newest first, messages apart', async () => {
+  const { gather } = await import('../src/recent');
+  const e = (id: number, time: number, source: string | null, category = 'aprs', data: any = null) => ({ id, time, source, category, decoder: 'x', data });
+  const v = gather([e(5, 50, 'A'), e(4, 40, 'B', 'mesh', { message: true }), e(3, 30, 'B', 'mesh', { message: true }), e(2, 60, null), e(1, 10, 'A'), e(0, 90, 'C', 'aircraft')], (x) => x.category !== 'aircraft', 3);
+  assert.deepEqual(v.map((x) => [x.e.id, x.count]), [[2, 1], [5, 2], [4, 1]]);
+});

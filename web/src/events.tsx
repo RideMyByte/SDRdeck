@@ -40,7 +40,7 @@ function Meta({ e }: { e: Ev }) {
   );
 }
 /** The whole message in a window, so that the list stays where it is. */
-function Details({ e, rest, close }: { e: Ev; rest: Ev[]; close: () => void }) {
+export function Details({ e, rest, close }: { e: Ev; rest: Ev[]; close: () => void }) {
   const box = useRef<HTMLDialogElement>(null), name = e.name && e.name !== e.source ? `${e.name}${e.source ? ` (${e.source})` : ''}` : e.source;
   useEffect(() => { box.current?.showModal(); }, []);
   return (

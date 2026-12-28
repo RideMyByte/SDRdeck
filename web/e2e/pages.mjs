@@ -469,6 +469,18 @@ check(r.ok, 'the first account can be set up');
   await box.getByLabel('Picture strength').fill('40');
   check(await p.waitForFunction(() => getComputedStyle(document.querySelector('.leaflet-satellite-pane')).opacity === '0.4', null, { timeout: 5000 }).then(() => true, () => false), 'its strength can be set');
   check(await box.getByRole('button', { name: 'Grey' }).getAttribute('aria-pressed') === 'true' && await box.getByLabel('Wind at sea').isChecked(), 'grey map, clouds and weather are there from the beginning');
+  // Rain from the internet, only when asked for.
+  const rain = p.locator('.leaflet-rain-pane img'), fetched = []; let there = true;
+  await p.route('https://maps.dwd.de/**', (r) => { fetched.push(new URL(r.request().url()).searchParams.get('time')); return there ? r.fulfill({ contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') }) : r.abort(); });
+  await p.waitForTimeout(300);
+  check(await rain.count() === 0 && !fetched.length, 'no rain is fetched before somebody wants it');
+  await box.getByLabel('Show rain').check(); await p.waitForTimeout(900);
+  check(await rain.count() === 1 && /Measured/.test(await box.innerText()) && /Deutscher Wetterdienst/.test(await p.locator('.leaflet-control-attribution').innerText()), 'the rain lies on the map, with its time and where it comes from');
+  await box.getByRole('slider', { name: /^Time/ }).fill('60'); await p.waitForTimeout(1200);
+  check(await rain.count() === 1 && fetched.length === 2 && Date.parse(fetched[1]) - Date.parse(fetched[0]) >= 3600e3, 'and the forecast for the next hour');
+  there = false; await box.getByRole('slider', { name: /^Time/ }).fill('30'); await p.waitForTimeout(1200);
+  check(await rain.count() === 0 && /cannot be reached/.test(await box.innerText()), 'it says when the weather service cannot be reached');
+  await box.getByLabel('Show rain').uncheck();
   const night = () => p.evaluate(() => getComputedStyle(document.querySelector('.leaflet-tile-pane')).filter.includes('invert(1)')), theme = await p.evaluate(() => document.documentElement.dataset.theme);
   const dark = []; for (const t of ['light', 'dark', 'system']) { await p.evaluate((v) => { document.documentElement.dataset.theme = v; }, t); dark.push(await night()); }
   check(dark.every(Boolean), 'the grey map is dark in all colours of the page');
@@ -547,6 +559,22 @@ check(r.ok, 'the first account can be set up');
     await p.mouse.wheel(0, 72);
     await p.waitForTimeout(1200);
     check(Math.abs(Math.log2(old / await bar())) < 0.05, 'and back again');
+  }
+  // What comes in, in the corner.
+  {
+    const log = p.locator('.livelog'), come = (id, category, source, text, more = {}) => p.evaluate((event) => window.socks.at(-1).dispatchEvent(new MessageEvent('message', { data: JSON.stringify({ type: 'event', event }) })), { id, time: Date.now(), category, decoder: 'x', freq: null, source, name: null, lat: null, lon: null, alt: null, snr: null, valid: true, text, data: null, ...more });
+    check(await log.locator('li').count() === 0, 'the live log is folded at first');
+    await log.getByRole('button', { name: 'Live log' }).click();
+    await come(70001, 'aprs', 'DB0LOG-1', 'Weather 7 degrees', { lat: 51.2, lon: 9.1 }); await come(70002, 'aircraft', 'ABC123', 'ABC123 11000 m'); await come(70003, 'aprs', 'DB0LOG-1', 'Weather 8 degrees', { lat: 51.2, lon: 9.1 });
+    await p.waitForTimeout(400);
+    const top = log.locator('li').first();
+    check(/DB0LOG-1.*8 degrees.*2×/s.test(await top.innerText()) && /ABC123/.test(await log.innerText()), 'it shows what comes in, every sender once');
+    await log.getByRole('button', { name: 'Aircraft' }).click();
+    check(!/ABC123/.test(await log.innerText()), 'without aircraft, if they are too many');
+    await top.locator('button').click();
+    check(await p.locator('.leaflet-popup .details').waitFor({ timeout: 5000 }).then(() => p.locator('.leaflet-popup .details').innerText()).then((x) => /DB0LOG-1/.test(x), () => false), 'a line leads to its station on the map');
+    check(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'and it fits a phone');
+    await p.locator('.leaflet-popup-close-button').click(); await log.getByRole('button', { name: 'Live log' }).click();
   }
   await p.locator('.leaflet-control-zoom-in').click({ timeout: 5000 });
   await p.getByRole('button', { name: 'Call sign book' }).click();

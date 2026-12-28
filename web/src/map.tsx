@@ -18,6 +18,7 @@ import { useLive } from './live';
 import { smoothWheel } from './smooth';
 import { clubs, showClubs, useClubs } from './clubs';
 import { network, NETWORKS } from './network';
+import { LiveLog } from './livelog';
 import { LayerChip, Layers, strength, strengthOf } from './layers';
 import { api, events, hear, info } from './state';
 import { every } from './poll';
@@ -31,7 +32,7 @@ type Site = Station & { lat: number; lon: number };
 /** What is drawn for one thing; `item` is what it shows. */
 interface Shape { item: unknown; layers: L.Layer[]; list?: Pos[]; /** Strength it was last drawn with. */ f?: number }
 /** Every LoRa network is a kind of its own. */
-const kindOf = (p: Pos) => (p.category === 'mesh' && p.net ? `mesh:${p.net}` : p.category);
+const kindOf = (p: { category: string; net?: string | null }) => (p.category === 'mesh' && p.net ? `mesh:${p.net}` : p.category);
 const kindName = (k: string) => NETS[k.split(':')[1]]?.name ?? category(k);
 const hiddenCats = signal<Set<string>>(new Set());
 /** Show everybody from the call sign book instead of the latest positions. */
@@ -338,6 +339,13 @@ export function MapPage() {
         {book.value && <output class="found">{people.value.length} / {found} {tr('onTheMap')}</output>}
       </div>
       <Layers map={map} until={until.value} kinds={book.value ? [] : [...cats.map((c): [string, string] => [c, kindName(c)]), ...(fixed.value ? [['fixed', tr('mapFixed')] as [string, string]] : [])]} />
+      {!book.value && <LiveLog raised={timeline.value} hidden={hiddenCats.value} show={(e) => {
+        const m = map.current, key = `p${kindOf({ category: e.category, net: e.data?.net })}|${e.source}`, s = shapes.current.get(key) ?? shapes.current.get(`${key}|dot`);
+        if (!m) return;
+        // Nearer, if it is far away, but never farther.
+        m.setView([e.lat!, e.lon!], Math.max(m.getZoom(), 9));
+        s?.layers[1]?.openPopup();
+      }} />}
       {timeline.value && !book.value && <Timeline hidden={hiddenCats.value} />}
     </div>
   );

@@ -8,6 +8,8 @@ Countries of call signs come from `cty.dat` by Jim Reisert AD1C, read from the D
 
 Map images are loaded from OpenStreetMap (© OpenStreetMap contributors, ODbL) unless this is switched off. Their [tile usage policy](https://operations.osmfoundation.org/policies/tiles/) applies.
 
+The rain radar on the map is off until somebody switches it on. The browser then loads it from the German weather service (Deutscher Wetterdienst, [CC BY 4.0](https://www.dwd.de/copyright)), which sees the address of that browser.
+
 Names of public MeshCore channels (`plugins/helpers/meshcore-channels.txt`) come from [meshcore-channels](https://github.com/marcelverdult/meshcore-channels) (CC0). `plugins/helpers/mesh_share.py` speaks the format of [meshcoretomqtt](https://github.com/Cisien/meshcoretomqtt) and sends with [Eclipse Paho](https://github.com/eclipse-paho/paho.mqtt.python) (EPL-2.0 or EDL-1.0), which is installed separately. FreeDV RADE is decoded by [rade_c](https://github.com/freedv/rade_c) (BSD-2-Clause), which contains Opus (BSD-3-Clause); it is installed separately and loaded by `plugins/helpers/rade.py`. DRM is decoded by [Dream](https://sourceforge.net/projects/drm/) (GPL-2.0), started as a separate program.
 
 Frequencies and modulation of the small satellites in `plugins/satellites.json` were checked with the [SatNOGS DB](https://db.satnogs.org/) (CC BY-SA 4.0) and the files of gr-satellites.
