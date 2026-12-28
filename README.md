@@ -40,7 +40,7 @@ Decoders start by themselves as soon as their frequency is in range. What they f
 </tr></table>
 
 <table><tr>
-<td width="50%" valign="top"><img src="docs/images/chat.webp" alt="Mesh networks"><br><b>Mesh networks</b><br>Read along in public MeshCore, Meshtastic and MeshCom channels and in APRS messages. SDRdeck never transmits.</td>
+<td width="50%" valign="top"><img src="docs/images/chat.webp" alt="Mesh networks"><br><b>Mesh networks</b><br>Read along in public MeshCore, Meshtastic and MeshCom channels and in APRS messages. Statistics show how busy the networks are, how far they reach and which ways the packets take. SDRdeck never transmits.</td>
 <td width="50%" valign="top"><img src="docs/images/balloon.webp" alt="Weather balloons"><br><b>Weather balloons</b><br>Found by themselves, with height, course and temperature.</td>
 </tr></table>
 

@@ -91,6 +91,8 @@ pub struct Settings {
     pub rounds: bool,
     pub rounds_from: u32,
     pub rounds_to: u32,
+    /// Pass MeshCore packets on to an analyzer.
+    pub mesh_share: crate::meshshare::Share,
     /// Additional receivers that only decode.
     pub receivers: Vec<crate::receivers::Receiver>,
 }
@@ -133,6 +135,7 @@ impl Default for Settings {
             rounds: false,
             rounds_from: 23,
             rounds_to: 6,
+            mesh_share: Default::default(),
             receivers: vec![],
         }
     }
@@ -147,6 +150,7 @@ impl Settings {
         anyhow::ensure!(self.rules.iter().all(|r| r.from < r.to), "a band rule has an empty range");
         anyhow::ensure!(self.rounds_from < 24 && self.rounds_to < 24, "an hour is between 0 and 23");
         crate::receivers::check(&self.receivers)?;
+        self.mesh_share.check()?;
         crate::mesh::write_keys(&self.mesh_channels)?;
         db.set("station", self)
     }

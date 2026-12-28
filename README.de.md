@@ -40,7 +40,7 @@ Decoder starten von selbst, sobald ihre Frequenz im Empfangsbereich liegt. Was s
 </tr></table>
 
 <table><tr>
-<td width="50%" valign="top"><img src="docs/images/de/chat.webp" alt="Mesh-Netze"><br><b>Mesh-Netze</b><br>In öffentlichen Kanälen von MeshCore, Meshtastic und MeshCom und in APRS-Nachrichten mitlesen. SDRdeck sendet nie.</td>
+<td width="50%" valign="top"><img src="docs/images/de/chat.webp" alt="Mesh-Netze"><br><b>Mesh-Netze</b><br>In öffentlichen Kanälen von MeshCore, Meshtastic und MeshCom und in APRS-Nachrichten mitlesen. SDRdeck sendet nie. Statistiken zeigen Auslastung, Reichweite und die Wege der Pakete.</td>
 <td width="50%" valign="top"><img src="docs/images/de/balloon.webp" alt="Wetterballons"><br><b>Wetterballons</b><br>Von selbst gefunden, mit Höhe, Kurs und Temperatur.</td>
 </tr></table>
 

@@ -9,10 +9,12 @@ import { distanceTo, HUE, hueOf } from './events';
 import { dataMode, square, type Mode } from './bands';
 import { query, type Call } from './calls';
 import { ground, lay, offline, shownGround } from './basemap';
-import { focus, mapMinutes as minutes, mapUntil as until, timeline } from './focus';
+import { focus, meshWays, mapMinutes as minutes, mapUntil as until, timeline } from './focus';
 import { SPANS, spanName, Timeline } from './timeline';
 import { ago, freqText, kmText } from './format';
 import { category, lang, tr } from './i18n';
+import { useMeshWays } from './meshmap';
+import { network, NETWORKS } from './network';
 import { LayerChip, Layers, strength, strengthOf } from './layers';
 import { api, events, hear, info } from './state';
 import { every } from './poll';
@@ -183,6 +185,7 @@ export function MapPage() {
     return () => { on = false; t(); };
   }, [minutes.value, until.value]);
 
+  useMeshWays(map, minutes.value);
   const [found, setFound] = useState(0);
   useEffect(() => {
     if (!book.value) return;
@@ -321,6 +324,8 @@ export function MapPage() {
           </button>))}
         {!book.value && <button class="chip" aria-pressed={fixed.value} style={{ '--hue': HUE.voice }} onClick={() => (fixed.value = !fixed.value)}><Icon of="tower" />{tr('mapFixed')}</button>}
         {info.value?.user?.role !== 'guest' && <button class="chip" aria-pressed={book.value} style={{ '--hue': HUE.spot }} onClick={() => (book.value = !book.value)}><Icon of="house" />{tr('bookOnMap')}</button>}
+        {!book.value && info.value?.user?.role !== 'guest' && <button class="chip" aria-pressed={meshWays.value} style={{ '--hue': NETS[network.value]?.hue }} onClick={() => (meshWays.value = !meshWays.value)}><Icon of="mesh" />{tr('meWays')}</button>}
+        {!book.value && meshWays.value && <select aria-label={tr('meTitle')} value={network.value} onChange={(e) => (network.value = e.currentTarget.value)}>{NETWORKS.filter((x) => x !== 'reticulum').map((x) => <option key={x} value={x}>{NETS[x]?.name}</option>)}</select>}
         {book.value && <input type="search" value={wanted.value} placeholder={tr('searchBook')} aria-label={tr('searchBook')} onInput={(e) => (wanted.value = e.currentTarget.value)} />}
         {book.value && <output class="found">{people.value.length} / {found} {tr('onTheMap')}</output>}
       </div>

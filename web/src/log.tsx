@@ -8,6 +8,7 @@ import { Sondes } from './sondes';
 import { Skies } from './skies';
 import { Overview } from './today';
 import { MediaPage } from './media';
+import { NetworkPage } from './network';
 import { Ahead } from './planner';
 import { go } from './route';
 import { EventRow, HUE, hueOf } from './events';
@@ -37,6 +38,7 @@ export function Results({ part }: { part: string }) {
         : part === 'sondes' ? <Sondes />
         : part === 'chat' ? <Chat />
         : part === 'nodes' ? <Nodes />
+        : part === 'mesh' ? <NetworkPage />
         : part === 'calls' ? <Calls />
         : part === 'check' ? <Check />
         : <Messages />}

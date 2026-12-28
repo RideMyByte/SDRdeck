@@ -254,7 +254,7 @@ check(r.ok, 'the first account can be set up');
   await own.locator('form [name=name]').fill('Evening'); await own.locator('form button.primary').click();
   check(await own.getByText('Evening').first().waitFor({ timeout: 8000 }).then(() => true, () => false), 'a plan can be made there');
   const wide = [];
-  for (const h of ['listen', 'find/stations', 'find/bands', 'learn/path', 'learn/path/am-ssb', 'learn/path/bands/2', 'learn/lookup', 'learn/aids', 'results/overview', 'results/messages', 'results/media', 'results/weather', 'results/sondes', 'results/chat', 'results/nodes', 'results/calls', 'results/ahead', 'infos', 'plans', 'device', 'decoders/setup', 'decoders/check', 'station', 'system/alerts', 'system/storage', 'system/accounts', 'settings']) {
+  for (const h of ['listen', 'find/stations', 'find/bands', 'learn/path', 'learn/path/am-ssb', 'learn/path/bands/2', 'learn/lookup', 'learn/aids', 'results/overview', 'results/messages', 'results/mesh', 'results/media', 'results/weather', 'results/sondes', 'results/chat', 'results/nodes', 'results/calls', 'results/ahead', 'infos', 'plans', 'device', 'decoders/setup', 'decoders/check', 'station', 'system/alerts', 'system/storage', 'system/accounts', 'settings']) {
     await own.evaluate((h) => { location.hash = `#/${h}`; }, h); await own.waitForTimeout(500);
     const w = await own.evaluate(() => [document.documentElement.scrollWidth, document.querySelector('header').scrollWidth - document.querySelector('header').clientWidth, document.querySelector('main').scrollWidth - document.querySelector('main').clientWidth, document.querySelector('[role=alert]')?.textContent ?? '']);
     if (w[0] > 390 || w[1] > 0 || w[2] > 0 || w[3]) wide.push(`${h} ${w}`);
@@ -290,6 +290,34 @@ check(r.ok, 'the first account can be set up');
   await own.evaluate(() => { location.hash = '#/results'; }); await own.locator('.situation table').first().waitFor();
   check(await own.locator('.situation table').nth(1).locator('tbody tr').count() === 10 && await own.evaluate(() => document.querySelector('main').scrollWidth <= document.querySelector('main').clientWidth), 'a busy day stays readable');
   if (process.env.PAGES) for (const [k, w] of [['h', 390], ['b', 1300]]) { await own.setViewportSize({ width: w, height: 844 }); const h = await own.evaluate(() => document.querySelector('main').scrollHeight + 150); await own.setViewportSize({ width: w, height: h }); await own.waitForTimeout(400); await own.screenshot({ path: `${process.env.PAGES}/voll-${k}.png` }); }
+  // The LoRa networks: nothing heard yet, then a day of traffic with gaps.
+  await own.evaluate(() => { location.hash = '#/results/mesh'; });
+  check(await own.locator('.network').getByText('has not listened to this network').waitFor().then(() => true, () => false), 'a network nobody listened to says so');
+  const H = 3600e3, hour = Math.floor(t0 / H) * H, st = (i, more) => ({ mark: `a${i}`, id: `a${i}b2c3d4e5f6`, name: `Repeater with a rather long name ${i}`, role: 'Repeater', lat: 51 + i * 0.06, lon: 7 + (i % 3) * 0.12, sure: i !== 2, ...more });
+  await own.route('**/api/mesh/report**', (r) => r.fulfill({ json: { net: 'meshcore', since: t0 - 24 * H, listened: 40000, enough: 11, bands: [{ mhz: 870, secs: 40000, ms: 2.4e6, count: 3100 }], hours: some(24, (i) => ({ hour: hour - (23 - i) * H, secs: i % 5 ? 3600 : 0, ms: i % 5 ? 90000 + 60000 * Math.sin(i) : 0, count: i % 5 ? 130 : 0, copies: 60, damaged: 9 })),
+    kinds: [['advert', 300, 9e5], ['channel', 1200, 7e5], ['direct', 700, 4e5], ['damaged', 200, 2e5], ['trace', 100, 5e4]].map(([kind, count, ms]) => ({ kind, count, copies: count >> 1, ms })), hops: { 0: 40, 1: 200, 2: 300, 5: 120, 12: 9 }, marks: { 1: 300, 2: 90 }, routes: { flood: 2000, direct: 300 }, scoped: 20,
+    stations: some(14, (i) => st(i, { key: `a${i}`, count: 500 >> i, ms: 9, snr: 4 - i, best: 9, first: t0 - 20 * H, last: t0 - i * 6e4, km: 3 + i * 7, course: i * 40, could: 11, was: 11 - (i % 9) })).concat([{ mark: '3f', several: 3, key: '3f', count: 40, ms: 1, snr: -3, best: 1, first: t0, last: t0, km: null, course: null, could: 1, was: 1 }]),
+    senders: some(12, (i) => st(i, { packets: 40 - i, ms: 9000 - i * 500, kinds: { advert: 40 - i }, least: i, km: i })), important: some(13, (i) => st(i, { key: `a${i}`, packets: 900 >> i, share: 0.6 / (i + 1) })), travelled: 1500,
+    links: some(8, (i) => ({ a: st(i), b: st(i + 1), packets: 300 >> i, seen: 400 >> i })), ways: some(7, (i) => ({ way: [st(i), { mark: '3f', several: 3 }, { mark: '77' }, st(i + 2)], count: 40 - i })), unclear: 0.18, same: [{ mark: '3f', names: ['Hill', 'Tower', 'Church'], long: true }],
+    fresh: [{ id: 'x', name: 'Newcomer', role: 'Client', first: t0 - H, last: t0, lat: null, lon: null, km: null }], silent: [], members: 436 } }));
+  await own.locator('.network .chips button').nth(6).click(); await own.locator('.network .tiles b').first().waitFor();
+  const page = await own.locator('.network').innerText();
+  check(/6\s?%/.test(await own.locator('.network .tiles b').first().innerText()) && /3f \(3×\)/.test(page) && !/undefined|NaN|null/.test(page), 'use, stations and paths of a network');
+  await own.setViewportSize({ width: 390, height: 844 });
+  check(await own.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'its page fits a phone');
+  if (process.env.PAGES) for (const w of [390, 1300]) { await own.setViewportSize({ width: w, height: 844 }); await own.waitForTimeout(300); const h = await own.evaluate(() => document.querySelector('main').scrollHeight + 150); await own.setViewportSize({ width: w, height: Math.min(6000, h) }); await own.waitForTimeout(500); await own.screenshot({ path: `${process.env.PAGES}/network-${w}.png` }); }
+  await own.setViewportSize({ width: 390, height: 844 });
+  await own.locator('.network').getByRole('button', { name: 'Show on the map' }).click();
+  await own.locator('.leaflet-overlay-pane path[stroke-dasharray="4 7"]').first().waitFor();
+  check(await own.locator('.leaflet-overlay-pane path.leaflet-interactive').count() >= 21, 'paths and important stations are on the map, uncertain ones dashed');
+  if (process.env.PAGES) { await own.setViewportSize({ width: 1300, height: 844 }); await own.waitForTimeout(1200); await own.screenshot({ path: `${process.env.PAGES}/ways.png` }); await own.setViewportSize({ width: 390, height: 844 }); }
+  // Sharing is off until somebody fills in the region.
+  await own.evaluate(() => { location.hash = '#/decoders/setup'; }); const form = own.locator('.share-mesh'); await form.waitFor();
+  check(!await form.locator('input[name=on]').isChecked() && !await form.locator('input[name=private]').isChecked(), 'sharing packets is off');
+  await form.locator('input[name=on]').check(); await form.locator('button.primary').click(); await own.waitForTimeout(600);
+  await own.reload(); await form.waitFor(); await own.waitForTimeout(500);
+  check(!await form.locator('input[name=on]').isChecked(), 'and it stays off without a region');
+  if (process.env.PAGES) await form.screenshot({ path: `${process.env.PAGES}/share.png` });
   // Somebody with an account who is not an administrator, then a guest.
   const q = await visit(base); q.on('response', (x) => { if (x.status() === 403) asked.push(x.url()); });
   await q.locator('input[name=name]').fill('ear'); await q.locator('input[type=password]').fill('correct horse'); await q.locator('form button').first().click(); await connected(q);
@@ -297,8 +325,8 @@ check(r.ok, 'the first account can be set up');
   await q.evaluate(() => { location.hash = '#/device'; }); await q.waitForTimeout(500);
   check(await q.locator('main.page-listen').waitFor().then(() => true, () => false) && await q.getByRole('button', { name: 'Operate' }).count() === 0, 'running the station is for administrators only');
   await q.evaluate(() => { location.hash = '#/results/calls'; }); await q.waitForTimeout(500);
-  check(/Mesh members\|Call signs\|Coming up\|Check$/.test(await names(q, '.parts a')), 'a listener keeps call signs, mesh members and the check');
-  for (const h of ['results/overview', 'results/ahead', 'results/check', 'settings']) { await q.evaluate((h) => { location.hash = `#/${h}`; }, h); await q.waitForTimeout(500); }
+  check(/Mesh members\|Networks\|Call signs\|Coming up\|Check$/.test(await names(q, '.parts a')), 'a listener keeps call signs, mesh members and the check');
+  for (const h of ['results/overview', 'results/ahead', 'results/check', 'results/mesh', 'settings']) { await q.evaluate((h) => { location.hash = `#/${h}`; }, h); await q.waitForTimeout(500); }
   check(!asked.length, `nothing is refused to a listener ${asked}`);
   tight = [...tight, ...await heads(q, 'listener', ['find', 'results'])];
   const g = await visit(open); await connected(g).catch(() => {});

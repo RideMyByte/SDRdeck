@@ -116,13 +116,19 @@ fn publish(m: &Manifest, freq: f64, p: &mut parse::Parser, line: &str, events: &
     let mut h = health.lock().unwrap();
     h.lines += 1;
     for mut e in found {
-        h.last_text = Some(e.text.clone());
+        if e.category != crate::meshlog::CATEGORY {
+            h.last_text = Some(e.text.clone());
+        }
         // Channels with a key of the administrator are nothing for guests.
         e.decoder = if e.data["own"] == true { crate::mesh::PRIVATE.into() } else { m.id.clone() };
         if e.category.is_empty() {
             e.category = m.category.clone();
         }
         e.freq = e.freq.or(Some(freq));
+        // Every single transmission of the LoRa networks, for their statistics.
+        if crate::meshlog::take(&e) {
+            continue;
+        }
         match events.add(e) {
             Ok(true) => {
                 h.events += 1;
@@ -156,11 +162,15 @@ async fn stream(m: &Manifest, freq: f64, station: Option<(f64, f64)>, edge: &Edg
     health.lock().unwrap().error = None;
     // The program may block on output while we block on its input, so both run independently.
     let h = health.clone();
+    let network = crate::meshlog::is_network(&m.id);
     let feed = async move {
         while let Some(msg) = ch.rx.recv().await {
             if let ChannelMsg::Iq(q) = msg {
                 let x = to_complex(&q);
                 note_level(&x, &h);
+                if network {
+                    crate::meshlog::listened(&m.id, freq, x.len() as f64 * 1000.0 / m.input.rate as f64);
+                }
                 stdin.write_all(&conv.bytes(x)).await?;
             }
         }

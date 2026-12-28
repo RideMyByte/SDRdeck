@@ -87,6 +87,8 @@ pub fn router(app: Shared, web: &std::path::Path) -> Router {
         .route("/points", get(points))
         .route("/backups", get(backups).post(make_backup))
         .route("/mesh", get(mesh_nodes))
+        .route("/mesh/report", get(mesh_report))
+        .route("/mesh/share", get(mesh_share).post(try_mesh_share))
         .route("/sondes", get(sondes))
         .route("/positions", get(positions))
         .route("/positions/hours", get(position_hours))
@@ -432,6 +434,32 @@ async fn mesh_nodes(State(a): State<Shared>, h: HeaderMap, Query(s): Query<Since
     user(&a, &h, Role::Listener)?;
     let since = now_ms() - s.minutes.unwrap_or(10_080).clamp(1, 1_051_200) * 60_000;
     Ok(Json(blocking(move || crate::mesh::nodes(&a.db, since)).await?))
+}
+#[derive(Deserialize)]
+struct Network {
+    net: String,
+    minutes: Option<i64>,
+}
+/// How busy a LoRa network is, whom this station hears and which ways the packets take.
+async fn mesh_report(State(a): State<Shared>, h: HeaderMap, Query(q): Query<Network>) -> Result<Json<Value>> {
+    user(&a, &h, Role::Listener)?;
+    if !crate::meshlog::is_network(&q.net) {
+        return Err(ApiError(StatusCode::BAD_REQUEST, "unknown network".into()));
+    }
+    let minutes = q.minutes.unwrap_or(1440).clamp(60, crate::meshlog::DAYS * 1440);
+    Ok(Json(blocking(move || {
+        let s = Settings::load(&a.db);
+        crate::meshlog::read(&a.db, &q.net, minutes, s.lat.zip(s.lon)).map(|v| (*v).clone())
+    }).await?))
+}
+/// How passing packets on is going.
+async fn mesh_share(State(a): State<Shared>, h: HeaderMap) -> Result {
+    user(&a, &h, Role::Admin)?;
+    Ok(Json(crate::meshshare::state()))
+}
+async fn try_mesh_share(State(a): State<Shared>, h: HeaderMap) -> Result {
+    user(&a, &h, Role::Admin)?;
+    Ok(Json(crate::meshshare::attempt(&a).await?))
 }
 /// Weather balloons of the last days, the latest first.
 async fn sondes(State(a): State<Shared>, h: HeaderMap, Query(s): Query<Since>) -> Result<Json<Vec<Value>>> {

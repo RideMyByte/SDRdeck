@@ -13,7 +13,7 @@ export const PARTS: Partial<Record<Page, Part[]>> = {
   learn: [{ id: 'path', name: 'lnPath' }, { id: 'lookup', name: 'learn' }, { id: 'aids', name: 'lnAids' }],
   results: [
     { id: 'overview', name: 'overview' }, { id: 'messages', name: 'messages' }, { id: 'media', name: 'mediaAll' }, { id: 'weather', name: 'c_weather' }, { id: 'sondes', name: 'c_sonde' },
-    { id: 'chat', name: 'chat' }, { id: 'nodes', name: 'nodes', only: 'account' }, { id: 'calls', name: 'calls', only: 'account' }, { id: 'ahead', name: 'upcoming' }, { id: 'check', name: 'check', only: 'listener' },
+    { id: 'chat', name: 'chat' }, { id: 'nodes', name: 'nodes', only: 'account' }, { id: 'mesh', name: 'meTitle', only: 'account' }, { id: 'calls', name: 'calls', only: 'account' }, { id: 'ahead', name: 'upcoming' }, { id: 'check', name: 'check', only: 'listener' },
   ],
   decoders: [{ id: 'setup', name: 'dcSetup' }, { id: 'check', name: 'check' }],
   system: [{ id: 'alerts', name: 's_alerts' }, { id: 'storage', name: 's_storage' }, { id: 'accounts', name: 's_account' }],

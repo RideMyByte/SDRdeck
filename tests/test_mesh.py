@@ -120,6 +120,62 @@ class Mesh(unittest.TestCase):
             for q in (long[:n], long[:n] + b"\xff" + long[n + 1:]):
                 mesh.handle(frame(bytes([0x20]) + q), "reticulum")
 
+    def way(self, p, net, **more):
+        _, sf, _, sync = ALL[net] if net in ALL else (0, 8, 0, 0x12)
+        e = mesh.transmission({"crc": 1, "net": sync, "sf": sf, "cr": 1, "snr": 3, "payload": base64.b64encode(p).decode(), **more}, net)
+        return e and e["data"]
+
+    def test_every_transmission_counts(self):
+        a, b = (self.way(p, "meshcore") for p in meshcore[1:3])
+        self.assertEqual((a["packet"], a["hops"], b["hops"], b["path"], b["relay"]), (b["packet"], 0, 2, ["11", "22"], "22"), "a copy is the same packet on another way")
+        self.assertNotEqual(a["frame"], b["frame"])
+        self.assertNotIn("relay", a, "nobody says who wrote it")
+        v = self.way(adv, "meshcore")
+        self.assertEqual((v["kind"], v["source"], v["relay"], v["route"]), ("advert", pk[:6].hex(), "bb", "flood"))
+        # Direct packets name the way ahead, a trace has measured values in its place.
+        for head in (4 << 2 | 2, 9 << 2 | 1):
+            d = self.way(bytes([head]) + adv[1:], "meshcore")
+            self.assertTrue(d["kind"] in ("advert", "trace") and "path" not in d and "hops" not in d and "relay" not in d, d)
+        two = bytes([5 << 2 | 1, 1 << 6 | 2]) + b"\1\2\3\4" + meshcore[1][2:]
+        self.assertEqual(self.way(two, "meshcore")["path"], ["0102", "0304"])
+        scoped = bytes([5 << 2, 7, 9, 0, 0]) + meshcore[1][1:]
+        self.assertEqual((self.way(scoped, "meshcore")["scope"], self.way(scoped, "meshcore")["packet"]), ("0709", a["packet"]))
+
+    def test_private_packets_stay_private(self):
+        private = bytes([2 << 2 | 1, 1, 0xAA]) + b"\x77\x88" + bytes(18)
+        d = self.way(private, "meshcore")
+        self.assertEqual((d["kind"], d["hops"], d["path"]), ("direct", 1, ["aa"]))
+        self.assertNotIn("7788", str({k: v for k, v in d.items() if k != "raw"}), "only the program that passes packets on gets to see them whole")
+        d = self.way(meshtastic[5], "meshtastic")
+        self.assertEqual(d["kind"], "closed")
+        self.assertNotIn("01020304", str(d))
+
+    def test_meshtastic_ways(self):
+        first = mt(0xa1b2c3d4, 9, 71, f(1, 0xa1b2c3d4) + f(4, f(1, 0x11223344) + f32(2, struct.pack("<f", 5))) + f(4, f(1, 0x55667788)))
+        d = self.way(first, "meshtastic")
+        self.assertEqual(d["links"], [["!a1b2c3d4", "!11223344"], ["!a1b2c3d4", "!55667788"]])
+        self.assertNotIn("relay", d, "one hop, and older firmware does not say through whom")
+        self.assertEqual(self.way(first[:15] + b"\x44" + first[16:], "meshtastic")["relay"], "44")
+        near = first[:12] + bytes([3 << 5 | 3]) + first[13:]
+        self.assertEqual((self.way(near, "meshtastic")["hops"], self.way(near, "meshtastic")["relay"]), (0, "!a1b2c3d4"))
+        self.assertNotIn("relay", self.way(near[:12] + bytes([3 << 5 | 3 | 16]) + near[13:], "meshtastic"), "it came over the internet")
+        t = mt(0xa1b2c3d4, 10, 70, f(1, struct.pack("<II", 0x11223344, 0xFFFFFFFF)), to=0x01020304)
+        self.assertEqual(self.way(t, "meshtastic")["links"], [["!a1b2c3d4", "!11223344"]])
+        self.assertNotIn("links", mesh.handle({"crc": 1, "net": 0x2B, "payload": base64.b64encode(first).decode()}, "meshtastic")["data"])
+
+    def test_damaged_and_foreign(self):
+        d = self.way(b"xyz" * 9, "meshcore", crc=0)
+        self.assertEqual((d["kind"], d["ok"], d["size"]), ("damaged", False, 27))
+        self.assertNotIn("raw", d)
+        self.assertIsNone(mesh.transmission({"crc": 1, "net": 0x34, "sf": 8, "payload": base64.b64encode(adv).decode()}, "meshcore"), "another network")
+        self.assertEqual(self.way(bytes([0x50, 0x80]) + os.urandom(40), "reticulum")["kind"], "unidentified")
+        self.assertEqual(self.way(bytes([0x50, 0x00, 200]) + os.urandom(40), "reticulum")["kind"], "unidentified")
+
+    def test_air_time(self):
+        # By hand from the data sheet: 6 blocks of 8 symbols at 4.096 ms, 37 blocks of 5 at 8.192 ms.
+        self.assertAlmostEqual(mesh.air_time(20, 8, 62.5, 8), 312.3)
+        self.assertAlmostEqual(mesh.air_time(200, 11, 250, 5), 1746.9)
+
     def test_damage(self):
         for net, (frames, sf, _, sync) in ALL.items():
             for p in frames:

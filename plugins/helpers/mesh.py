@@ -13,6 +13,7 @@ import base64
 import hashlib
 import hmac
 import json
+import math
 import os
 import re
 import struct
@@ -22,13 +23,14 @@ import time
 
 # bandwidth number of lorarx, spreading factors, sync words that are accepted
 RADIO = {
-    "meshtastic": (8, (11, 9), {0x2B}),
+    # LongFast, MediumFast and ShortSlow, which some regions agreed on; all share the one slot at 869.525 MHz.
+    "meshtastic": (8, (11, 9, 8), {0x2B}),
     "meshcore": (6, (8,), {0x12}),
     "meshcom": (8, (11,), {0x2B}),
     "lora-aprs": (7, (12,), None),
     "fanet": (8, (7,), {0xF1}),
-    # Common in Europe: 125 kHz, SF 8. The sync word is not checked, the header byte and the signature are.
-    "reticulum": (7, (8,), None),
+    # Common in Europe: 125 kHz, SF 8. RNode sets the sync word 0x12 (0x1424 on newer chips, which is the same).
+    "reticulum": (7, (8,), {0x12}),
 }
 
 
@@ -167,6 +169,11 @@ def closed(e):
     return {k: v for k, v in e.items() if k not in ("to", "channel", "path")} | {"kind": "closed"}
 
 
+def pairs(way):
+    """Neighbours on a way; nodes that did not tell who they are leave a gap."""
+    return [[a, b] for a, b in zip(way, way[1:]) if a != b and "!ffffffff" not in (a, b)]
+
+
 def meshtastic_data(e, port, data, outer):
     if port == 1:
         if "to" in e:
@@ -207,7 +214,17 @@ def meshtastic_data(e, port, data, outer):
     if port == 8 and 2 in d and 3 in d:
         return dict(e, kind="waypoint", lat=number(d[2], "<i") * 1e-7, lon=number(d[3], "<i") * 1e-7, label=printable(d.get(6, b"")), say=printable(d.get(7, b"")))
     if port == 71:
-        return dict(e, kind="neighbours", count=sum(n == 4 for n, _ in f))
+        near = [dict(fields(v)).get(1) for n, v in f if n == 4 and isinstance(v, bytes)]
+        return dict(e, kind="neighbours", count=len(near), links=[[e["id"], f"!{n:08x}"] for n in near if isinstance(n, int) and n])
+    if port == 70:
+        # Somebody measures a way through the network: the nodes on it, as far as it got.
+        way = []
+        for n, v in f:
+            if n == 1 and isinstance(v, bytes):
+                way += struct.unpack(f"<{len(v) // 4}I", v) if len(v) % 4 == 0 else []
+        if outer.get(6):
+            return dict(e, kind="trace", links=pairs([f"!{n:08x}" for n in way]))
+        return dict(e, kind="trace", links=pairs([e["id"]] + [f"!{n:08x}" for n in way]))
     return dict(e, kind="heard")
 
 
@@ -441,13 +458,16 @@ def reticulum(p, now=None):
     flags = p[0]
     packet = hashlib.sha256(p[2:]).hexdigest()[:16]
     if flags & 0x80:
-        # Networks with an access code mask everything.
-        return {"net": "reticulum", "id": "closed network", "packet": packet, "kind": "traffic", "what": "closed network"}
+        # Either a network with an access code, which masks everything, or something else on this frequency.
+        return None
     two, ratchet, kind = flags >> 6 & 1, flags >> 5 & 1, flags & 3
     i = 2 + 16 * (1 + two)
     if len(p) < i + 1:
         return None
     dest, body, hops = p[i - 16:i], p[i + 1:], p[1]
+    # Nothing goes further than 128 hops, and only packets on a known way name the next station.
+    if hops > 128 or two != flags >> 4 & 1:
+        return None
     if kind != 1:
         return {"net": "reticulum", "id": KINDS[kind], "packet": packet, "kind": "traffic", "what": KINDS[kind], "hops": hops}
     k = 64 + 10 + 10 + 32 * ratchet
@@ -496,7 +516,7 @@ seen = {}
 
 
 def parts_traffic(e):
-    return "network with access code" if e.get("what") == "closed network" else f"encrypted {e.get('what')}" + (f", {e['hops']} hops" if e.get("hops") else "")
+    return f"encrypted {e.get('what')}" + (f", {e['hops']} hops" if e.get("hops") else "")
 
 
 def handle(frame, net, now=None):
@@ -513,6 +533,7 @@ def handle(frame, net, now=None):
         return None
     if e["net"] == "aprs":
         return e
+    e.pop("links", None)
     # Every node repeats what it hears.
     for k in [k for k, t in seen.items() if now - t > 900]:
         del seen[k]
@@ -531,6 +552,110 @@ def handle(frame, net, now=None):
     return {"category": "mesh", "source": None if e["kind"] in ("unknown", "traffic") else e["id"], "name": e.get("name") or None, "lat": lat, "lon": lon, "alt": alt, "snr": frame.get("snr"), "valid": True, "text": text, "data": data}
 
 
+# ---- every transmission, for the statistics
+
+BANDWIDTH = {6: 62.5, 7: 125, 8: 250}
+MESHCORE_KINDS = ["request", "response", "direct", "ack", "advert", "channel", "data", "login", "path", "trace", "multipart", "control"]
+LOGGED = ("meshtastic", "meshcore", "meshcom", "reticulum")
+# Symbols before the header.
+PREAMBLE = {"meshtastic": 16, "meshcore": 16, "meshcom": 32, "reticulum": 18}
+
+
+def air_time(size, sf, khz, cr, preamble=16):
+    """Milliseconds on the air, from the data sheets of the LoRa chips (explicit header, checksum)."""
+    symbol = 2 ** sf / khz
+    low = 2 * (symbol > 16)
+    blocks = max(0, math.ceil((8 * size - 4 * sf + 44) / (4 * (sf - low))))
+    return round((preamble + 4.25 + 8 + blocks * cr) * symbol, 1)
+
+
+def transmission(frame, net):
+    """What a frame says about the network: size, time on the air, kind and way. Who writes to whom is left out.
+
+    "relay" is the station that was heard, which is seldom the one that wrote the packet; the signal strength is its."""
+    if net not in LOGGED or frame.get("net") not in RADIO[net][2]:
+        return None
+    try:
+        p = base64.b64decode(frame.get("payload") or "")
+    except ValueError:
+        return None
+    if not p:
+        return None
+    sf, cr = int(frame.get("sf") or RADIO[net][1][0]), int(frame.get("cr") or 5)
+    d = {"net": net, "ok": bool(frame.get("crc")), "kind": "damaged", "size": len(p), "sf": sf, "ms": air_time(len(p), sf, BANDWIDTH[RADIO[net][0]], cr if cr > 4 else cr + 4, PREAMBLE[net]), "frame": hashlib.sha256(p).hexdigest()[:16]}
+    if d["ok"]:
+        try:
+            d.update(READ_WAY[net](p) or {"kind": "unidentified"})
+        except (ValueError, IndexError, struct.error, UnicodeDecodeError):
+            d["kind"] = "unidentified"
+    return {"category": "transmission", "snr": frame.get("snr"), "valid": d["ok"], "text": "", "data": {k: v for k, v in d.items() if v not in (None, [])}}
+
+
+def way_meshcore(p):
+    route, kind = p[0] & 3, p[0] >> 2 & 15
+    i = 5 if route in (0, 3) else 1
+    if len(p) < 3 or p[0] >> 6 or i >= len(p) or p[i] >> 6 == 3:
+        return None
+    size, hops = (p[i] >> 6) + 1, p[i] & 63
+    path, body = p[i + 1:i + 1 + size * hops], p[i + 1 + size * hops:]
+    if len(path) != size * hops or not body:
+        return None
+    d = {"kind": MESHCORE_KINDS[kind] if kind < len(MESHCORE_KINDS) else "other", "packet": hashlib.sha256(bytes([kind]) + body).hexdigest()[:16], "raw": p.hex()}
+    if route in (0, 3) and p[1:3] != b"\0\0":
+        d["scope"] = p[1:3].hex()
+    source = None
+    if kind == 4:
+        e = meshcore(p)
+        if not e:
+            return None
+        source = d["source"] = e["id"]
+    # Direct packets carry the way that is still ahead, and a trace carries measured values there.
+    if route > 1 or kind == 9:
+        d["route"] = "direct"
+        if kind == 4 and not hops:
+            d.update(relay=source, hops=0)
+        return d
+    way = [path[k:k + size].hex() for k in range(0, len(path), size)]
+    return dict(d, route="flood", hops=hops, path=way, relay=way[-1] if way else source)
+
+
+def way_meshtastic(p):
+    e = meshtastic(p)
+    if not e:
+        return None
+    d = {"kind": e["kind"], "packet": e["packet"], "source": e["id"], "hops": e.get("hops"), "links": e.get("links")}
+    # The last byte of the number of the node that repeated it; older firmware leaves it empty.
+    if e.get("hops"):
+        d["relay"] = f"{p[15]:02x}" if p[15] else None
+    elif e.get("hops") == 0 and not e.get("via_internet"):
+        d["relay"] = e["id"]
+    return d
+
+
+def way_meshcom(p):
+    e = meshcom(p)
+    if not e or e["net"] != "meshcom":
+        return None
+    way = [e["id"]] + e.get("path", [])
+    return {"kind": e["kind"], "packet": e["packet"], "source": e["id"], "hops": e["hops"], "links": pairs(way), "relay": None if e.get("via_internet") else way[-1]}
+
+
+def way_reticulum(p):
+    # The first half of a long packet says nothing yet.
+    if p[0] & 1:
+        return {"kind": "part"} if not p[0] & 0x0E else None
+    e = reticulum(p)
+    if not e:
+        return None
+    d = {"kind": "announce" if e["kind"] == "node" else e["what"], "packet": e["packet"], "hops": e["hops"]}
+    if e["kind"] == "node":
+        d.update(source=e["id"], relay=e["id"] if not e["hops"] else None)
+    return d
+
+
+READ_WAY = {"meshcore": way_meshcore, "meshtastic": way_meshtastic, "meshcom": way_meshcom, "reticulum": way_reticulum}
+
+
 def main():
     net, rate = sys.argv[1], sys.argv[2]
     band, factors, _ = RADIO[net]
@@ -540,7 +665,11 @@ def main():
     with subprocess.Popen(cmd, stdin=sys.stdin.buffer, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as p:
         for line in p.stdout:
             try:
-                e = handle(json.loads(line), net)
+                frame = json.loads(line)
+                sent = transmission(frame, net)
+                if sent:
+                    print(json.dumps(sent), flush=True)
+                e = handle(frame, net)
             except ValueError:
                 continue
             if e and e.get("net") == "aprs":

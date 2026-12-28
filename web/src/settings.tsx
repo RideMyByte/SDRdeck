@@ -10,6 +10,7 @@ import { ago, freqText, parseFreq } from './format';
 import { category, decoderName, lang, setLang, tr } from './i18n';
 import { shortcuts } from './keys';
 import { antennaName, gainName, Receiver } from './receiver';
+import { ShareMesh, type Share } from './network';
 import { Receivers, type Extra } from './receivers';
 import { api, codec, disconnect, edge, freq, info, playing, play, pro, refresh, say, theme, type Active, type DecoderInfo, type Tuning, visitor } from './state';
 import { GROUNDS, ground, offline } from './basemap';
@@ -24,7 +25,7 @@ interface Antenna { port: string; name: string; setup: string; from: number; to:
 const CHANNEL = 100e3;
 interface AlertRule { name: string; category: string | null; text: string | null; chat: boolean; within_km: number | null }
 interface Broker { host: string; port: number | null; user: string; password: string; topic: string; all: boolean }
-interface Station { share_aircraft: boolean; trail_days: number; fr24: Fr24; alerts: AlertRule[]; mqtt: Broker; backups: number; name: string; lat: number | null; lon: number | null; guests: boolean; auto_decode: boolean; keep: Record<string, number>; keep_default: number; public_name: string; rules: Rule[]; antennas: Antenna[]; disabled: string[]; enabled_other: string[]; lookup: boolean; schedules: boolean; repeaters: boolean; mesh_channels: { name: string; key: string }[]; propagation: boolean; satellites: boolean; receivers: Extra[] }
+interface Station { mesh_share: Share; share_aircraft: boolean; trail_days: number; fr24: Fr24; alerts: AlertRule[]; mqtt: Broker; backups: number; name: string; lat: number | null; lon: number | null; guests: boolean; auto_decode: boolean; keep: Record<string, number>; keep_default: number; public_name: string; rules: Rule[]; antennas: Antenna[]; disabled: string[]; enabled_other: string[]; lookup: boolean; schedules: boolean; repeaters: boolean; mesh_channels: { name: string; key: string }[]; propagation: boolean; satellites: boolean; receivers: Extra[] }
 
 function Display() {
   return (
@@ -141,6 +142,7 @@ function StationSettings({ part }: { part: Part }) {
         <ul class="plain two">{dec.decoders.filter((d) => d.class === 'other').map(row)}</ul>
       </section>}
       {part === 'decoders' && <Features />}
+      {part === 'decoders' && <ShareMesh of={s.mesh_share} save={(mesh_share) => save({ ...s, mesh_share })} />}
       {part === 'decoders' && <section class="panel">
         <h2>{tr('meshChannels')}</h2>
         <p class="muted">{tr('meshChannelsHint')}</p>

@@ -61,6 +61,7 @@ Der Hub läuft auch ohne sie; was fehlt, wird als „nicht installiert“ angeze
 | DAB+ | `dablin`, `python3-csdr-eti`, `python3-csdr`, `python3-numpy` und ein Empfänger mit mehr als 2,048 MS/s |
 | NAVTEX, Wetter-RTTY, PSK, DSC, SSTV | `python3-csdr`, `python3-numpy` |
 | Wettersatelliten auf der Karte, Europabild | SatDump, `python3-numpy`, `python3-pil`, `python3-sgp4` |
+| MeshCore-Pakete mit einem Analyzer teilen | `python3-paho-mqtt`, `python3-cryptography` |
 | Wetterfax | `python3-numpy`, `python3-pil` |
 | DCF77, EFR | `python3-numpy` |
 | ACARS und VDL2 (anfangs aus) | `acarsdec`, `dumpvdl2` |

@@ -296,7 +296,7 @@ impl Decoders {
                 _ = tokio::time::sleep_until(calm), if waiting => {}
                 _ = cleanup.tick() => {
                     let e = self.0.events.clone();
-                    let _ = tokio::task::spawn_blocking(move || e.cleanup()).await;
+                    let _ = tokio::task::spawn_blocking(move || { crate::meshlog::cleanup(); e.cleanup() }).await;
                 }
             }
             waiting = tokio::time::Instant::now() < calm;

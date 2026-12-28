@@ -7,3 +7,5 @@ export const mapMinutes = signal(60);
 export const mapUntil = signal<number | null>(null);
 /** The timeline is open. */
 export const timeline = signal(false);
+/** Ways through a LoRa network are drawn. */
+export const meshWays = signal(false);

@@ -51,6 +51,9 @@ async fn main() -> Result<()> {
     let _ = decoder::runner::PICTURES.set(std::path::absolute(a.data.join("pictures"))?);
     let _ = sdrdeck_hub::mesh::KEYS.set(std::path::absolute(a.data.join("mesh.keys"))?);
     sdrdeck_hub::mesh::write_keys(&sdrdeck_hub::station::Settings::load(&db).mesh_channels)?;
+    if let Err(e) = sdrdeck_hub::meshlog::open(&a.data.join("mesh.db")) {
+        tracing::warn!("no statistics of the LoRa networks: {e:#}");
+    }
     let events = events::Events::new(db.clone());
     let receivers = sdrdeck_hub::receivers::Receivers::new(a.secret.clone(), a.edge_program.or_else(sdrdeck_hub::receivers::program));
     receivers.apply(&sdrdeck_hub::station::Settings::load(&db));
@@ -72,6 +75,7 @@ async fn main() -> Result<()> {
     sdrdeck_hub::satmap::start(app.clone());
     sdrdeck_hub::infos::start(&app);
     sdrdeck_hub::rounds::start(app.clone());
+    sdrdeck_hub::meshshare::start(app.clone(), std::path::absolute(&a.data)?, a.plugins.clone());
     sdrdeck_hub::feed::start(app.clone(), a.beast_listen, std::path::absolute(&a.data)?, a.plugins.clone());
     let l = tokio::net::TcpListener::bind(&a.listen).await.with_context(|| format!("listening on {}", a.listen))?;
     tracing::info!("web interface on http://{}", l.local_addr()?);
