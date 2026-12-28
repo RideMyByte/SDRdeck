@@ -12,7 +12,7 @@ import { NETS } from './symbols';
 
 /** A station in a way. Its short mark may fit several, and one that nobody heard of may share it. */
 export interface Who { mark: string; id?: string; name?: string | null; role?: string | null; lat?: number | null; lon?: number | null; sure?: boolean; several?: number }
-interface Heard extends Who { key: string; count: number; ms: number; snr: number | null; best: number | null; first: number; last: number; km: number | null; course: number | null; could: number; was: number }
+interface Heard extends Who { key: string; count: number; ms: number; snr: number | null; best: number | null; first: number; last: number; km: number | null; course: number | null; could: number; was: number; duty: number | null; peak: number | null }
 interface Sender extends Who { packets: number; ms: number; kinds: Record<string, number>; least: number | null; km: number | null }
 export interface Hour { hour: number; secs: number; busy: number; ms: number; count: number; copies: number; damaged: number }
 interface Member { id: string; name: string | null; role: string | null; first: number; last: number; lat: number | null; lon: number | null; km: number | null }
@@ -109,7 +109,7 @@ export function NetworkPage() {
         {tile('meDamaged', percent(bad / count))}
         {tile('meStations', n(r.stations.filter((s) => s.id).length), `${n(r.members)} ${tr('meKnown')}`)}
       </div>
-      <section class="panel"><Hours of={r.hours} since={r.since} /></section>
+      <section class="panel"><Hours of={r.hours} since={r.since} /><p class="muted">{tr('meUseHint')}</p></section>
       <div class="two">
         <section class="panel"><h2>{tr('meKinds')}</h2><Bars of={[...r.kinds].sort((a, b) => b.ms - a.ms).map((k) => ({ name: kindText(k.kind), size: k.ms, value: `${percent(k.ms / air)} · ${n(k.count)}` }))} />
           {net === 'meshcore' && <p class="muted">{tr('meScoped')}: {percent(r.scoped / Math.max(1, count - bad))}. {tr('meMarks')}: {Object.entries(r.marks).map(([m, c]) => `${m} Byte ${percent(c / Math.max(1, Object.values(r.marks).reduce((a, b) => a + b, 0)))}`).join(', ') || '–'}</p>}
@@ -118,10 +118,10 @@ export function NetworkPage() {
       </div>
       <section class="panel"><h2>{tr('meReach')}</h2><p class="muted">{tr('meReachHint')}</p>
         {heard.length > 0 && <Bars of={far.map((s, i) => ({ name: tr(WINDS[i]), size: s?.km ?? 0, value: s ? `${kmText(s.km!)} · ${nameOf(s)}` : '–' }))} />}
-        <Table heads={['meStation', 'distance', 'meSnr', 'mePacketsHead', 'meReliable', 'lastHeard']} rows={r.stations.map((s) => [
+        <Table heads={['meStation', 'distance', 'meSnr', 'mePacketsHead', 'meDuty', 'meReliable', 'lastHeard']} rows={r.stations.map((s) => [
           s.lat != null && s.lon != null ? <button class="link" onClick={() => { focus.value = [s.lat!, s.lon!]; showWays(); }}><Station of={s} /></button> : <Station of={s} />,
-          s.km != null ? kmText(s.km) : '–', s.snr != null ? `${n(s.snr)} dB (${n(s.best!)})` : '–', n(s.count), s.could >= 3 ? `${percent(s.was / s.could)}` : '–', ago(s.last)])} />
-        <p class="muted">{tr('meReliableHint')}</p>
+          s.km != null ? kmText(s.km) : '–', s.snr != null ? `${n(s.snr)} dB (${n(s.best!)})` : '–', n(s.count), s.peak != null && s.duty != null ? <span class={s.peak > 0.1 ? 'bad' : ''}>{percent(s.duty)} ({percent(s.peak)})</span> : '–', s.could >= 3 ? `${percent(s.was / s.could)}` : '–', ago(s.last)])} />
+        <p class="muted">{tr('meReliableHint')} {tr('meDutyHint')}</p>
       </section>
       {(r.important.length > 0 || r.links.length > 0) && <section class="panel"><div class="title"><h2>{tr('meWays')}</h2><button onClick={showWays}>{tr('meOnMap')}</button></div>
         <p class="muted">{tr('meWaysHint')} {r.unclear > 0 && `${tr('meUnclear')}: ${percent(r.unclear)}.`} {r.unknown > 0 && `${tr('meNameless')}: ${percent(r.unknown)}.`}</p>

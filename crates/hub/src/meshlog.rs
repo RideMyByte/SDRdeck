@@ -310,7 +310,8 @@ struct Heard {
     snr: Vec<f32>,
     first: i64,
     last: i64,
-    hours: BTreeSet<i64>,
+    /// Milliseconds on the air by the hour.
+    hours: BTreeMap<i64, f64>,
 }
 #[derive(Default)]
 struct Own {
@@ -413,7 +414,7 @@ fn report(l: &Log, db: &Db, net: &str, since: i64, home: Option<(f64, f64)>, now
             h.snr.extend(snr);
             h.first = h.first.min(time);
             h.last = h.last.max(time);
-            h.hours.insert(time / HOUR * HOUR);
+            *h.hours.entry(time / HOUR * HOUR).or_default() += ms;
         }
         if let Some(s) = text(3) {
             let o = own.entry(book.number(s).station).or_default();
@@ -474,9 +475,15 @@ fn report(l: &Log, db: &Db, net: &str, since: i64, home: Option<(f64, f64)>, now
         let (km, course) = far(place).unzip();
         // Of the hours in which it could have been heard since it first was.
         let could = enough.range(h.first / HOUR * HOUR..).count();
-        let was = h.hours.intersection(&enough).count();
+        let was = h.hours.keys().filter(|t| enough.contains(t)).count();
+        // Part of the time in which this one station was heard transmitting: on average, and in its busiest hour.
+        let secs = |t: &i64| hours.get(t).and_then(|x| x["secs"].as_f64()).unwrap_or(0.0);
+        let time: f64 = enough.range(h.first / HOUR * HOUR..).map(secs).sum();
+        let sure = matches!(book.find(&key), Who::One { .. });
+        let duty = (sure && time > 0.0).then(|| h.hours.iter().filter(|(t, _)| enough.contains(t)).map(|(_, ms)| ms).sum::<f64>() / 1000.0 / time);
+        let peak = h.hours.iter().filter(|(t, _)| sure && enough.contains(t)).map(|(t, ms)| ms / 1000.0 / secs(t)).reduce(f64::max);
         let best = h.snr.iter().copied().reduce(f32::max);
-        for (k, x) in [("key", json!(key)), ("count", json!(h.count)), ("ms", json!(h.ms.round())), ("snr", json!(median(&mut h.snr))), ("best", json!(best)), ("first", json!(h.first)), ("last", json!(h.last)), ("km", json!(km)), ("course", json!(course)), ("could", json!(could)), ("was", json!(was))] {
+        for (k, x) in [("key", json!(key)), ("count", json!(h.count)), ("ms", json!(h.ms.round())), ("snr", json!(median(&mut h.snr))), ("best", json!(best)), ("first", json!(h.first)), ("last", json!(h.last)), ("km", json!(km)), ("course", json!(course)), ("could", json!(could)), ("was", json!(was)), ("duty", json!(duty)), ("peak", json!(peak))] {
             v[k] = x;
         }
         v
@@ -619,6 +626,26 @@ mod tests {
         assert_eq!((v["routes"]["direct"].as_i64(), v["travelled"].as_i64()), (Some(1), Some(6)));
         assert_eq!((v["same"][0]["mark"].as_str(), v["same"][0]["long"].as_bool()), (Some("bb"), Some(false)));
         assert_eq!(v["ways"][0]["count"].as_i64(), Some(4));
+        let _ = std::fs::remove_file(p);
+    }
+    #[test]
+    fn share_of_one_station() {
+        let (l, p) = log();
+        let db = Db::memory().unwrap();
+        node(&db, "aa11", "North", "Repeater", 52.0);
+        let t = 1_000 * HOUR;
+        // Two hours of listening, 72 and 36 seconds on the air.
+        for (hour, n) in [(0, 144), (1, 72)] {
+            for i in 0..60 {
+                l.listen("meshcore", 869_618_000.0, 60_000.0, t + hour * HOUR + (i + 1) * 60_000 - 1);
+            }
+            for i in 0..n {
+                assert!(l.add(&sent(json!({"frame": format!("{hour}-{i}"), "packet": format!("{hour}-{i}"), "hops": 1, "path": ["aa11"], "relay": "aa11"})), t + hour * HOUR + i * 20_000));
+            }
+        }
+        let v = report(&l, &db, "meshcore", t, None, t + 2 * HOUR).unwrap();
+        let s = &v["stations"][0];
+        assert!((s["duty"].as_f64().unwrap() - 0.015).abs() < 1e-4 && (s["peak"].as_f64().unwrap() - 0.02).abs() < 1e-4, "{s}");
         let _ = std::fs::remove_file(p);
     }
     #[test]
