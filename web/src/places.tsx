@@ -2,7 +2,7 @@
 import type { Mode } from './bands';
 import { freqText } from './format';
 import { tr } from './i18n';
-import { info, moveTo, playing, recording, span } from './state';
+import { fixed, info, moveTo, playing, span } from './state';
 
 export interface Place { name: string; freq: number; mode: Mode }
 const at = (name: string, freq: number, mode: Mode = 'nfm'): Place => ({ name, freq, mode });
@@ -22,7 +22,7 @@ export function Places({ of }: { of: string }) {
   return (
     <div class="places" role="group" aria-label={tr('plMove')}><small class="muted">{tr('plMove')}</small>
       {list.map((p) => { const here = s.usable > 0 && Math.abs(p.freq - s.center) <= s.usable / 2; return (
-        <button key={p.name} class="chip" aria-pressed={here} disabled={!!recording.value && !here} title={tr(here ? 'plHere' : playing.value ? 'plSilent' : 'plMove')} onClick={() => { if (!here) moveTo(p.freq, p.mode); }}>{here && '● '}{p.name} <small>{freqText(p.freq)}</small></button>); })}
+        <button key={p.name} class="chip" aria-pressed={here} disabled={fixed() && !here} title={tr(here ? 'plHere' : playing.value ? 'plSilent' : 'plMove')} onClick={() => { if (!here) moveTo(p.freq, p.mode); }}>{here && '● '}{p.name} <small>{freqText(p.freq)}</small></button>); })}
     </div>
   );
 }

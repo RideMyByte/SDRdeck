@@ -18,6 +18,8 @@ enum Command {
     CloseView,
     /// The page is out of sight, since `for_ms`, or on screen again.
     Background { hidden: bool, #[serde(default)] for_ms: u64 },
+    /// Yes, the running recording with this key may end for what comes next.
+    Interrupt { key: String },
     /// Answer to the question whether others may have the receiver.
     Share { keep: bool },
     /// No longer wait for the receiver.
@@ -321,6 +323,8 @@ struct Session {
     asked: bool,
     /// This one waits for the answer to that question.
     waits: bool,
+    /// The recording that this person agreed to cut short, and when. Later parts of it are asked about again.
+    leaves: Option<(String, Instant)>,
     /// Number for decoders that follow the listener.
     id: u64,
 }
@@ -376,7 +380,7 @@ pub async fn run(app: Shared, user: User, token: Option<String>, mut ws: WebSock
     let mut signals = app.signals.get().cloned();
     let mut tick = tokio::time::interval(Duration::from_secs(20));
     let mut last_status = Instant::now() - Duration::from_secs(1);
-    let mut s = Session { app: app.clone(), user, view: None, audio: None, dab: None, scan: None, leave: None, asked: false, waits: false, id };
+    let mut s = Session { app: app.clone(), user, view: None, audio: None, dab: None, scan: None, leave: None, asked: false, waits: false, leaves: None, id };
     loop {
         if s.leave.is_some_and(|t| t <= Instant::now()) {
             let _ = tokio::time::timeout(Duration::from_secs(2), ws.send(notice("background", ""))).await;
@@ -418,14 +422,14 @@ pub async fn run(app: Shared, user: User, token: Option<String>, mut ws: WebSock
                 last_status = Instant::now();
                 let mut st = status.borrow_and_update().clone();
                 if public {
-                    let until = app.planner.busy.borrow().as_ref().filter(|j| !j.soft).map(|j| json!({"name": "", "freq": 0, "end": j.end}));
+                    let until = app.planner.holding().map(|j| json!({"name": "", "freq": 0, "end": j.end}));
                     vec![text(json!({"type": "status", "edge": outline(&st), "host": null, "same_host": false, "recording": until, "listeners": 0}))]
                 } else {
                 let mut own = reference::host();
                 // The browser only needs to know whether both are the same machine.
                 let same = st.host.as_ref().zip(own.as_ref()).is_some_and(|(a, b)| !a.boot.is_empty() && a.boot == b.boot);
                 st.host.iter_mut().chain(own.iter_mut()).for_each(|h| h.boot.clear());
-                vec![text(json!({"type": "status", "edge": st, "host": own, "same_host": same, "clock": crate::clock::current(), "recording": app.planner.busy.borrow().as_ref().filter(|j| !j.soft).map(|j| json!({"name": j.name, "freq": j.freq, "end": j.end})), "listeners": app.listeners.load(Ordering::Relaxed), "online": if s.user.role > Role::Guest { json!(online().into_keys().collect::<Vec<_>>()) } else { Value::Null }}))]
+                vec![text(json!({"type": "status", "edge": st, "host": own, "same_host": same, "clock": crate::clock::current(), "recording": app.planner.busy.borrow().as_ref().map(|j| json!({"key": j.key, "name": j.name, "freq": j.freq, "end": j.end, "soft": j.soft, "decode": j.record == crate::planner::DECODE})), "listeners": app.listeners.load(Ordering::Relaxed), "online": if s.user.role > Role::Guest { json!(online().into_keys().collect::<Vec<_>>()) } else { Value::Null }}))]
                 }
             }
             Some(v) = next_signals(&mut signals) => {
@@ -564,6 +568,16 @@ impl Session {
                 }
                 vec![]
             }
+            Command::Interrupt { key } => {
+                if let Some(j) = self.app.planner.holding().filter(|j| j.key == key && self.may_end(j)) {
+                    // What ranks below people ends by itself once the receiver leaves, and may go on later.
+                    if !j.soft {
+                        self.app.planner.give_up(&key);
+                    }
+                    self.leaves = Some((key, Instant::now()));
+                }
+                vec![]
+            }
             Command::Waive => {
                 self.waits = false;
                 requests().waiting.remove(&self.id);
@@ -611,9 +625,14 @@ impl Session {
         }
     }
 
-    /// A running recording keeps the receiver; an administrator can stop it first.
+    fn may_end(&self, j: &crate::planner::Job) -> bool {
+        self.user.role == Role::Admin || j.soft && self.user.role == Role::Listener
+    }
+    /// A running recording keeps the receiver, until somebody who may end it was asked and agreed.
     fn reserved(&self) -> Option<Message> {
-        self.app.planner.busy.borrow().as_ref().filter(|j| !j.soft).map(|j| text(json!({"type": "notice", "code": "recording", "detail": if self.user.role == Role::Public { "" } else { &j.name }, "until": j.end})))
+        let j = self.app.planner.holding().filter(|j| !self.leaves.as_ref().is_some_and(|(k, t)| *k == j.key && t.elapsed() < Duration::from_secs(60)))?;
+        let ask = self.may_end(&j).then_some(&j.key);
+        Some(text(json!({"type": "notice", "code": "recording", "detail": if self.user.role == Role::Public { "" } else { &j.name }, "until": j.end, "ask": ask})))
     }
 
     /// Whoever moves the receiver has it from now on.
@@ -770,9 +789,9 @@ impl Session {
         out
     }
     fn scanned(&mut self, f: sdrdeck_proto::SpectrumFrame) -> Vec<Message> {
-        if self.app.planner.occupied() {
+        if let Some(m) = self.reserved() {
             let mut out = self.end_scan("recording");
-            out.extend(self.reserved());
+            out.push(m);
             return out;
         }
         let st = self.app.edge.status().borrow().clone();

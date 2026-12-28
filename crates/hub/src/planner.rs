@@ -86,6 +86,11 @@ pub struct Recording {
     /// When it is deleted because there is no result.
     pub expires: Option<i64>,
 }
+impl Job {
+    fn holds(&self) -> bool {
+        !self.soft || self.record != DECODE
+    }
+}
 #[derive(Clone, Debug, Serialize)]
 pub struct Notice {
     /// "soon", "start" or "end"
@@ -112,6 +117,8 @@ pub struct Planner {
     epoch: Mutex<Option<i64>>,
     /// The recording that is being decoded again.
     working: Mutex<Option<i64>>,
+    /// The run that somebody ended to have the receiver.
+    taken: Mutex<Option<String>>,
 }
 
 impl Plan {
@@ -237,9 +244,17 @@ pub struct Rank {
 }
 
 impl Planner {
-    /// Is something running that people have to wait for?
+    /// What nobody may cut short by accident: every recording, and visits of decoders that rank above people.
+    pub fn holding(&self) -> Option<Job> {
+        self.busy.borrow().clone().filter(Job::holds)
+    }
     pub fn occupied(&self) -> bool {
-        self.busy.borrow().as_ref().is_some_and(|j| !j.soft)
+        self.busy.borrow().as_ref().is_some_and(Job::holds)
+    }
+    /// Somebody wants the receiver for something else and said so: end this run, and leave the receiver to them.
+    pub fn give_up(&self, key: &str) {
+        *self.taken.lock().unwrap() = Some(key.into());
+        self.skip(key);
     }
     /// Most important first.
     pub fn order(&self, app: &App) -> Result<Vec<Rank>> {
@@ -269,6 +284,7 @@ impl Planner {
             passes: Default::default(),
             epoch: Default::default(),
             working: Default::default(),
+            taken: Default::default(),
         })
     }
     pub fn notices(&self) -> broadcast::Receiver<Notice> {
@@ -712,7 +728,8 @@ fn finish(app: &App, j: Job, retune: bool, before: Tuning, done: bool) {
     if done || now_ms() > j.whole - SHORTEST_MS {
         app.planner.skip(&j.key);
     }
-    if retune && !(j.soft && (app.decoders.anybody() || listener::searching() || !inside(app, &j))) {
+    let taken = app.planner.taken.lock().unwrap().take().is_some_and(|k| k == j.key);
+    if retune && !taken && !(j.soft && (app.decoders.anybody() || listener::searching() || !inside(app, &j))) {
         app.edge.tune(Tuning { options: None, ..before });
     }
     if !j.soft {

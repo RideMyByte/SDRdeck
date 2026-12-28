@@ -112,7 +112,7 @@ pub fn start(app: Shared) {
             *NOW.lock().unwrap() = Some(Clock { source, synced, error, visit, heard });
             let long = unsure_since.is_some_and(|t| now - t > UNSURE_MS) && visit.is_none_or(|v| now - v > AGAIN_MS);
             let free = app.planner.busy.borrow().is_none() && app.listeners.load(std::sync::atomic::Ordering::Relaxed) == 0 && !app.decoders.anybody();
-            if !(asked || long && free) {
+            if !(asked && !app.planner.occupied() || long && free) {
                 continue;
             }
             visit = Some(now);

@@ -68,7 +68,7 @@ function ReceiverLine() {
   const hot = d.peak_dbfs > -1;
   return (
     <div class="receiver" aria-label={tr('receiverNow')}>
-      {rec && <span class="hot">● {tr('recNow')} {rec.name} {tr('to')} {new Date(rec.end).toLocaleTimeString(lang.value, { hour: '2-digit', minute: '2-digit' })}</span>}
+      {rec && <span class="hot">● {tr(rec.decode ? 'recDecodes' : 'recNow')} {rec.name} {tr('to')} {new Date(rec.end).toLocaleTimeString(lang.value, { hour: '2-digit', minute: '2-digit' })}</span>}
       {t.antenna && <span>{t.antenna.replace(/^Antenna /, `${tr('antenna')} `)}</span>}
       <span>{[...(t.agc ? ['AGC'] : []), ...(t.gains ?? []).filter(([n]) => !(t.agc && n.startsWith('IF'))).map(([n, v]) => gainText(n, v))].join(' · ')}</span>
       {([['rfnotch_ctrl', 'notchFm'], ['dabnotch_ctrl', 'notchDab']] as const).map(([k, name]) => switches.has(k) && <span key={k}>{tr(name)} <b class={switches.get(k) === 'true' ? 'on' : ''}>{tr(switches.get(k) === 'true' ? 'on' : 'off')}</b></span>)}

@@ -91,7 +91,13 @@ export function hearQuietly(f: number, m: Mode) {
 }
 let quiet = false;
 /** A recording that keeps the receiver where it is. */
-export const recording = signal<{ name: string; freq: number; end: number } | null>(null);
+export interface Running { key?: string; name: string; freq: number; end: number; /** People rank above it. */ soft?: boolean; /** Only decoders at work, nothing is stored. */ decode?: boolean }
+export const recording = signal<Running | null>(null);
+/** The receiver stays where it is, unless somebody agrees to end what is running. */
+export const holds = (r: Running | null) => !!r && !(r.soft && r.decode);
+const mayEnd = (r: Running) => info.value?.user?.role === 'admin' || !!r.soft && info.value?.user?.role === 'listener';
+/** Moving the receiver is not possible, not even after a question. */
+export const fixed = () => holds(recording.value) && !mayEnd(recording.value!);
 /** A sentence with the time at which a recording ends, for people who do not know what it is about. */
 export const until = (key: Key, end: number) => tr(key).replace('{t}', new Date(end).toLocaleTimeString(lang.value, { hour: '2-digit', minute: '2-digit' }));
 /** Announcement of a planned recording. */
@@ -153,7 +159,16 @@ export function say(s: string, ms = 5000) {
   clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => (toast.value = null), ms);
 }
-function send(m: object) {
+/** What was last asked of the receiver, to do it again after a question. */
+interface Command { type: string; [k: string]: unknown }
+interface Dial { freq: number; mode: Mode; pass: [number, number]; service: number | null }
+let last: { m: Command; at: Dial } | null = null;
+const dial = (): Dial => ({ freq: freq.value, mode: mode.value, pass: pass.value, service: dabService.value });
+function setDial(d: Dial) {
+  batch(() => { freq.value = d.freq; mode.value = d.mode; pass.value = d.pass; dabService.value = d.service; });
+}
+function send(m: Command) {
+  if (['listen', 'look', 'pan', 'scan', 'tune'].includes(m.type)) last = { m, at: dial() };
   if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m));
 }
 
@@ -255,10 +270,34 @@ function binary(b: ArrayBuffer) {
   const s = { center: d.getFloat64(8, true), span: d.getFloat64(16, true), bins: new Uint8Array(b, 32) };
   spectrumListeners.forEach((f) => f(s));
 }
+/** Somebody wants to do something that would end a recording: its name and end, until there is an answer. */
+export const ending = signal<{ key: string; name: string; until: number; wish: { m: Command; at: Dial } } | null>(null);
+/** Where the sound last came from. */
+let home: Dial | null = null;
+export function answerEnding(end: boolean) {
+  const e = ending.value;
+  ending.value = null;
+  if (!e) return;
+  if (end) {
+    send({ type: 'interrupt', key: e.key });
+    if (e.wish.m.type !== 'tune' && e.wish.m.type !== 'pan') setDial(e.wish.at);
+    send(e.wish.m);
+    return;
+  }
+  settle();
+  if (scan.value) stop();
+  // Back to what was to be heard before, or silence if that was nothing.
+  if (playing.value && outside(freq.value)) { if (home && !outside(home.freq)) { setDial(home); listen(); } else stop(); }
+  follow();
+}
 /** The receiver does not go where it was asked to. */
 const REFUSED = new Set(['out_of_range', 'recording', 'operator', 'asked', 'shared', 'hurry', 'full', 'not_public']);
 function message(m: any) {
   // The receiver stays where it is, so the display must not promise something else.
+  if (m.type === 'notice' && m.code === 'recording' && m.ask && last) {
+    ending.value = { key: m.ask, name: m.detail, until: m.until, wish: last };
+    return;
+  }
   if (m.type === 'notice' && REFUSED.has(m.code)) {
     if (visitor.value) stop();
     settle();
@@ -271,7 +310,7 @@ function message(m: any) {
         edge.value = m.edge;
         listeners.value = m.listeners;
         if (String(m.online) !== String(present.value)) present.value = m.online ?? null;
-        if (m.recording?.name !== recording.value?.name || m.recording?.end !== recording.value?.end) recording.value = m.recording ?? null;
+        if (m.recording?.key !== recording.value?.key || m.recording?.name !== recording.value?.name || m.recording?.end !== recording.value?.end) recording.value = m.recording ?? null;
         server.value = { host: m.host ?? null, same: !!m.same_host, clock: m.clock ?? null };
       });
       const s = span.value;
@@ -430,6 +469,7 @@ function listen() {
   if (!isDigital(mode.value)) dab.value = null;
   // Choosing a frequency by hand ends the scan, on the server as well.
   scan.value = null;
+  if (!outside(freq.value)) home = dial();
   send({ type: 'listen', freq: freq.value, mode: mode.value, low: pass.value[0], high: pass.value[1], squelch: squelch.value, auto_squelch: autoSquelch.value && mode.value !== 'wfm', denoise: denoise.value, blanker: blanker.value, notch: notch.value, digital_only: digitalOnly.value && mode.value === 'nfm' && voiceBand(freq.value), opus: codec.value === 'opus', service: mode.value === 'dab' ? dabService.value : undefined });
 }
 const outside = (f: number) => span.value.usable > 0 && Math.abs(f - span.value.center) > span.value.usable / 2;

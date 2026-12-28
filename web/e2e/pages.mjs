@@ -370,8 +370,30 @@ check(r.ok, 'the first account can be set up');
   }
   check(all, 'on every page');
   if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/recording.png` });
-  await bar.getByRole('button', { name: 'Stop recording' }).click();
-  check(await bar.waitFor({ state: 'detached', timeout: 10000 }).then(() => true, () => false), 'and gone when it is stopped');
+  // Moving the receiver would end it, so there is a question first.
+  const ask = p.locator('dialog.ending'), centre = () => p.evaluate(() => window.got.filter((m) => m.type === 'status').at(-1)?.edge.device.tuning.center / 1e6);
+  const leave = async () => { await p.evaluate(() => { location.hash = '#/results/nodes'; }); await p.getByRole('button', { name: /LoRa APRS/ }).first().click(); return ask.waitFor({ timeout: 8000 }).then(() => true, () => false); };
+  check(await leave() && /Trial/.test(await ask.innerText()), 'whoever would end a recording is asked');
+  if (process.env.PAGES) await p.screenshot({ path: `${process.env.PAGES}/ending.png` });
+  await p.keyboard.press('Escape'); await p.waitForTimeout(1500);
+  check(!await ask.isVisible() && await bar.isVisible() && Math.abs(await centre() - 98.4) < 1.2, 'saying no keeps it');
+  await leave(); await ask.getByRole('button', { name: 'End it and go on' }).click();
+  check(await bar.waitFor({ state: 'detached', timeout: 15000 }).then(() => true, () => false), 'saying yes ends it');
+  await p.waitForTimeout(4000);
+  check(Math.abs(await centre() - 433.175) < 2, 'and the receiver goes where it was sent, and stays there');
+  // The same for recordings that rank below people. They begin once nobody has touched the receiver for a minute.
+  const plan = (name) => p.evaluate(async (name) => { const json = { 'content-type': 'application/json' };
+    await fetch('/api/planner', { method: 'POST', headers: json, body: JSON.stringify({ name, freq: 98.4e6, mode: 'wfm', start: Date.now() - 1000, minutes: 8, repeat: 'once', every: 0 }) });
+    const { order } = await (await fetch('/api/planner')).json(), keys = order.map((o) => o.key);
+    await fetch('/api/planner/order', { method: 'POST', headers: json, body: JSON.stringify(['listeners', ...keys.filter((k) => k !== 'listeners')]) }); }, name);
+  await plan('Aside');
+  check(await bar.waitFor({ timeout: 110000 }).then(() => true, () => false) && /Aside/.test(await bar.innerText()), 'a recording that ranks below people is announced as well');
+  check(await leave(), 'and asked about');
+  await ask.getByRole('button', { name: 'Keep recording' }).click(); await p.waitForTimeout(1500);
+  check(await bar.isVisible() && Math.abs(await centre() - 98.4) < 1.2, 'it goes on');
+  await leave(); await ask.getByRole('button', { name: 'End it and go on' }).click();
+  check(await bar.waitFor({ state: 'detached', timeout: 15000 }).then(() => true, () => false) && Math.abs(await centre() - 433.175) < 2, 'or makes way');
+  await p.evaluate(async () => { const { plans } = await (await fetch('/api/planner')).json(); for (const x of plans) await fetch(`/api/planner/${x.id}`, { method: 'DELETE' }); });
   await p.context().close();
 }
 // Satellite pictures on the map and in the weather, with a prepared answer of the hub.

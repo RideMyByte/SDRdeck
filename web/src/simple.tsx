@@ -11,7 +11,7 @@ import { genre, lang, tr, type Key } from './i18n';
 import { CHANNELS } from './labels';
 import { markerAt, useStations, type Station } from './markers';
 import { loadRadio, near, nowPlaying, programsAt, radio, radioAt, useSchedule, type Program } from './onair';
-import { api, dab, digital, freq, heard, hear, hearDab, info, meter, mode, play, playing, recording, scan, setVolume, signals, skipScan, soundBlocked, span, startScan, stayHere, stop, visitor, volume } from './state';
+import { api, dab, digital, freq, heard, hear, hearDab, holds, info, meter, mode, play, playing, recording, scan, setVolume, signals, skipScan, soundBlocked, span, startScan, stayHere, stop, visitor, volume } from './state';
 import { Icon, type Symbol } from './symbols';
 import { every } from './poll';
 
@@ -168,7 +168,7 @@ function status(): string {
   if (s) return tr(s.state === 'hold' ? 'sFound' : 'sSearching');
   if (!playing.value) return tr('sChoose');
   if (soundBlocked()) return tr('h_audio');
-  if (Math.abs(freq.value - span.value.center) > span.value.full / 2) return tr(recording.value ? 'sElsewhere' : 'loading');
+  if (Math.abs(freq.value - span.value.center) > span.value.full / 2) return tr(holds(recording.value) ? 'sElsewhere' : 'loading');
   if (volume.value === 0) return tr('h_volume');
   if (digital.value?.talks.length) return tr('sFound');
   if (isDigital(mode.value)) return dab.value?.text || (dab.value?.services.length ? tr('sPlaying') : tr('loading'));

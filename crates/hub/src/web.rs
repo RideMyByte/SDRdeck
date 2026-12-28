@@ -230,6 +230,9 @@ async fn put_settings(State(a): State<Shared>, h: HeaderMap, Json(s): Json<Setti
 /// Go to DCF77 now and set the clock by it.
 async fn clock_dcf77(State(a): State<Shared>, h: HeaderMap) -> Result {
     user(&a, &h, Role::Admin)?;
+    if a.planner.occupied() {
+        return Err(ApiError(StatusCode::CONFLICT, "a recording is running".into()));
+    }
     crate::clock::set_now();
     Ok(Json(json!({"ok": true})))
 }
