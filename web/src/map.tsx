@@ -15,6 +15,7 @@ import { ago, freqText, kmText } from './format';
 import { category, lang, tr } from './i18n';
 import { pointed, useMeshWays, wayInfo } from './meshmap';
 import { useLive } from './live';
+import { smoothWheel } from './smooth';
 import { clubs, showClubs, useClubs } from './clubs';
 import { network, NETWORKS } from './network';
 import { LayerChip, Layers, strength, strengthOf } from './layers';
@@ -131,7 +132,7 @@ export function MapPage() {
 
   useEffect(() => {
     const p = info.value?.position, home: [number, number] | null = p?.lat != null && p.lon != null ? [p.lat, p.lon] : null;
-    const m = L.map(box.current!, { center: focus.value ?? last?.center ?? home ?? [50, 10], zoom: focus.value ? 10 : last?.zoom ?? (home ? 7 : 4), preferCanvas: true, minZoom: 2, maxZoom: 19, worldCopyJump: true });
+    const m = L.map(box.current!, { center: focus.value ?? last?.center ?? home ?? [50, 10], zoom: focus.value ? 10 : last?.zoom ?? (home ? 7 : 4), preferCanvas: true, minZoom: 2, maxZoom: 19, worldCopyJump: true, zoomSnap: 0, scrollWheelZoom: false }), wheel = smoothWheel(m);
     map.current = m;
     m.on('moveend', () => (last = { center: m.getCenter(), zoom: m.getZoom() }));
     L.control.scale({ imperial: false }).addTo(m);
@@ -142,7 +143,7 @@ export function MapPage() {
     layer.current = L.layerGroup().addTo(m);
     focus.value = null;
     // After a change of size Leaflet reports a move a little later, even if the map is gone by then.
-    return () => { map.current = null; shapes.current.clear(); m.off('moveend'); m.remove(); };
+    return () => { wheel(); map.current = null; shapes.current.clear(); m.off('moveend'); m.remove(); };
   }, []);
   const stored = offline.value.area;
   useEffect(() => { if (!map.current) return; return lay(map.current, ground.value, stored); }, [ground.value, stored?.time]);

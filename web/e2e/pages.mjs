@@ -533,6 +533,21 @@ check(r.ok, 'the first account can be set up');
     check(drawn, 'the stored map is drawn');
     if (process.env.SHOTS) { await box.getByRole('button', { name: 'Close' }).click(); await p.screenshot({ path: `${process.env.SHOTS}/offline.png` }); }
   }
+  // The wheel stops between two levels, and what is under the pointer stays there.
+  {
+    const plane = () => mark.first().evaluate((e) => { const b = e.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; });
+    const bar = () => p.locator('.leaflet-control-scale-line').evaluate((e) => parseInt(e.textContent) * (/km/.test(e.textContent) ? 1000 : 1) / parseFloat(e.style.width));
+    await box.getByRole('button', { name: 'Close' }).click();
+    const [x, y] = await plane(), old = await bar();
+    await p.mouse.move(x, y);
+    await p.mouse.wheel(0, -72);
+    await p.waitForTimeout(1200);
+    const [x2, y2] = await plane(), level = Math.log2(old / await bar());
+    check(level > 0.2 && level < 0.8 && Math.hypot(x2 - x, y2 - y) < 3, `the wheel zooms without steps, around the pointer (${level.toFixed(2)})`);
+    await p.mouse.wheel(0, 72);
+    await p.waitForTimeout(1200);
+    check(Math.abs(Math.log2(old / await bar())) < 0.05, 'and back again');
+  }
   await p.locator('.leaflet-control-zoom-in').click({ timeout: 5000 });
   await p.getByRole('button', { name: 'Call sign book' }).click();
   const search = p.getByLabel('Call, name, place, frequency');

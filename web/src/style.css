@@ -367,3 +367,5 @@ dialog.ending { margin: auto; max-width: 26rem; width: calc(100% - 2rem); color:
 .passing { animation: flash var(--for) linear forwards; } .passing.runs { stroke-dasharray: 9 11; animation: flash var(--for) linear forwards, runs .7s linear infinite; }
 @keyframes flash { 0%, 60% { opacity: 1; } to { opacity: 0; } } @keyframes ring { from { transform: scale(.75); opacity: 1; } to { transform: scale(2.1); opacity: 0; } } @keyframes runs { from { stroke-dashoffset: 20; } to { stroke-dashoffset: 0; } }
 @media (prefers-reduced-motion: reduce) { .flash i { animation: none; transform: scale(1.4); } .passing.runs { animation: flash var(--for) linear forwards; } }
+/* Between two zoom levels fine lines would show at the edges of the tiles, so they overlap a little. Adding up the light, as Leaflet does, leaves dark lines on the grey map. */
+.leaflet-container.between .leaflet-tile { width: 257px !important; height: 257px !important; mix-blend-mode: normal; }
