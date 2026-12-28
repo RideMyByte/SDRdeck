@@ -298,7 +298,8 @@ check(r.ok, 'the first account can be set up');
     kinds: [['advert', 300, 9e5], ['channel', 1200, 7e5], ['direct', 700, 4e5], ['damaged', 200, 2e5], ['trace', 100, 5e4]].map(([kind, count, ms]) => ({ kind, count, copies: count >> 1, ms })), hops: { 0: 40, 1: 200, 2: 300, 5: 120, 12: 9 }, marks: { 1: 300, 2: 90 }, routes: { flood: 2000, direct: 300 }, scoped: 20,
     stations: some(14, (i) => st(i, { key: `a${i}`, count: 500 >> i, ms: 9, snr: 4 - i, best: 9, first: t0 - 20 * H, last: t0 - i * 6e4, km: 3 + i * 7, course: i * 40, could: 11, was: 11 - (i % 9), duty: 0.02, peak: i ? 0.04 : 0.12 })).concat([{ mark: '3f', several: 3, key: '3f', count: 40, ms: 1, snr: -3, best: 1, first: t0, last: t0, km: null, course: null, could: 1, was: 1, duty: null, peak: null }]),
     senders: some(12, (i) => st(i, { packets: 40 - i, ms: 9000 - i * 500, kinds: { advert: 40 - i }, least: i, km: i })), important: some(13, (i) => st(i, { key: `a${i}`, packets: 900 >> i, share: 0.6 / (i + 1) })), travelled: 1500,
-    links: some(8, (i) => ({ a: st(i), b: st(i + 1), packets: 300 >> i, seen: 400 >> i })), ways: some(7, (i) => ({ way: [st(i), { mark: '3f', several: 3 }, { mark: '77' }, st(i + 2)], count: 40 - i })), unclear: 0.18, unknown: 0.3, same: [{ mark: '3f', names: ['Hill', 'Tower', 'Church'], long: true }],
+    links: some(8, (i) => ({ a: st(i), b: st(i + 1), packets: 300 >> i, seen: 400 >> i })), ways: some(7, (i) => ({ way: [st(i), { mark: '3f', several: 3 }, { mark: '77' }, st(i + 2)], count: 40 - i })), flow: [st(0, { count: 90, share: 0.6, ways: [{ way: [], count: 80 }], from: [[1, 40], [3, 9]] }), st(1, { count: 60, share: 0.3, ways: [{ way: [0], count: 40 }, { way: [null, 0], count: 9 }], from: [[3, 12]] }), st(3, { count: 12, share: 0.1, ways: [{ way: [null, 1, 0], count: 12 }], from: [] }), st(4, { count: 1, share: 0.01, ways: [{ way: [1, 0], count: 1 }], from: [] })],
+    unclear: 0.18, unknown: 0.3, same: [{ mark: '3f', names: ['Hill', 'Tower', 'Church'], long: true }],
     fresh: [{ id: 'x', name: 'Newcomer', role: 'Client', first: t0 - H, last: t0, lat: null, lon: null, km: null }], silent: [], members: 436 } }));
   await own.locator('.network .chips button').nth(6).click(); await own.locator('.network .tiles b').first().waitFor();
   const page = await own.locator('.network').innerText();
@@ -308,8 +309,18 @@ check(r.ok, 'the first account can be set up');
   if (process.env.PAGES) for (const w of [390, 1300]) { await own.setViewportSize({ width: w, height: 844 }); await own.waitForTimeout(300); const h = await own.evaluate(() => document.querySelector('main').scrollHeight + 150); await own.setViewportSize({ width: w, height: Math.min(6000, h) }); await own.waitForTimeout(500); await own.screenshot({ path: `${process.env.PAGES}/network-${w}.png` }); }
   await own.setViewportSize({ width: 390, height: 844 });
   await own.locator('.network').getByRole('button', { name: 'Show on the map' }).click();
-  await own.locator('.leaflet-overlay-pane svg path.leaflet-interactive').first().waitFor();
-  check(await own.locator('.leaflet-overlay-pane svg path.leaflet-interactive').count() === 18, 'paths and important stations are on the map, without the uncertain ones');
+  // This test has no place of its own, so the last stretch to here is not drawn.
+  const ways = own.locator('.leaflet-ways-pane'), dots = ways.locator('path.main'), strong = ways.locator('path[stroke="#ffb24a"]');
+  await dots.first().waitFor();
+  check(await dots.count() === 3 && await own.locator('.leaflet-overlay-pane svg path').count() === 2 && await strong.count() === 0, 'the map shows the most frequent ways of the important stations');
+  await dots.last().hover({ force: true }); await strong.first().waitFor();
+  check(await strong.count() === 2 && await ways.locator('path[stroke="#ffb24a"][stroke-dasharray]').count() === 1, 'pointing at a station shows its way, with a gap where one is unknown');
+  await own.mouse.move(5, 5); await own.waitForTimeout(300);
+  check(await strong.count() === 0, 'and only as long as the pointer is there');
+  await dots.last().click({ force: true }); await own.locator('.leaflet-popup .key').first().waitFor(); await own.mouse.move(5, 5); await own.waitForTimeout(300);
+  check(await strong.count() === 2 && /Most frequent way: \? → .*1 → .*0 → here \(12 of 12\)/.test(await own.locator('.leaflet-popup').innerText()), 'a click holds it and says which way');
+  await own.locator('.leaflet-popup-close-button').click(); await own.waitForTimeout(300);
+  check(await strong.count() === 0, 'until its window is closed');
   if (process.env.PAGES) { await own.setViewportSize({ width: 1300, height: 844 }); await own.waitForTimeout(1200); await own.screenshot({ path: `${process.env.PAGES}/ways.png` }); await own.setViewportSize({ width: 390, height: 844 }); }
   // Sharing is off until somebody fills in the region.
   await own.evaluate(() => { location.hash = '#/decoders/setup'; }); const form = own.locator('.share-mesh'); await form.waitFor();

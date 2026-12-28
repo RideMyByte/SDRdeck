@@ -9,3 +9,5 @@ export const mapUntil = signal<number | null>(null);
 export const timeline = signal(false);
 /** Ways through a LoRa network are drawn. */
 export const meshWays = signal(false);
+/** The station whose ways stand out: pointed at, or held by its open window. */
+export const meshPick = signal<{ id: string; held: boolean } | null>(null);

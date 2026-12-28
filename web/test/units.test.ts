@@ -418,3 +418,12 @@ test('course: the models for class A give the official numbers', async () => {
   assert.deepEqual([a.quantise(0.3, 4, 2), a.quantise(1.5, 4, 2), a.quantise(1.5, 12, 1)], [0.25, 1.5, 1 - 2 / 4096]);
   for (const make of Object.values(a.drillsA)) for (let i = 0; i < 60; i++) { const x = make(); assert.ok(Number.isFinite(x.right) && !/NaN|undefined/.test(x.ask + x.how), x.ask); }
 });
+
+test('mesh paths: stations without a place leave a gap, and chains stay whole', async () => {
+  pretend();
+  const { legs, main } = await import('../src/ways');
+  assert.deepEqual(legs(3, [null, 1, 0]), [{ from: 3, to: 1, gap: true }, { from: 1, to: 0, gap: false }, { from: 0, to: -1, gap: false }]);
+  assert.deepEqual(legs(2, []), [{ from: 2, to: -1, gap: false }]);
+  const s = (count: number) => ({ mark: 'a', count, share: 0, ways: [{ way: [], count }], from: [] });
+  assert.equal(main([s(9), s(3), s(2)]).length, 2); assert.equal(main(Array.from({ length: 99 }, () => s(5))).length, 40);
+});

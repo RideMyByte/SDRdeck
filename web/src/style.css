@@ -359,3 +359,6 @@ header .chip { white-space: nowrap; } @media (max-width: 480px) { header { gap: 
 @media (max-width: 520px) { .bars > div { grid-template-columns: 6.2rem minmax(3rem, 1fr) minmax(4rem, 38%); } }
 .share-mesh .wide { grid-column: 1 / -1; }
 dialog.ending { margin: auto; max-width: 26rem; width: calc(100% - 2rem); color: var(--text); } dialog.ending::backdrop { background: #000a; } .ending h2 { margin: 0 0 .5rem; font-size: 1.1rem; display: flex; gap: .5rem; align-items: center; } .ending .lamp { margin: 0; } .ending .inline { flex-wrap: wrap; }
+/* Ways through a LoRa network: the other marks step back. */
+.ways .mark:not(.home) i { opacity: .4; } .wayname { padding: 1px 6px; border: 0; border-radius: 6px; background: #14191bd9; color: #fff; font: 600 11.5px/17px system-ui, sans-serif; box-shadow: none; pointer-events: none; } .wayname::before { display: none; }
+.details .key { display: inline-block; width: 14px; height: 4px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }

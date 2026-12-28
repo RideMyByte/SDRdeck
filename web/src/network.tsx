@@ -17,11 +17,13 @@ interface Sender extends Who { packets: number; ms: number; kinds: Record<string
 export interface Hour { hour: number; secs: number; busy: number; ms: number; count: number; copies: number; damaged: number }
 interface Member { id: string; name: string | null; role: string | null; first: number; last: number; lat: number | null; lon: number | null; km: number | null }
 export interface Important extends Who { key: string; packets: number; share: number }
+/** How packets get here from a station: numbers in `way` stand for stations of the same list, null for one without a known place. */
+export interface Flow extends Who { count: number; share: number; ways: { way: (number | null)[]; count: number }[]; from: [number, number][] }
 export interface MeshLink { a: Who; b: Who; packets: number; seen: number }
 export interface Report {
   net: string; since: number; listened: number; enough: number; bands: { mhz: number; secs: number; busy: number; count: number }[]; hours: Hour[]; kinds: { kind: string; count: number; copies: number; ms: number }[];
   hops: Record<string, number>; marks: Record<string, number>; routes: Record<string, number>; scoped: number; stations: Heard[]; senders: Sender[]; important: Important[]; travelled: number;
-  links: MeshLink[]; ways: { way: Who[]; count: number }[]; unclear: number; unknown: number; same: { mark: string; names: string[]; long: boolean }[]; fresh: Member[]; silent: Member[]; members: number;
+  links: MeshLink[]; flow?: Flow[]; ways: { way: Who[]; count: number }[]; unclear: number; unknown: number; same: { mark: string; names: string[]; long: boolean }[]; fresh: Member[]; silent: Member[]; members: number;
 }
 export const NETWORKS = ['meshcore', 'meshtastic', 'meshcom', 'reticulum'] as const;
 export const network = signal<string>('meshcore');

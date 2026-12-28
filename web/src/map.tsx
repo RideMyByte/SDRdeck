@@ -13,7 +13,7 @@ import { focus, meshWays, mapMinutes as minutes, mapUntil as until, timeline } f
 import { SPANS, spanName, Timeline } from './timeline';
 import { ago, freqText, kmText } from './format';
 import { category, lang, tr } from './i18n';
-import { useMeshWays } from './meshmap';
+import { pointed, useMeshWays, wayInfo } from './meshmap';
 import { clubs, showClubs, useClubs } from './clubs';
 import { network, NETWORKS } from './network';
 import { LayerChip, Layers, strength, strengthOf } from './layers';
@@ -86,6 +86,7 @@ function details(d: HTMLElement, p: Pos) {
   row(tr('lastHeard'), ago(p.time));
   d.append(t);
   if (p.category !== 'aircraft' && p.category !== 'ship') d.append(line('p', p.text));
+  if (p.category === 'mesh' && meshWays.value && p.net === network.value) d.append(...wayInfo(p.source));
   if (p.freq && p.category !== 'aircraft' && p.category !== 'ship') d.append(tuner(p.freq));
 }
 /** A window that stays open and renews what it says, until it is closed. */
@@ -275,6 +276,7 @@ export function MapPage() {
         put(key, p, () => {
           const m = window_<L.Marker | L.CircleMarker>(dot ? L.circleMarker([p.lat, p.lon], { radius: 5, color, weight: 1, fillOpacity: 0.55 }) : L.marker([p.lat, p.lon], { icon: icon(p) }), (d) => details(d, (shapes.current.get(key)?.item ?? p) as Pos));
           m.bindTooltip(p.name ?? p.source, { direction: 'top', offset: [0, -14] });
+          if (p.category === 'mesh' && p.net) pointed(m, p.source, p.net);
           return [L.polyline(legs(p.track), { color, weight: 2, opacity: 0.55, interactive: false }), m];
         }, ({ layers: [track, m] }) => {
           (track as L.Polyline).setLatLngs(legs(p.track));

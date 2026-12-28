@@ -337,6 +337,63 @@ fn bearing(a: (f64, f64), b: (f64, f64)) -> f64 {
     (d.sin() * lb.cos()).atan2(la.cos() * lb.sin() - la.sin() * lb.cos() * d.cos()).to_degrees().rem_euclid(360.0)
 }
 
+/// How packets get here from every station that is known for certain and has a place: its most frequent ways to this
+/// station, as they were received, and the stations it takes packets from. In `way` a number stands for a station of this
+/// list, null for one without a known place. Sorted so that the next station of the most frequent way always comes
+/// before: whatever takes a way also takes the rest of it, so the rest is at least as frequent, and it is shorter.
+fn flow(book: &mut Book, ways: &HashMap<Box<[u32]>, (Box<str>, i64)>, whole: &HashMap<Box<[u32]>, i64>, share: impl Fn(usize) -> f64) -> Vec<Value> {
+    const STATIONS: usize = 400;
+    let mut placed = HashMap::<u32, bool>::new();
+    for n in ways.keys().chain(whole.keys()).flat_map(|w| w.iter()) {
+        placed.entry(*n).or_insert_with(|| {
+            let mark = book.marks[*n as usize].clone();
+            matches!(book.find(&mark), Who::One { node, sure: true } if node.place.is_some())
+        });
+    }
+    let (mut rest, mut from) = (HashMap::<&[u32], i64>::new(), HashMap::<u32, HashMap<u32, i64>>::new());
+    for (w, n) in ways.iter().map(|(w, x)| (w, x.1)) {
+        for i in (0..w.len()).filter(|i| placed[&w[*i]]) {
+            *rest.entry(&w[i..]).or_default() += n;
+        }
+        for p in w.windows(2).filter(|p| p[0] != p[1] && placed[&p[0]] && placed[&p[1]]) {
+            *from.entry(p[1]).or_default().entry(p[0]).or_default() += n;
+        }
+    }
+    for (w, n) in whole.iter().filter(|(w, _)| placed[&w[0]]) {
+        *rest.entry(w).or_default() += n;
+        if let Some(b) = w.get(1).filter(|b| placed[b]) {
+            *from.entry(*b).or_default().entry(w[0]).or_default() += n;
+        }
+    }
+    let mut stations = HashMap::<u32, (i64, Vec<(&[u32], i64)>)>::new();
+    for (w, n) in rest {
+        let s = stations.entry(w[0]).or_default();
+        s.0 += n;
+        s.1.push((w, n));
+    }
+    let rank = |x: &(&[u32], i64)| (std::cmp::Reverse(x.1), x.0.len());
+    let mut v: Vec<_> = stations.into_iter().collect();
+    for (_, (_, w)) in &mut v {
+        w.sort_by(|a, b| rank(a).cmp(&rank(b)).then_with(|| a.0.cmp(b.0)));
+        w.truncate(3);
+    }
+    v.sort_by(|a, b| rank(&a.1.1[0]).cmp(&rank(&b.1.1[0])).then(a.0.cmp(&b.0)));
+    v.truncate(STATIONS);
+    let at: HashMap<u32, usize> = v.iter().enumerate().map(|(i, x)| (x.0, i)).collect();
+    v.iter().map(|(n, (count, w))| {
+        let mark = book.marks[*n as usize].clone();
+        let mut x = book.describe(&mark);
+        let mut near: Vec<(usize, i64)> = from.get(n).into_iter().flatten().filter_map(|(a, c)| Some((*at.get(a)?, *c))).collect();
+        near.sort_by_key(|(a, c)| (std::cmp::Reverse(*c), *a));
+        near.truncate(12);
+        x["count"] = json!(count);
+        x["share"] = json!(share(*n as usize));
+        x["ways"] = w.iter().map(|(w, c)| json!({"way": w[1..].iter().map(|m| at.get(m)).collect::<Vec<_>>(), "count": c})).collect();
+        x["from"] = json!(near);
+        x
+    }).collect()
+}
+
 /// Everything the page shows about one network since `since`. Reads with a connection of its own.
 fn report(l: &Log, db: &Db, net: &str, since: i64, home: Option<(f64, f64)>, now: i64) -> Result<Value> {
     l.flush()?;
@@ -380,6 +437,8 @@ fn report(l: &Log, db: &Db, net: &str, since: i64, home: Option<(f64, f64)>, now
     let (mut heard, mut own, mut links) = (BTreeMap::<usize, Heard>::new(), BTreeMap::<usize, Own>::new(), BTreeMap::<(usize, usize), Link>::new());
     // The longest mark a relay was named by, and its packets; ways by the numbers of their stations.
     let (mut relays, mut ways) = (BTreeMap::<usize, (usize, Distinct)>::new(), HashMap::<Box<[u32]>, (Box<str>, i64)>::new());
+    // The same ways with the station that wrote the packet in front, where it is named.
+    let mut whole = HashMap::<Box<[u32]>, i64>::new();
     let (mut hops, mut marks, mut routes, mut scoped) = (BTreeMap::<i64, i64>::new(), BTreeMap::<usize, i64>::new(), BTreeMap::<String, i64>::new(), 0);
     let (mut travelled, mut steps, mut unclear, mut unknown) = (Distinct::default(), 0i64, 0i64, 0i64);
     let mut s = c.prepare("SELECT time,kind,packet,source,relay,route,scope IS NOT NULL,hops,way,links,ms,snr FROM packets WHERE net=? AND time>=? AND ok=1 ORDER BY packet")?;
@@ -445,7 +504,13 @@ fn report(l: &Log, db: &Db, net: &str, since: i64, home: Option<(f64, f64)>, now
             x.0 = book.better(x.0, m.mark);
             x.1.add(packet);
         }
-        if let Some(t) = told.filter(|_| way.len() > 1) {
+        if let Some(s) = text(3).filter(|_| told.is_some() || hop == Some(0)) {
+            let s = book.number(s).station;
+            if way.first().is_none_or(|m| m.station != s) {
+                *whole.entry(std::iter::once(s).chain(way.iter().map(|m| m.station)).map(|n| n as u32).collect()).or_default() += 1;
+            }
+        }
+        if let Some(t) = told {
             ways.entry(way.iter().map(|m| m.station as u32).collect()).or_insert_with(|| (t.into(), 0)).1 += 1;
         }
         for (a, b) in &pairs {
@@ -468,6 +533,8 @@ fn report(l: &Log, db: &Db, net: &str, since: i64, home: Option<(f64, f64)>, now
     }
     let name = |b: &Book, i: usize| b.marks[i].clone();
 
+    let flow = flow(&mut book, &ways, &whole, |n| relays.get(&n).map_or(0.0, |x| x.1.count as f64 / travelled.count.max(1) as f64));
+    ways.retain(|w, _| w.len() > 1);
     let far = |p: Option<(f64, f64)>| home.zip(p).map(|(h, p)| (crate::decoder::parse::distance(h, p), bearing(h, p)));
     let stations: Vec<Value> = most(heard.into_iter(), 200, |(_, h)| h.count).into_iter().map(|(key, mut h)| {
         let (key, mark) = (name(&book, key), name(&book, h.mark));
@@ -532,7 +599,7 @@ fn report(l: &Log, db: &Db, net: &str, since: i64, home: Option<(f64, f64)>, now
         "hours": hours.into_values().collect::<Vec<_>>(),
         "kinds": kinds.into_iter().map(|(k, v)| json!({"kind": k, "count": v.0, "copies": v.1, "ms": v.2})).collect::<Vec<_>>(),
         "hops": hops, "marks": marks, "routes": routes, "scoped": scoped, "stations": stations, "senders": senders, "important": important, "travelled": travelled.count,
-        "links": edges, "ways": often, "unclear": unclear as f64 / steps.max(1) as f64, "unknown": unknown as f64 / steps.max(1) as f64, "same": same,
+        "links": edges, "flow": flow, "ways": often, "unclear": unclear as f64 / steps.max(1) as f64, "unknown": unknown as f64 / steps.max(1) as f64, "same": same,
         "fresh": fresh.iter().take(40).map(|n| short(n)).collect::<Vec<_>>(), "silent": silent.iter().take(40).map(|n| short(n)).collect::<Vec<_>>(), "members": nodes.len(),
     }))
 }
@@ -636,6 +703,41 @@ mod tests {
         assert_eq!((v["routes"]["direct"].as_i64(), v["travelled"].as_i64()), (Some(1), Some(6)));
         assert_eq!((v["same"][0]["mark"].as_str(), v["same"][0]["long"].as_bool()), (Some("bb"), Some(false)));
         assert_eq!(v["ways"][0]["count"].as_i64(), Some(4));
+        assert!(v["ways"].as_array().unwrap().iter().all(|w| w["way"].as_array().unwrap().len() > 1));
+        let _ = std::fs::remove_file(p);
+    }
+    #[test]
+    fn ways_from_a_station_to_here() {
+        let (l, p) = log();
+        let db = Db::memory().unwrap();
+        for (id, name, role, lat) in [("aa11", "North", "Repeater", 52.0), ("bb22", "Mid", "Repeater", 51.5), ("dd55", "South", "Repeater", 51.2), ("cc4444", "Phone", "Client", 52.1)] {
+            node(&db, id, name, role, lat);
+        }
+        let t = 1_000 * HOUR;
+        let ways: [(&[&str], Option<&str>, i64); 7] = [
+            (&["aa11", "bb22", "dd55"], Some("cc4444"), 3), (&["aa11", "ee99", "dd55"], None, 1), (&["bb22", "aa11"], None, 2), (&["dd55"], Some("dd55"), 1),
+            // One byte is not enough.
+            (&["aa", "dd55"], None, 9), (&[], Some("bb22"), 1), (&["ee99"], None, 5),
+        ];
+        for (i, (way, source, n)) in ways.iter().enumerate() {
+            for k in 0..*n {
+                assert!(l.add(&sent(json!({"frame": format!("{i}-{k}"), "packet": format!("{i}-{k}"), "source": source, "route": "flood", "hops": way.len(), "path": way, "relay": way.last()})), t + i as i64 * 10_000 + k));
+            }
+        }
+        let v = report(&l, &db, "meshcore", t, None, t + HOUR).unwrap();
+        let f = v["flow"].as_array().unwrap();
+        let at = |name: &str| f.iter().position(|x| x["name"] == name).unwrap();
+        let (north, mid, south, phone) = (at("North"), at("Mid"), at("South"), at("Phone"));
+        assert_eq!(f.len(), 4);
+        assert_eq!(f[south]["ways"], json!([{"way": [], "count": 14}]), "heard here directly, its own packet counted once");
+        assert_eq!(f[north]["ways"][0], json!({"way": [mid, south], "count": 3}));
+        assert_eq!(f[north]["ways"][2], json!({"way": [null, south], "count": 1}), "a station without a place leaves a gap");
+        assert_eq!(f[phone]["ways"][0], json!({"way": [north, mid, south], "count": 3}), "the one that wrote it stands in front");
+        assert_eq!((f[mid]["count"].as_i64(), &f[mid]["from"]), (Some(6), &json!([[north, 3]])));
+        assert_eq!(f[north]["from"], json!([[phone, 3], [mid, 2]]));
+        for (i, x) in f.iter().enumerate() {
+            assert!(x["ways"][0]["way"].as_array().unwrap().iter().flat_map(Value::as_u64).all(|n| (n as usize) < i), "no circles");
+        }
         let _ = std::fs::remove_file(p);
     }
     #[test]
