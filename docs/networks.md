@@ -4,7 +4,7 @@
 
 | Number | Meaning |
 |---|---|
-| Channel use | Time on the air ÷ time listened. The time on the air follows from length, spreading factor and bandwidth. Hours without reception are marked, not counted as quiet. |
+| Channel use | Time in which anybody was on the air ÷ time listened; overlapping transmissions count once. The time on the air follows from length, spreading factor and bandwidth. Hours without reception are marked, not counted as quiet. |
 | Copies | The same packet again within 15 minutes, sent on by a repeater. |
 | Damaged | The header was read, the checksum was wrong. |
 | Heard directly | The station that sent a packet *last*. Signal strength belongs to it, not to the writer. |

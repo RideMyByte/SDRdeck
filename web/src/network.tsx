@@ -14,14 +14,14 @@ import { NETS } from './symbols';
 export interface Who { mark: string; id?: string; name?: string | null; role?: string | null; lat?: number | null; lon?: number | null; sure?: boolean; several?: number }
 interface Heard extends Who { key: string; count: number; ms: number; snr: number | null; best: number | null; first: number; last: number; km: number | null; course: number | null; could: number; was: number }
 interface Sender extends Who { packets: number; ms: number; kinds: Record<string, number>; least: number | null; km: number | null }
-export interface Hour { hour: number; secs: number; ms: number; count: number; copies: number; damaged: number }
+export interface Hour { hour: number; secs: number; busy: number; ms: number; count: number; copies: number; damaged: number }
 interface Member { id: string; name: string | null; role: string | null; first: number; last: number; lat: number | null; lon: number | null; km: number | null }
 export interface Important extends Who { key: string; packets: number; share: number }
 export interface MeshLink { a: Who; b: Who; packets: number; seen: number }
 export interface Report {
-  net: string; since: number; listened: number; enough: number; bands: { mhz: number; secs: number; ms: number; count: number }[]; hours: Hour[]; kinds: { kind: string; count: number; copies: number; ms: number }[];
+  net: string; since: number; listened: number; enough: number; bands: { mhz: number; secs: number; busy: number; count: number }[]; hours: Hour[]; kinds: { kind: string; count: number; copies: number; ms: number }[];
   hops: Record<string, number>; marks: Record<string, number>; routes: Record<string, number>; scoped: number; stations: Heard[]; senders: Sender[]; important: Important[]; travelled: number;
-  links: MeshLink[]; ways: { way: Who[]; count: number }[]; unclear: number; same: { mark: string; names: string[]; long: boolean }[]; fresh: Member[]; silent: Member[]; members: number;
+  links: MeshLink[]; ways: { way: Who[]; count: number }[]; unclear: number; unknown: number; same: { mark: string; names: string[]; long: boolean }[]; fresh: Member[]; silent: Member[]; members: number;
 }
 export const NETWORKS = ['meshcore', 'meshtastic', 'meshcom', 'reticulum'] as const;
 export const network = signal<string>('meshcore');
@@ -38,7 +38,7 @@ export function Station({ of: w }: { of: Who }) {
   return <span title={w.sure === false ? tr('meMaybe') : w.id}>{nameOf(w)}{w.sure === false && <i class="muted"> ?</i>}</span>;
 }
 /** Share of the time in which the channel was in use, of the time that was listened to. */
-export const use = (h: { ms: number; secs: number }) => (h.secs > 0 ? h.ms / 1000 / h.secs : 0);
+export const use = (h: { busy: number; secs: number }) => (h.secs > 0 ? h.busy / h.secs : 0);
 const WINDS = ['wN', 'wNE', 'wE', 'wSE', 'wS', 'wSW', 'wW', 'wNW'] as const;
 /** The farthest station heard directly in each of eight directions. */
 export function farthest(v: { km: number | null; course: number | null }[]) {
@@ -50,7 +50,7 @@ export function farthest(v: { km: number | null; course: number | null }[]) {
 /** Bars by the hour. Hours without reception are marked, so that nobody takes them for quiet ones. */
 function Hours({ of: v, since }: { of: Hour[]; since: number }) {
   const [at, setAt] = useState<number | null>(null), H = 3600e3, from = Math.floor(since / H) * H, count = Math.max(1, Math.floor((serverNow() - from) / H) + 1);
-  const map = new Map(v.map((h) => [h.hour, h])), all = Array.from({ length: count }, (_, i) => map.get(from + i * H) ?? { hour: from + i * H, secs: 0, ms: 0, count: 0, copies: 0, damaged: 0 });
+  const map = new Map(v.map((h) => [h.hour, h])), all = Array.from({ length: count }, (_, i) => map.get(from + i * H) ?? { hour: from + i * H, secs: 0, busy: 0, ms: 0, count: 0, copies: 0, damaged: 0 });
   const top = Math.max(0.02, ...all.filter((h) => h.secs >= 60).map(use)), step = 600 / count, wide = Math.max(1, step - (step > 6 ? 2 : 0.5)), now = at === null ? null : all[at];
   const time = (t: number) => new Date(t).toLocaleString(lang.value, { weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
   const pick = (e: PointerEvent) => { const r = (e.currentTarget as Element).getBoundingClientRect(); setAt(Math.max(0, Math.min(count - 1, Math.floor(((e.clientX - r.left) / r.width) * count)))); };
@@ -124,7 +124,7 @@ export function NetworkPage() {
         <p class="muted">{tr('meReliableHint')}</p>
       </section>
       {(r.important.length > 0 || r.links.length > 0) && <section class="panel"><div class="title"><h2>{tr('meWays')}</h2><button onClick={showWays}>{tr('meOnMap')}</button></div>
-        <p class="muted">{tr('meWaysHint')} {r.unclear > 0 && `${tr('meUnclear')}: ${percent(r.unclear)}.`}</p>
+        <p class="muted">{tr('meWaysHint')} {r.unclear > 0 && `${tr('meUnclear')}: ${percent(r.unclear)}.`} {r.unknown > 0 && `${tr('meNameless')}: ${percent(r.unknown)}.`}</p>
         {r.important.length > 0 && <><h3>{tr('meImportant')}</h3><Table heads={['meStation', 'meShare', 'mePacketsHead']} rows={r.important.map((s) => [<Station of={s} />, percent(s.share), n(s.packets)])} /></>}
         {r.links.length > 0 && <><h3>{tr('meLinks')}</h3><Table heads={['meBetween', 'mePacketsHead']} more={8} rows={r.links.map((l) => [<><Station of={l.a} /> ↔ <Station of={l.b} /></>, n(l.packets)])} /></>}
         {r.ways.length > 0 && <><h3>{tr('meOften')}</h3><Table heads={['meWay', 'meTimes']} more={6} rows={r.ways.map((w) => [<span class="way">{w.way.map((s, i) => <>{i > 0 && ' → '}<Station of={s} /></>)}</span>, n(w.count)])} /></>}

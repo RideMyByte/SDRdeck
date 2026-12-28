@@ -29,9 +29,10 @@ CREATE TABLE IF NOT EXISTS packets (
   route TEXT, scope TEXT, hops INTEGER, way TEXT, links TEXT, size INTEGER NOT NULL, ms REAL NOT NULL, snr REAL);
 CREATE INDEX IF NOT EXISTS packets_time ON packets(net, time);
 CREATE TABLE IF NOT EXISTS hours (hour INTEGER NOT NULL, net TEXT NOT NULL, mhz INTEGER NOT NULL, kind TEXT NOT NULL, count INTEGER NOT NULL, copies INTEGER NOT NULL, ms REAL NOT NULL, PRIMARY KEY (net, hour, mhz, kind)) WITHOUT ROWID;
-CREATE TABLE IF NOT EXISTS listened (hour INTEGER NOT NULL, net TEXT NOT NULL, mhz INTEGER NOT NULL, secs REAL NOT NULL, PRIMARY KEY (net, hour, mhz)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS listened (hour INTEGER NOT NULL, net TEXT NOT NULL, mhz INTEGER NOT NULL, secs REAL NOT NULL, busy REAL NOT NULL DEFAULT 0, PRIMARY KEY (net, hour, mhz)) WITHOUT ROWID;
 ";
 
+type Seconds = HashMap<(i64, String, i64), (f64, f64)>;
 struct Row {
     time: i64,
     net: String,
@@ -43,8 +44,10 @@ struct Row {
 #[derive(Default)]
 struct Waiting {
     rows: Vec<Row>,
-    /// Hour, network and MHz.
-    secs: HashMap<(i64, String, i64), f64>,
+    /// Hour, network and MHz: seconds listened to, and those in which somebody transmitted.
+    secs: Seconds,
+    /// Until when the channel was in use; what overlaps counts once.
+    busy: HashMap<(String, i64), i64>,
     /// Until when a frequency was listened to; two receivers on it count once.
     until: HashMap<(String, i64), i64>,
     frames: HashMap<String, i64>,
@@ -96,6 +99,10 @@ impl Log {
         let c = Connection::open(path).with_context(|| format!("opening {}", path.display()))?;
         c.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;")?;
         c.execute_batch(SCHEMA)?;
+        // Files of the first day do not have this column.
+        if c.prepare("SELECT busy FROM listened").is_err() {
+            c.execute_batch("ALTER TABLE listened ADD COLUMN busy REAL NOT NULL DEFAULT 0; UPDATE listened SET busy=min(secs, coalesce((SELECT sum(ms)/1000 FROM hours h WHERE h.net=listened.net AND h.hour=listened.hour AND h.mhz=listened.mhz), 0))")?;
+        }
         Ok(Self { path: path.into(), conn: Mutex::new(c), waiting: Default::default() })
     }
     /// Returns whether it was new, and not the same transmission from a second receiver.
@@ -107,7 +114,13 @@ impl Log {
             return false;
         }
         let copy = d["packet"].as_str().is_some_and(|p| w.known.insert(format!("{net}{p}"), now).is_some_and(|t| now - t < HOUR / 4));
-        w.rows.push(Row { time: now, net: net.into(), mhz: mhz(e.freq.unwrap_or(0.0)), copy, snr: e.snr, data: d.clone() });
+        // The line comes when the transmission is over.
+        let at = mhz(e.freq.unwrap_or(0.0));
+        let until = w.busy.entry((net.into(), at)).or_insert(0);
+        let from = (now - d["ms"].as_f64().unwrap_or(0.0) as i64).max(*until);
+        *until = now.max(*until);
+        w.secs.entry((now / HOUR * HOUR, net.into(), at)).or_default().1 += (now - from).max(0) as f64 / 1000.0;
+        w.rows.push(Row { time: now, net: net.into(), mhz: at, copy, snr: e.snr, data: d.clone() });
         self.settle(w, now);
         true
     }
@@ -118,7 +131,7 @@ impl Log {
         let from = (now - ms as i64).max(*until);
         *until = now.max(*until);
         let secs = (now - from).max(0) as f64 / 1000.0;
-        *w.secs.entry((now / HOUR * HOUR, net.into(), mhz(freq))).or_default() += secs;
+        w.secs.entry((now / HOUR * HOUR, net.into(), mhz(freq))).or_default().0 += secs;
         self.settle(w, now);
     }
     /// Writes now and then, not with every packet.
@@ -139,7 +152,7 @@ impl Log {
         let (rows, secs) = { let mut w = self.waiting.lock().unwrap(); (std::mem::take(&mut w.rows), std::mem::take(&mut w.secs)) };
         self.write(&rows, &secs)
     }
-    fn write(&self, rows: &[Row], secs: &HashMap<(i64, String, i64), f64>) -> Result<()> {
+    fn write(&self, rows: &[Row], secs: &Seconds) -> Result<()> {
         if rows.is_empty() && secs.is_empty() {
             return Ok(());
         }
@@ -155,8 +168,8 @@ impl Log {
             ])?;
             t.prepare_cached("INSERT INTO hours VALUES (?,?,?,?,1,?,?) ON CONFLICT DO UPDATE SET count=count+1, copies=copies+excluded.copies, ms=ms+excluded.ms")?.execute(params![r.time / HOUR * HOUR, r.net, r.mhz, kind, r.copy as i64, ms])?;
         }
-        for ((hour, net, mhz), s) in secs {
-            t.prepare_cached("INSERT INTO listened VALUES (?,?,?,?) ON CONFLICT DO UPDATE SET secs=secs+excluded.secs")?.execute(params![hour, net, mhz, s])?;
+        for ((hour, net, mhz), (s, busy)) in secs {
+            t.prepare_cached("INSERT INTO listened(hour,net,mhz,secs,busy) VALUES (?,?,?,?,?) ON CONFLICT DO UPDATE SET secs=secs+excluded.secs, busy=busy+excluded.busy")?.execute(params![hour, net, mhz, s, busy])?;
         }
         t.commit()?;
         Ok(())
@@ -218,6 +231,7 @@ struct Mark {
     mark: usize,
     station: usize,
     several: bool,
+    unknown: bool,
 }
 impl<'a> Book<'a> {
     fn find(&mut self, mark: &str) -> Who<'a> {
@@ -259,10 +273,10 @@ impl<'a> Book<'a> {
         };
         let me = self.marks.len();
         self.marks.push(mark.into());
-        let several = matches!(self.find(mark), Who::Several(_));
+        let (several, unknown) = (matches!(self.find(mark), Who::Several(_)), self.find(mark) == Who::Unknown);
         // The number of the station is the one of its full name.
         let station = whole.map_or(me, |id| self.number(&id).station);
-        let m = Mark { mark: me, station, several };
+        let m = Mark { mark: me, station, several, unknown };
         self.numbers.insert(mark.into(), m);
         m
     }
@@ -332,24 +346,27 @@ fn report(l: &Log, db: &Db, net: &str, since: i64, home: Option<(f64, f64)>, now
     let mut hours: BTreeMap<i64, Value> = BTreeMap::new();
     let mut bands: BTreeMap<i64, (f64, f64, i64)> = BTreeMap::new();
     let mut enough: BTreeSet<i64> = BTreeSet::new();
-    let mut s = c.prepare("SELECT hour,mhz,secs FROM listened WHERE net=? AND hour>=?")?;
-    for r in s.query_map(params![net, from], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, f64>(2)?)))? {
-        let (hour, mhz, secs) = r?;
-        bands.entry(mhz).or_default().0 += secs;
+    let mut s = c.prepare("SELECT hour,mhz,secs,busy FROM listened WHERE net=? AND hour>=?")?;
+    for r in s.query_map(params![net, from], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, f64>(2)?, r.get::<_, f64>(3)?)))? {
+        let (hour, mhz, secs, busy) = r?;
+        let b = bands.entry(mhz).or_default();
+        b.0 += secs;
+        b.1 += busy;
         if secs >= ENOUGH_S {
             enough.insert(hour);
         }
-        let h = hours.entry(hour).or_insert_with(|| json!({"hour": hour, "secs": 0.0, "ms": 0.0, "count": 0, "copies": 0, "damaged": 0}));
-        h["secs"] = json!(h["secs"].as_f64().unwrap_or(0.0) + secs);
+        let h = hours.entry(hour).or_insert_with(|| json!({"hour": hour, "secs": 0.0, "busy": 0.0, "ms": 0.0, "count": 0, "copies": 0, "damaged": 0}));
+        for (k, v) in [("secs", secs), ("busy", busy)] {
+            h[k] = json!(h[k].as_f64().unwrap_or(0.0) + v);
+        }
     }
     let mut kinds: BTreeMap<String, (i64, i64, f64)> = BTreeMap::new();
     let mut s = c.prepare("SELECT hour,mhz,kind,count,copies,ms FROM hours WHERE net=? AND hour>=?")?;
     for r in s.query_map(params![net, from], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, String>(2)?, r.get::<_, i64>(3)?, r.get::<_, i64>(4)?, r.get::<_, f64>(5)?)))? {
         let (hour, mhz, kind, count, copies, ms) = r?;
         let b = bands.entry(mhz).or_default();
-        b.1 += ms;
         b.2 += count;
-        let h = hours.entry(hour).or_insert_with(|| json!({"hour": hour, "secs": 0.0, "ms": 0.0, "count": 0, "copies": 0, "damaged": 0}));
+        let h = hours.entry(hour).or_insert_with(|| json!({"hour": hour, "secs": 0.0, "busy": 0.0, "ms": 0.0, "count": 0, "copies": 0, "damaged": 0}));
         h["ms"] = json!(h["ms"].as_f64().unwrap_or(0.0) + ms);
         for (k, v) in [("count", count), ("copies", copies), ("damaged", if kind == "damaged" { count } else { 0 })] {
             h[k] = json!(h[k].as_i64().unwrap_or(0) + v);
@@ -362,7 +379,7 @@ fn report(l: &Log, db: &Db, net: &str, since: i64, home: Option<(f64, f64)>, now
     // The longest mark a relay was named by, and its packets; ways by the numbers of their stations.
     let (mut relays, mut ways) = (HashMap::<usize, (usize, Distinct)>::new(), HashMap::<Box<[u32]>, (Box<str>, i64)>::new());
     let (mut hops, mut marks, mut routes, mut scoped) = (BTreeMap::<i64, i64>::new(), BTreeMap::<usize, i64>::new(), BTreeMap::<String, i64>::new(), 0);
-    let (mut travelled, mut steps, mut unclear) = (Distinct::default(), 0i64, 0i64);
+    let (mut travelled, mut steps, mut unclear, mut unknown) = (Distinct::default(), 0i64, 0i64, 0i64);
     let mut s = c.prepare("SELECT time,kind,packet,source,relay,route,scope IS NOT NULL,hops,way,links,ms,snr FROM packets WHERE net=? AND time>=? AND ok=1 ORDER BY packet")?;
     let mut rows = s.query(params![net, since])?;
     let (mut before, mut packet, mut way, mut pairs) = (String::new(), 0, Vec::<Mark>::new(), Vec::<(Mark, Mark)>::new());
@@ -421,6 +438,7 @@ fn report(l: &Log, db: &Db, net: &str, since: i64, home: Option<(f64, f64)>, now
         for m in &way {
             steps += 1;
             unclear += m.several as i64;
+            unknown += m.unknown as i64;
             let x = relays.entry(m.station).or_insert_with(|| (m.mark, Distinct::default()));
             x.0 = book.better(x.0, m.mark);
             x.1.add(packet);
@@ -502,11 +520,11 @@ fn report(l: &Log, db: &Db, net: &str, since: i64, home: Option<(f64, f64)>, now
     silent.sort_by_key(|n| -n.last);
     Ok(json!({
         "net": net, "since": since, "listened": listened, "enough": enough.len(),
-        "bands": bands.iter().map(|(m, b)| json!({"mhz": m, "secs": b.0, "ms": b.1, "count": b.2})).collect::<Vec<_>>(),
+        "bands": bands.iter().map(|(m, b)| json!({"mhz": m, "secs": b.0, "busy": b.1, "count": b.2})).collect::<Vec<_>>(),
         "hours": hours.into_values().collect::<Vec<_>>(),
         "kinds": kinds.into_iter().map(|(k, v)| json!({"kind": k, "count": v.0, "copies": v.1, "ms": v.2})).collect::<Vec<_>>(),
         "hops": hops, "marks": marks, "routes": routes, "scoped": scoped, "stations": stations, "senders": senders, "important": important, "travelled": travelled.count,
-        "links": edges, "ways": often, "unclear": if steps > 0 { unclear as f64 / steps as f64 } else { 0.0 }, "same": same,
+        "links": edges, "ways": often, "unclear": unclear as f64 / steps.max(1) as f64, "unknown": unknown as f64 / steps.max(1) as f64, "same": same,
         "fresh": fresh.iter().take(40).map(|n| short(n)).collect::<Vec<_>>(), "silent": silent.iter().take(40).map(|n| short(n)).collect::<Vec<_>>(), "members": nodes.len(),
     }))
 }
@@ -554,8 +572,11 @@ mod tests {
         let t = 1_000 * HOUR;
         assert!(l.add(&sent(json!({"frame": "a", "packet": "1", "hops": 0})), t));
         assert!(!l.add(&sent(json!({"frame": "a", "packet": "1", "hops": 0})), t + 500), "the second receiver");
-        assert!(l.add(&sent(json!({"frame": "b", "packet": "1", "hops": 1, "path": ["aabb"], "relay": "aabb", "route": "flood"})), t + 900), "a repeater");
+        assert!(l.add(&sent(json!({"frame": "b", "packet": "1", "hops": 1, "path": ["aabb"], "relay": "aabb", "route": "flood"})), t + 400), "a repeater");
         assert!(l.add(&sent(json!({"frame": "c", "kind": "damaged", "ok": false})), t + 5_000));
+        // A tenth of a second of the repeater lay under the first one.
+        let busy: f64 = l.waiting.lock().unwrap().secs.values().map(|s| s.1).sum::<f64>() + l.conn.lock().unwrap().query_row("SELECT coalesce(sum(busy),0) FROM listened", [], |r| r.get::<_, f64>(0)).unwrap();
+        assert!((busy - 1.4).abs() < 1e-9, "{busy}");
         // Two receivers side by side for ten seconds.
         for i in 1..=100 {
             l.listen("meshcore", 869_618_000.0, 100.0, t + i * 100);
