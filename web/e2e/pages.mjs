@@ -308,8 +308,8 @@ check(r.ok, 'the first account can be set up');
   if (process.env.PAGES) for (const w of [390, 1300]) { await own.setViewportSize({ width: w, height: 844 }); await own.waitForTimeout(300); const h = await own.evaluate(() => document.querySelector('main').scrollHeight + 150); await own.setViewportSize({ width: w, height: Math.min(6000, h) }); await own.waitForTimeout(500); await own.screenshot({ path: `${process.env.PAGES}/network-${w}.png` }); }
   await own.setViewportSize({ width: 390, height: 844 });
   await own.locator('.network').getByRole('button', { name: 'Show on the map' }).click();
-  await own.locator('.leaflet-overlay-pane path[stroke-dasharray="4 7"]').first().waitFor();
-  check(await own.locator('.leaflet-overlay-pane path.leaflet-interactive').count() >= 21, 'paths and important stations are on the map, uncertain ones dashed');
+  await own.locator('.leaflet-overlay-pane svg path.leaflet-interactive').first().waitFor();
+  check(await own.locator('.leaflet-overlay-pane svg path.leaflet-interactive').count() === 18, 'paths and important stations are on the map, without the uncertain ones');
   if (process.env.PAGES) { await own.setViewportSize({ width: 1300, height: 844 }); await own.waitForTimeout(1200); await own.screenshot({ path: `${process.env.PAGES}/ways.png` }); await own.setViewportSize({ width: 390, height: 844 }); }
   // Sharing is off until somebody fills in the region.
   await own.evaluate(() => { location.hash = '#/decoders/setup'; }); const form = own.locator('.share-mesh'); await form.waitFor();

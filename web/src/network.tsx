@@ -102,7 +102,7 @@ export function NetworkPage() {
       {chips}
       {part < 0.5 && <p class="muted">{tr('mePart')} {percent(part)}. {tr('mePartHint')}</p>}
       <div class="tiles">
-        {band && tile('meUse', band.secs < 60 ? '–' : percent(use(band)), `${band.mhz} MHz`)}
+        {band && tile('meUse', band.secs < 60 ? '–' : percent(use(band)), `${band.mhz > 860 ? 868 : 433} MHz`)}
         {tile('mePerHour', band && band.secs > 60 ? n(band.count / (band.secs / 3600)) : '–')}
         {tile('meDistinct', n(count - copies - bad), `${n(count)} ${tr('meHeard')}`)}
         {tile('meCopies', percent(copies / Math.max(1, count - bad)))}
@@ -119,7 +119,7 @@ export function NetworkPage() {
       <section class="panel"><h2>{tr('meReach')}</h2><p class="muted">{tr('meReachHint')}</p>
         {heard.length > 0 && <Bars of={far.map((s, i) => ({ name: tr(WINDS[i]), size: s?.km ?? 0, value: s ? `${kmText(s.km!)} · ${nameOf(s)}` : '–' }))} />}
         <Table heads={['meStation', 'distance', 'meSnr', 'mePacketsHead', 'meDuty', 'meReliable', 'lastHeard']} rows={r.stations.map((s) => [
-          s.lat != null && s.lon != null ? <button class="link" onClick={() => { focus.value = [s.lat!, s.lon!]; showWays(); }}><Station of={s} /></button> : <Station of={s} />,
+          s.lat != null && s.lon != null && s.sure !== false ? <button class="link" onClick={() => { focus.value = [s.lat!, s.lon!]; showWays(); }}><Station of={s} /></button> : <Station of={s} />,
           s.km != null ? kmText(s.km) : '–', s.snr != null ? `${n(s.snr)} dB (${n(s.best!)})` : '–', n(s.count), s.peak != null && s.duty != null ? <span class={s.peak > 0.1 ? 'bad' : ''}>{percent(s.duty)} ({percent(s.peak)})</span> : '–', s.could >= 3 ? `${percent(s.was / s.could)}` : '–', ago(s.last)])} />
         <p class="muted">{tr('meReliableHint')} {tr('meDutyHint')}</p>
       </section>
@@ -170,7 +170,7 @@ export function ShareMesh({ of: s, save }: { of: Share; save: (s: Share) => Prom
         void Promise.resolve(save({ ...now, on: s.on })).then(() => api<Sharing>('POST', '/mesh/share')).then(setAnswer).catch((x) => setAnswer({ state: 'error', error: x.message })).finally(() => setTrying(false));
       }}>{tr(trying ? 'loading' : 'msTry')}</button></div>
     </form>
-    {answer && <p role="status" class={answer.state === 'connected' ? '' : 'bad'}>{said(answer)}{answer.error && ` (${answer.error})`}</p>}
+    {answer && <p role="status" class={answer.state === 'connected' ? '' : 'bad'}>{said(answer)}{answer.error && ` (${answer.error})`}{answer.key && <><br /><small class="muted">{tr('msKey')}: <code>{answer.key}</code></small></>}</p>}
     {s.on && state && <p role="status">{said(state) ?? tr('msWaits')}{state.error && ` (${state.error})`}{state.sent ? ` · ${n(state.sent)} ${tr('msSent')}` : ''}{state.key && <><br /><small class="muted">{tr('msKey')}: <code>{state.key}</code></small></>}</p>}
   </section>;
 }

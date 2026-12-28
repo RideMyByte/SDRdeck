@@ -125,8 +125,9 @@ class Link:
             self.answer.set()
 
         def on_disconnect(_m, _u, code, *_):
-            self.good = False
-            if code:
+            was, self.good = self.good, False
+            # After a refusal the server hangs up as well.
+            if code and was:
                 say(state="waiting", error=mqtt.error_string(code))
             # The next attempt needs a fresh signature.
             self.sign()

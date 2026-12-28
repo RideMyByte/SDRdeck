@@ -262,13 +262,14 @@ impl<'a> Book<'a> {
             Who::Unknown => json!({"mark": mark}),
         }
     }
-    /// Numbers for a mark and for the station behind it, whether the mark in the path was short or long.
+    /// Numbers for a mark and for the station behind it. A mark of one byte stays on its own: most repeaters around are
+    /// not known here, so the only known one that fits is often the wrong one.
     fn number(&mut self, mark: &str) -> Mark {
         if let Some(m) = self.numbers.get(mark) {
             return *m;
         }
         let whole = match self.find(mark) {
-            Who::One { node, .. } if node.id != mark => Some(node.id.clone()),
+            Who::One { node, sure: true } if node.id != mark => Some(node.id.clone()),
             _ => None,
         };
         let me = self.marks.len();
@@ -376,9 +377,9 @@ fn report(l: &Log, db: &Db, net: &str, since: i64, home: Option<(f64, f64)>, now
         *k = (k.0 + count, k.1 + copies, k.2 + ms);
     }
 
-    let (mut heard, mut own, mut links) = (HashMap::<usize, Heard>::new(), HashMap::<usize, Own>::new(), HashMap::<(usize, usize), Link>::new());
+    let (mut heard, mut own, mut links) = (BTreeMap::<usize, Heard>::new(), BTreeMap::<usize, Own>::new(), BTreeMap::<(usize, usize), Link>::new());
     // The longest mark a relay was named by, and its packets; ways by the numbers of their stations.
-    let (mut relays, mut ways) = (HashMap::<usize, (usize, Distinct)>::new(), HashMap::<Box<[u32]>, (Box<str>, i64)>::new());
+    let (mut relays, mut ways) = (BTreeMap::<usize, (usize, Distinct)>::new(), HashMap::<Box<[u32]>, (Box<str>, i64)>::new());
     let (mut hops, mut marks, mut routes, mut scoped) = (BTreeMap::<i64, i64>::new(), BTreeMap::<usize, i64>::new(), BTreeMap::<String, i64>::new(), 0);
     let (mut travelled, mut steps, mut unclear, mut unknown) = (Distinct::default(), 0i64, 0i64, 0i64);
     let mut s = c.prepare("SELECT time,kind,packet,source,relay,route,scope IS NOT NULL,hops,way,links,ms,snr FROM packets WHERE net=? AND time>=? AND ok=1 ORDER BY packet")?;
@@ -471,7 +472,7 @@ fn report(l: &Log, db: &Db, net: &str, since: i64, home: Option<(f64, f64)>, now
     let stations: Vec<Value> = most(heard.into_iter(), 200, |(_, h)| h.count).into_iter().map(|(key, mut h)| {
         let (key, mark) = (name(&book, key), name(&book, h.mark));
         let mut v = book.describe(&mark);
-        let place = match book.find(&key) { Who::One { node, .. } => node.place, _ => None };
+        let place = match book.find(&key) { Who::One { node, sure: true } => node.place, _ => None };
         let (km, course) = far(place).unzip();
         // Of the hours in which it could have been heard since it first was.
         let could = enough.range(h.first / HOUR * HOUR..).count();
@@ -479,7 +480,7 @@ fn report(l: &Log, db: &Db, net: &str, since: i64, home: Option<(f64, f64)>, now
         // Part of the time in which this one station was heard transmitting: on average, and in its busiest hour.
         let secs = |t: &i64| hours.get(t).and_then(|x| x["secs"].as_f64()).unwrap_or(0.0);
         let time: f64 = enough.range(h.first / HOUR * HOUR..).map(secs).sum();
-        let sure = matches!(book.find(&key), Who::One { .. });
+        let sure = matches!(book.find(&key), Who::One { sure: true, .. });
         let duty = (sure && time > 0.0).then(|| h.hours.iter().filter(|(t, _)| enough.contains(t)).map(|(_, ms)| ms).sum::<f64>() / 1000.0 / time);
         let peak = h.hours.iter().filter(|(t, _)| sure && enough.contains(t)).map(|(t, ms)| ms / 1000.0 / secs(t)).reduce(f64::max);
         let best = h.snr.iter().copied().reduce(f32::max);
@@ -543,12 +544,20 @@ pub fn read(db: &Db, net: &str, minutes: i64, home: Option<(f64, f64)>) -> Resul
     let kept = KEPT.get_or_init(Default::default);
     let (now, key) = (now_ms(), (net.to_string(), minutes));
     let fresh = |minutes: i64| (minutes * 60_000 / 1_440).max(60_000);
-    let mut k = kept.lock().unwrap_or_else(|e| e.into_inner());
+    let k = kept.lock().unwrap_or_else(|e| e.into_inner());
     if let Some((_, v)) = k.get(&key).filter(|(t, _)| now - t < fresh(minutes)) {
         return Ok(v.clone());
     }
-    // Held meanwhile, so that several visitors do not compute the same.
+    drop(k);
+    // One after the other, so that several visitors do not compute the same; what is ready can be read meanwhile.
+    static BUSY: Mutex<()> = Mutex::new(());
+    let _busy = BUSY.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, v)) = kept.lock().unwrap_or_else(|e| e.into_inner()).get(&key).filter(|(t, _)| now_ms() - t < fresh(minutes)) {
+        return Ok(v.clone());
+    }
+    let now = now_ms();
     let v = Arc::new(report(LOG.get().context("the statistics are not available")?, db, net, now - minutes * 60_000, home, now)?);
+    let mut k = kept.lock().unwrap_or_else(|e| e.into_inner());
     k.retain(|(_, m), (t, _)| now - *t < fresh(*m));
     k.insert(key, (now, v.clone()));
     Ok(v)
@@ -616,9 +625,9 @@ mod tests {
         let v = report(&l, &db, "meshcore", t, Some((51.0, 7.0)), t + HOUR).unwrap();
         let link = &v["links"][0];
         assert_eq!((link["a"]["name"].as_str(), link["b"]["name"].as_str(), link["packets"].as_i64(), link["seen"].as_i64()), (Some("North"), Some("Mid"), Some(4), Some(5)));
-        assert_eq!((v["important"][0]["name"].as_str(), v["important"][0]["packets"].as_i64()), (Some("North"), Some(5)), "found by the short mark as well");
+        assert_eq!((v["important"][0]["name"].as_str(), v["important"][0]["packets"].as_i64()), (Some("North"), Some(4)), "one byte is not enough to count for it");
         let several = v["important"].as_array().unwrap().iter().find(|x| x["mark"] == "bb").unwrap();
-        assert!(!v["important"].as_array().unwrap().iter().any(|x| x["sure"] == false), "aa and aa11 are the same station, and the longer mark is certain");
+        assert!(v["important"].as_array().unwrap().iter().any(|x| x["mark"] == "aa" && x["sure"] == false && x["packets"] == 1), "it stands on its own");
         assert_eq!(several["several"].as_i64(), Some(2), "nobody guesses which of the two");
         assert!(v["important"].as_array().unwrap().iter().any(|x| x["mark"] == "cc" && x["id"].is_null()), "a phone passes nothing on");
         let south = v["stations"].as_array().unwrap().iter().find(|x| x["name"] == "South").unwrap();
