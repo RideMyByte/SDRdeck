@@ -321,6 +321,13 @@ check(r.ok, 'the first account can be set up');
   check(await strong.count() === 2 && /Most frequent way: \? → .*1 → .*0 → here \(12 of 12\)/.test(await own.locator('.leaflet-popup').innerText()), 'a click holds it and says which way');
   await own.locator('.leaflet-popup-close-button').click(); await own.waitForTimeout(300);
   check(await strong.count() === 0, 'until its window is closed');
+  // What has just been heard gets a ring for a while, a packet also its way.
+  const arrive = (m) => own.evaluate((m) => window.socks.at(-1).dispatchEvent(new MessageEvent('message', { data: JSON.stringify(m) })), m), rings = own.locator('.flash');
+  for (const [i, category] of ['aircraft', 'aprs'].entries()) await arrive({ type: 'event', event: { ...entry(500 + i, category, 'x'), time: Date.now(), lat: 51 + i / 10, lon: 7 } });
+  await arrive({ type: 'pass', net: 'meshcore', way: [['a1', 51.06, 7.12], null, ['a0', 51, 7]] });
+  await rings.nth(3).waitFor(); check(await own.locator('path.passing').count() === 2, 'rings around what was just heard, and the way of a packet');
+  await own.waitForTimeout(6800);
+  check(await rings.count() === 1 && await rings.getAttribute('data-of') === 'aprs|S501' && await own.locator('path.passing').count() === 0, 'the ring of a station that seldom sends stays longest');
   if (process.env.PAGES) { await own.setViewportSize({ width: 1300, height: 844 }); await own.waitForTimeout(1200); await own.screenshot({ path: `${process.env.PAGES}/ways.png` }); await own.setViewportSize({ width: 390, height: 844 }); }
   // Sharing is off until somebody fills in the region.
   await own.evaluate(() => { location.hash = '#/decoders/setup'; }); const form = own.locator('.share-mesh'); await form.waitFor();

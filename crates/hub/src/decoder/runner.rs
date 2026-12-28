@@ -126,7 +126,7 @@ fn publish(m: &Manifest, freq: f64, p: &mut parse::Parser, line: &str, events: &
         }
         e.freq = e.freq.or(Some(freq));
         // Every single transmission of the LoRa networks, for their statistics.
-        if crate::meshlog::take(&e) {
+        if crate::meshlog::take(&e, &events.db) {
             continue;
         }
         match events.add(e) {

@@ -126,7 +126,7 @@ export function useMeshWays(map: { current: L.Map | null }, minutes: number | nu
         // A wider ring that is not seen makes it easier to hit.
         const reach = L.circleMarker(at(i)!, { renderer: high, radius: large ? size(s) + 5 : 8, stroke: false, fillOpacity: 0 });
         const dot = L.circleMarker(at(i)!, { renderer: high, radius: large ? size(s) : 3.5, color: large ? '#14191b' : hue, weight: large ? 1.5 : 1, fillColor: hue, className: large ? 'main' : '' });
-        for (const x of [reach, dot]) pointed(x, s.id!, net).bindTooltip(name(s), tip).bindPopup(fill, { maxWidth: 290 }).addTo(g);
+        for (const x of [reach, dot]) pointed(x, s.id!, net).bindTooltip(name(s), tip).bindPopup(fill, { maxWidth: 290, autoPanPadding: [16, 60] }).addTo(g);
         dots.set(i, dot);
       }
       for (const [, d] of [...dots].reverse()) d.bringToFront();

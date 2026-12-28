@@ -375,7 +375,7 @@ pub async fn run(app: Shared, user: User, token: Option<String>, mut ws: WebSock
     let public = user.role == Role::Public;
     let hidden = web::hidden(&app, &user);
     let (mut status, mut errors, mut events) = (app.edge.status(), app.edge.errors(), app.events.subscribe());
-    let mut plans = app.planner.notices();
+    let (mut plans, mut passes) = (app.planner.notices(), crate::meshlog::passes());
     status.mark_changed();
     let mut signals = app.signals.get().cloned();
     let mut tick = tokio::time::interval(Duration::from_secs(20));
@@ -446,6 +446,7 @@ pub async fn run(app: Shared, user: User, token: Option<String>, mut ws: WebSock
             } else {
                 vec![text(json!({"type": "planned", "phase": n.phase, "job": n.job, "retune": n.retune}))]
             },
+            Ok(v) = passes.recv() => if s.user.role > Role::Guest { vec![text(v)] } else { vec![] },
             Ok(e) = errors.recv() => if public { vec![] } else { vec![notice("device", &e)] },
             e = events.recv() => match e {
                 // Visitors only learn the names of radio stations.

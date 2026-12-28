@@ -8,6 +8,7 @@ import { digest, readable } from './digest';
 import { timeline } from './focus';
 import { GROUNDS, ground, offline, shownGround } from './basemap';
 import { ago, since } from './format';
+import { pulse } from './live';
 import { lang, tr, type Key } from './i18n';
 import { every } from './poll';
 import { num, span, wind } from './report';
@@ -166,6 +167,7 @@ export function Layers({ map, until, kinds }: { map: { current: L.Map | null }; 
       {c.kinds.length > 0 && slide('lyWeather', c.weather, (v) => change({ weather: v }))}
       {c.kinds.includes('wind') && <><label class="slide">{tr('lyTime')}<input type="range" min={0} max={72} step={6} value={ahead.value} aria-valuetext={stamp(target)} onInput={(e) => (ahead.value = Number(e.currentTarget.value))} /><output>{ahead.value ? `+${ahead.value} h` : tr('lyNow')}</output></label><p class="muted"><small>{tr('lyLegend')}</small></p></>}
       <div class="times">{times}</div></>}
+      {kinds.length > 0 && <label class="check"><input type="checkbox" checked={pulse.value} onChange={() => (pulse.value = !pulse.value)} />{tr('lyPulse')}</label>}
       {kinds.length > 0 && <><h3>{tr('lyStrength')}</h3>{kinds.map(([k, name]) => <label key={k} class="slide">{name}<input type="range" min={0} max={100} step={5} value={strengthOf(k) * 100} onInput={(e) => (strength.value = { ...strength.value, [k]: Number(e.currentTarget.value) })} /><output>{Math.round(strengthOf(k) * 100)} %</output></label>)}</>}
     </section>
   );

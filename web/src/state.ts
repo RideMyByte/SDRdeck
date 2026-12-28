@@ -57,6 +57,8 @@ export interface Clock { source: 'internet' | 'gps' | 'dcf77' | 'other' | 'none'
 export const server = signal<{ host: Host | null; same: boolean; clock: Clock | null }>({ host: null, same: false, clock: null });
 export const meter = signal<Meter | null>(null);
 export const events = signal<Ev[]>([]);
+/** The LoRa packet that has just arrived, with the stations it came through: name and place, null where that is unknown. */
+export const passing = signal<{ net: string; way: ([string, number, number] | null)[] } | null>(null);
 export const signals = signal<Found[]>([]);
 /** FM stations in range, frequency and strength, and how many of them still have to be identified. */
 export const fm = signal<[number, number][]>([]);
@@ -354,6 +356,9 @@ function message(m: any) {
       break;
     case 'free':
       say(tr('askFree'));
+      break;
+    case 'pass':
+      passing.value = m;
       break;
     case 'planned':
       planned.value = m;

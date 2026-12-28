@@ -99,7 +99,7 @@ struct Memory {
 }
 #[derive(Clone)]
 pub struct Events {
-    db: Db,
+    pub(crate) db: Db,
     tx: broadcast::Sender<Event>,
     mem: Arc<Mutex<Memory>>,
     pub check: Arc<crate::check::Check>,

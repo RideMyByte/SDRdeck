@@ -10,6 +10,7 @@ use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
+use tokio::sync::broadcast;
 
 /// Category of the lines of the decoder that end here instead of in the log.
 pub const CATEGORY: &str = "transmission";
@@ -66,7 +67,7 @@ pub fn open(path: &Path) -> Result<()> {
     Ok(())
 }
 /// Takes what is meant for this log; says whether it was.
-pub fn take(e: &Event) -> bool {
+pub fn take(e: &Event, db: &Db) -> bool {
     if e.category != CATEGORY {
         return false;
     }
@@ -75,8 +76,42 @@ pub fn take(e: &Event) -> bool {
         if new && e.data["net"] == "meshcore" {
             crate::meshshare::packet(e);
         }
+        if new && live().receiver_count() > 0 {
+            match pass(db, &e.data) {
+                Ok(Some(v)) => drop(live().send(v)),
+                Ok(None) => {}
+                Err(e) => tracing::warn!("the way of a packet: {e:#}"),
+            }
+        }
     }
     true
+}
+fn live() -> &'static broadcast::Sender<Value> {
+    static C: OnceLock<broadcast::Sender<Value>> = OnceLock::new();
+    C.get_or_init(|| broadcast::channel(64).0)
+}
+/// Packets as they arrive, for the map.
+pub fn passes() -> broadcast::Receiver<Value> {
+    live().subscribe()
+}
+/// The stations a packet came through, the one that wrote it first: name and place, null for one that is not known for
+/// certain or has no place. Nothing if that is so for all.
+fn pass(db: &Db, d: &Value) -> Result<Option<Value>> {
+    let Some(net) = d["net"].as_str().filter(|_| d["ok"] == true) else { return Ok(None) };
+    let nodes = members(db, net)?;
+    let mut book = Book { net, nodes: &nodes, found: HashMap::new(), numbers: HashMap::new(), marks: vec![] };
+    let path: Vec<&str> = d["path"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+    let source = d["source"].as_str();
+    // Not every network says through whom a packet came.
+    let hidden = path.is_empty() && source.is_some() && d["relay"].as_str() != source;
+    let mut way: Vec<Option<&Node>> = source.into_iter().chain(path).map(|m| match book.find(m) {
+        Who::One { node, sure: true } if node.place.is_some() => Some(node),
+        _ => None,
+    }).collect();
+    way.dedup_by(|a, b| a.is_some() && a == b);
+    way.extend(hidden.then_some(None));
+    let way: Vec<Value> = way.into_iter().skip_while(Option::is_none).map(|n| n.and_then(|n| n.place.map(|p| json!([n.id, p.0, p.1]))).unwrap_or(Value::Null)).collect();
+    Ok((!way.is_empty()).then(|| json!({"type": "pass", "net": net, "way": way})))
 }
 /// The decoder of a network got samples of this length from around `freq`.
 pub fn listened(net: &str, freq: f64, ms: f64) {
@@ -739,6 +774,20 @@ mod tests {
             assert!(x["ways"][0]["way"].as_array().unwrap().iter().flat_map(Value::as_u64).all(|n| (n as usize) < i), "no circles");
         }
         let _ = std::fs::remove_file(p);
+    }
+    #[test]
+    fn a_packet_as_it_arrives() {
+        let db = Db::memory().unwrap();
+        for (id, name, role, lat) in [("aa11", "North", "Repeater", 52.0), ("bb22", "Mid", "Repeater", 51.5), ("cc4444", "Phone", "Client", 52.1)] {
+            node(&db, id, name, role, lat);
+        }
+        let way = |d: Value| pass(&db, &sent(d).data).unwrap().map(|v| v["way"].clone());
+        assert_eq!(way(json!({"source": "cc4444", "path": ["aa11", "ee99", "bb22"], "relay": "bb22"})), Some(json!([["cc4444", 52.1, 7.0], ["aa11", 52.0, 7.0], null, ["bb22", 51.5, 7.0]])));
+        assert_eq!(way(json!({"path": ["ee99", "aa", "bb22"], "relay": "bb22"})), Some(json!([["bb22", 51.5, 7.0]])), "one byte is not enough, and nothing starts nowhere");
+        assert_eq!(way(json!({"source": "bb22", "relay": "bb22", "hops": 0})), Some(json!([["bb22", 51.5, 7.0]])));
+        assert_eq!(way(json!({"source": "bb22", "relay": "17", "hops": 2})), Some(json!([["bb22", 51.5, 7.0], null])), "somebody handed it on");
+        assert_eq!(way(json!({"route": "direct"})), None);
+        assert_eq!(way(json!({"ok": false, "source": "bb22", "relay": "bb22"})), None);
     }
     #[test]
     fn share_of_one_station() {

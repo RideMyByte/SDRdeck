@@ -14,6 +14,7 @@ import { SPANS, spanName, Timeline } from './timeline';
 import { ago, freqText, kmText } from './format';
 import { category, lang, tr } from './i18n';
 import { pointed, useMeshWays, wayInfo } from './meshmap';
+import { useLive } from './live';
 import { clubs, showClubs, useClubs } from './clubs';
 import { network, NETWORKS } from './network';
 import { LayerChip, Layers, strength, strengthOf } from './layers';
@@ -188,6 +189,7 @@ export function MapPage() {
   }, [minutes.value, until.value]);
 
   useMeshWays(map, minutes.value);
+  useLive(map, until.value === null && !book.value, places.value, (p) => hueOf(p.category, p.net), (k) => hiddenCats.peek().has(k));
   useClubs(map, showClubs.value && !book.value);
   const [found, setFound] = useState(0);
   useEffect(() => {

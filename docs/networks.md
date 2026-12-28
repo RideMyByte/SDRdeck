@@ -12,6 +12,7 @@
 | Reliability | Hours in which a station was heard ÷ hours in which at least 20 minutes were listened to, since it was first heard. |
 | Important stations | Share of the packets with a path that passed a station. |
 | Ways on the map | The most frequent way from a station to this one, as received. At first those of up to 40 stations; pointing at a station or tapping it shows its three most frequent ways and from whom it takes packets. Dotted: stations without a known place lie between. |
+| Live on the map | Every packet that arrives lights up its known stations and the way to here for 6 seconds, for signed-in listeners. |
 | Links | Neighbours in the paths, counted once per packet. Meshtastic names them only in traceroutes and neighbour lists. |
 
 What to keep in mind:
