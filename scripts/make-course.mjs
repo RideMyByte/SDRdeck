@@ -147,7 +147,6 @@ for (const c of ['N', 'E', 'A']) {
   }
   writeFileSync(join(out, `q-${c}.json`), JSON.stringify(v));
 }
-writeFileSync(join(out, 'map.json'), `${JSON.stringify(course, null, 1).replace(/\[\s+("[A-Z]{2}\d+"(?:,\s+"[A-Z]{2}\d+")*)\s+\]/g, (_, x) => `[${x.replace(/\s+/g, ' ')}]`)}\n`);
 console.log(`${count} questions, ${pictures} pictures, ${solutions} solutions (${skipped.length} left out), units: ${['N', 'E', 'A'].map((c) => `${c} ${course[c].reduce((n, x) => n + x.units.length, 0)}`).join(', ')}`);
 if (skipped.length) console.log(skipped.slice(0, 6).join('\n'));
 if (bad.length) { console.error(`${bad.length} problems:\n${bad.slice(0, 25).join('\n')}`); process.exit(1); }

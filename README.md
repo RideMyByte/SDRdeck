@@ -53,7 +53,7 @@ Decoders start by themselves as soon as their frequency is in range. What they f
 
 What is FT8? Press the small *i* beside a service: one plain sentence for beginners, then how to recognise it, how it works and the technical data. The *Learn* page adds the basics, from wavelength to propagation.
 
-**Preparing for the German amateur radio exam?** The *Learn* page has a whole course for class N (in German, valid for exams from April 2027): 51 short lessons with models to play with, exercises at your own receiver that SDRdeck checks by itself, and all 570 official questions, each beside its explanation. A map shows what you know, what is shaky and what is due again. The permitted aids and a calculator slide in beside any question. For classes E and A all official questions are included, many with worked solutions.
+**Preparing for the German amateur radio exam?** The *Learn* page has a whole course for the classes N, E and A (in German, valid for exams from April 2027): 131 short lessons with models to play with, exercises at your own receiver that SDRdeck checks by itself, and all 1744 official questions, each beside its explanation. A map shows what you know, what is shaky and what is due again. The permitted aids and a calculator slide in beside any question.
 
 <table><tr>
 <td width="50%" valign="top"><img src="docs/images/course.webp" alt="The course with its map of topics and the progress"><br><b>A way through the topics</b><br>What you know, what is shaky, what comes next. The progress belongs to your account.</td>

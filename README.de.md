@@ -53,7 +53,7 @@ Decoder starten von selbst, sobald ihre Frequenz im Empfangsbereich liegt. Was s
 
 Was ist FT8? Drück auf das kleine *i* neben einem Dienst: erst ein einfacher Satz für den Einstieg, dann woran du ihn erkennst, wie er funktioniert und die technischen Daten. Die Seite *Wissen* ergänzt die Grundlagen, von der Wellenlänge bis zur Ausbreitung.
 
-**Du lernst für die Amateurfunkprüfung?** Unter *Lernen* wartet ein ganzer Kurs für Klasse N (für Prüfungen ab April 2027): 51 kurze Lektionen mit Modellen zum Ausprobieren, Aufgaben am eigenen Empfänger, die SDRdeck selbst prüft, und alle 570 amtlichen Fragen, jede bei ihrer Erklärung. Eine Karte zeigt, was sitzt, was wackelt und was wieder dran ist. Die erlaubten Hilfsmittel und ein Rechner lassen sich neben jeder Frage einblenden. Für die Klassen E und A sind alle amtlichen Fragen dabei, viele mit Lösungsweg.
+**Du lernst für die Amateurfunkprüfung?** Unter *Lernen* wartet ein ganzer Kurs für die Klassen N, E und A (für Prüfungen ab April 2027): 131 kurze Lektionen mit Modellen zum Ausprobieren, Aufgaben am eigenen Empfänger, die SDRdeck selbst prüft, und alle 1744 amtlichen Fragen, jede bei ihrer Erklärung. Eine Karte zeigt, was sitzt, was wackelt und was wieder dran ist. Die erlaubten Hilfsmittel und ein Rechner lassen sich neben jeder Frage einblenden.
 
 <table><tr>
 <td width="50%" valign="top"><img src="docs/images/de/course.webp" alt="Der Lernweg mit Themen und Fortschritt"><br><b>Dein Weg durch die Themen</b><br>Was sitzt, was wackelt, was kommt als Nächstes. Der Stand gehört zu deinem Konto.</td>

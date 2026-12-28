@@ -3,13 +3,13 @@ import { RATE, received, samples, SIZE, spectrum, type Spectrum } from './voice'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { shuffle } from './question';
 
-const de = (v: number, digits = 2) => v.toLocaleString('de', { maximumFractionDigits: digits });
+export const de = (v: number, digits = 2) => v.toLocaleString('de', { maximumFractionDigits: digits });
 /** "0,69 m", "2,08 m", "1,5 kHz". */
 export const si = (v: number, unit: string) => { const a = Math.abs(v), [f, p] = a >= 1e9 ? [1e9, 'G'] : a >= 1e6 ? [1e6, 'M'] : a >= 1e3 ? [1e3, 'k'] : a >= 1 || !a ? [1, ''] : a >= 1e-3 ? [1e-3, 'm'] : [1e-6, 'µ']; return `${Number((v / (f as number)).toPrecision(3)).toLocaleString('de')} ${p}${unit}`; };
 const C = 299_792_458;
 
 type Draw = (g: CanvasRenderingContext2D, w: number, h: number, color: Record<'text' | 'muted' | 'line' | 'accent' | 'live' | 'bad', string>, t: number) => void;
-function Plot({ draw, height = 160, moving = false, label }: { draw: Draw; height?: number; moving?: boolean; label: string }) {
+export function Plot({ draw, height = 160, moving = false, label }: { draw: Draw; height?: number; moving?: boolean; label: string }) {
   const el = useRef<HTMLCanvasElement>(null), now = useRef(draw);
   now.current = draw;
   const paint = (t = 0) => {
@@ -24,12 +24,12 @@ function Plot({ draw, height = 160, moving = false, label }: { draw: Draw; heigh
   useEffect(() => { const r = new ResizeObserver(() => paint()); r.observe(el.current!); return () => r.disconnect(); }, []);
   return <canvas ref={el} role="img" aria-label={label} style={{ height: `${height}px` }} />;
 }
-const curve = (g: CanvasRenderingContext2D, w: number, f: (x: number) => number, color: string) => { g.strokeStyle = color; g.beginPath(); for (let x = 0; x <= w; x += 0.25) { const y = f(x); if (x) g.lineTo(x, y); else g.moveTo(x, y); } g.stroke(); };
-function Slider({ name, value, set, min, max, step = 1, text }: { name: string; value: number; set: (v: number) => void; min: number; max: number; step?: number; text: string }) {
+export const curve = (g: CanvasRenderingContext2D, w: number, f: (x: number) => number, color: string) => { g.strokeStyle = color; g.beginPath(); for (let x = 0; x <= w; x += 0.25) { const y = f(x); if (x) g.lineTo(x, y); else g.moveTo(x, y); } g.stroke(); };
+export function Slider({ name, value, set, min, max, step = 1, text }: { name: string; value: number; set: (v: number) => void; min: number; max: number; step?: number; text: string }) {
   return <label class="slider">{name}<input type="range" min={min} max={max} step={step} value={value} onInput={(e) => set(Number(e.currentTarget.value))} aria-valuetext={text} /><output>{text}</output></label>;
 }
-const Box = ({ title, children }: { title: string; children: preact.ComponentChildren }) => <figure class="model"><figcaption>{title}</figcaption>{children}</figure>;
-const Pick = <T extends string>({ of: v, value, set, label }: { of: readonly (readonly [T, string])[]; value: T; set: (v: T) => void; label: string }) => <div class="chips" role="group" aria-label={label}>{v.map(([k, n]) => <button key={k} class="chip" aria-pressed={k === value} onClick={() => set(k)}>{n}</button>)}</div>;
+export const Box = ({ title, children }: { title: string; children: preact.ComponentChildren }) => <figure class="model"><figcaption>{title}</figcaption>{children}</figure>;
+export const Pick = <T extends string>({ of: v, value, set, label }: { of: readonly (readonly [T, string])[]; value: T; set: (v: T) => void; label: string }) => <div class="chips" role="group" aria-label={label}>{v.map(([k, n]) => <button key={k} class="chip" aria-pressed={k === value} onClick={() => set(k)}>{n}</button>)}</div>;
 
 // --- Sound ---------------------------------------------------------------------------------------------------------
 let ctx: AudioContext | undefined;

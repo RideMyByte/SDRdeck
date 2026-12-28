@@ -339,20 +339,19 @@ function pretend() {
   g.document ??= {}; g.document.addEventListener ??= none; g.addEventListener ??= none; g.localStorage ??= { getItem: () => null, setItem: none, removeItem: none }; g.location ??= { hash: '', protocol: 'http:', host: '' };
 }
 
-test('course: every question of class N is explained in exactly one step', async () => {
+test('course: every question is explained in exactly one step', async () => {
   pretend();
   const { existsSync, readFileSync } = await import('node:fs');
-  const { COURSE_N } = await import('../src/course/lessons'), { SHEET_FILES, aidFor } = await import('../src/course/aids');
+  const { COURSE_N } = await import('../src/course/lessons'), { COURSE_E } = await import('../src/course/lessons-e'), { COURSE_A } = await import('../src/course/lessons-a'), { SHEET_FILES, aidFor } = await import('../src/course/aids');
   type Q = { t: string; a: string[]; p?: string; ap?: string[] };
   const all = Object.fromEntries(['N', 'E', 'A'].map((l) => [l, JSON.parse(readFileSync(`src/course/q-${l}.json`, 'utf8')) as Record<string, Q>]));
   assert.deepEqual(Object.values(all).map((x) => Object.keys(x).length), [570, 459, 715]);
-  const lessons = COURSE_N.flatMap((c) => c.lessons), steps = lessons.flatMap((l) => l.steps), used = steps.flatMap((s) => s.q?.split(' ') ?? []);
-  assert.deepEqual([...used].sort(), Object.keys(all.N).sort());
+  const courses = { N: COURSE_N, E: COURSE_E, A: COURSE_A }, lessons = Object.values(courses).flat().flatMap((c) => c.lessons), steps = lessons.flatMap((l) => l.steps);
+  for (const [k, v] of Object.entries(courses)) assert.deepEqual(v.flatMap((c) => c.lessons.flatMap((l) => l.steps.flatMap((s) => s.q?.split(' ') ?? []))).sort(), Object.keys(all[k]).sort(), k);
   assert.equal(new Set(lessons.map((l) => l.id)).size, lessons.length);
   const tasks = steps.flatMap((s) => (s.x ? [s.x.id] : [])); assert.equal(new Set(tasks).size, tasks.length);
-  const map = JSON.parse(readFileSync('src/course/map.json', 'utf8')) as Record<string, { units: { id: string; q: string[] }[] }[]>;
-  for (const l of ['E', 'A']) assert.deepEqual(map[l].flatMap((c) => c.units.flatMap((u) => u.q)).sort(), Object.keys(all[l]).sort());
-  assert.ok(Object.values(map).flat().flatMap((c) => c.units).every((u) => !lessons.some((x) => x.id === u.id)));
+  const text = ['', '-e', '-a'].map((x) => readFileSync(`src/course/lessons${x}.tsx`, 'utf8')).join('');
+  for (const [, f] of text.matchAll(/\['([A-Z]{2}\d{3}_[a-dq])', '/g)) assert.ok(existsSync(`public/exam/${f}.svg`), f);
   for (const [n, q] of Object.values(all).flatMap(Object.entries) as [string, Q][]) {
     assert.ok(q.t && q.a.length === 4 && (q.ap || q.a.every(Boolean)), n);
     for (const f of [q.p, ...(q.ap ?? [])]) assert.ok(!f || existsSync(`public/exam/${f}.svg`), `${n} ${f}`);
@@ -397,4 +396,25 @@ test('course: the spoken call is moved and mirrored like in a receiver', async (
   const file = readFileSync('public/sound/cq.wav'), voice = samples(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer);
   assert.ok(voice.length > 5 * RATE && voice.length <= SIZE);
   const back = received(spectrum(voice), 0, false); let a = 0, b = 0, c = 0; for (let i = 0; i < voice.length; i++) { a += voice[i] * back[i]; b += voice[i] ** 2; c += back[i] ** 2; } assert.ok(a / Math.sqrt(b * c) > 0.97, 'rightly tuned it is the same voice');
+});
+
+test('course: the laboratory gives the official numbers', async () => {
+  pretend();
+  const l = await import('../src/course/lab'), near = (a: number, b: number, k = 0.02) => assert.ok(Math.abs(a - b) <= Math.abs(b) * k, `${a} ${b}`);
+  near(l.total('davor', [1, 2, 2]), 2); near(l.total('daneben', [0.5, 1.5, 2]), 1); near(l.total('parallel', [5.1, 5.1, 5.1]), 1.7);
+  near(l.total('daneben', [10, 10, 5], true), 10); near(l.total('davor', [8, 4, 4], true), 4); near(l.total('parallel', [100, 150, 50], true), 300); near(l.total('reihe', [100, 200, 200], true), 50);
+  near(l.resonant(1, 100), 15.92); assert.ok(l.passes('tief', 7, 30) > 0.99 && l.passes('tief', 60, 30) < 0.02 && l.passes('hoch', 7, 30) < 0.01 && l.passes('band', 14, 14) === 1 && l.passes('sperr', 14, 14) === 0);
+  near(l.pattern('dipol', 0), 1); assert.ok(l.pattern('dipol', Math.PI / 2) < 0.01 && l.pattern('yagi', Math.PI) < 0.3);
+  assert.deepEqual(['1.234,5', '0,042', '2061', '1.500', '−3', '3.5'].map(l.numberOf), [1234.5, 0.042, 2061, 1500, -3, 3.5]);
+  for (const make of Object.values(l.drills)) for (let i = 0; i < 40; i++) { const x = make(); assert.ok(Number.isFinite(x.right) && x.right !== 0 && !/NaN|undefined/.test(x.ask + x.how), x.ask); }
+});
+
+test('course: the models for class A give the official numbers', async () => {
+  pretend();
+  const a = await import('../src/course/lab-a'), near = (x: number, y: number, k = 0.02) => assert.ok(Math.abs(x - y) <= Math.abs(y) * k, `${x} ${y}`);
+  near(a.xc(100e6, 10e-12), 159); near(a.xc(435e6, 100e-12), 3.7); near(a.xl(100e6, 3e-6), 1885);
+  near(Math.hypot(100, a.xc(1e6, 1e-9)), 188); near(Math.hypot(100, a.xl(1e6, 100e-6)), 636);
+  near(a.seen(60, 120, 0.25), 240); near(a.seen(240, 380, 0.25), 601); near(a.seen(70, 300, 0.5), 70); assert.ok(a.seen(0.01, 50, 0.25) > 1e5 && a.seen(1e6, 50, 0.25) < 0.01);
+  assert.deepEqual([a.quantise(0.3, 4, 2), a.quantise(1.5, 4, 2), a.quantise(1.5, 12, 1)], [0.25, 1.5, 1 - 2 / 4096]);
+  for (const make of Object.values(a.drillsA)) for (let i = 0; i < 60; i++) { const x = make(); assert.ok(Number.isFinite(x.right) && !/NaN|undefined/.test(x.ask + x.how), x.ask); }
 });

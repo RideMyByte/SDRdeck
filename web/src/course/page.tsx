@@ -4,32 +4,31 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { lang } from '../i18n';
 import { api } from '../state';
 import { aid, Aids, openAid } from './aids';
-import { COURSE_N, questionsOf, type Lesson, type Step } from './lessons';
-import map from './map.json';
+import { COURSE_N, questionsOf, type Chapter, type Lesson, type Step } from './lessons';
+import { COURSE_A } from './lessons-a';
+import { COURSE_E } from './lessons-e';
 import { count, done, due, finish, goal, items, LEVELS, levelOf, of, open, setGoal, wanted, type Count, type Level } from './progress';
 import { Round, shuffle, SOURCE } from './question';
 import { Practice } from './radio';
 
-/** A topic on the map: a lesson with steps, or for the higher classes so far only its questions. */
-export interface Topic { id: string; title: string; q: string[]; lesson?: Lesson }
+/** A lesson on the map with the questions that belong to it. */
+export interface Topic { id: string; title: string; q: string[]; lesson: Lesson }
 interface Part { title: string; topics: Topic[] }
-const CHAPTERS = map as Record<Level, { title: string; units: { id: string; title: string; q: string[] }[] }[]>;
-const MAP: Record<Level, Part[]> = {
-  N: COURSE_N.map((c) => ({ title: c.title, topics: c.lessons.map((l) => ({ id: l.id, title: l.title, q: questionsOf(l), lesson: l })) })),
-  E: CHAPTERS.E.map((c) => ({ title: c.title, topics: c.units })), A: CHAPTERS.A.map((c) => ({ title: c.title, topics: c.units })),
-};
+const taught = (v: Chapter[]): Part[] => v.map((c) => ({ title: c.title, topics: c.lessons.map((l) => ({ id: l.id, title: l.title, q: questionsOf(l), lesson: l })) }));
+const MAP: Record<Level, Part[]> = { N: taught(COURSE_N), E: taught(COURSE_E), A: taught(COURSE_A) };
 export const topicsOf = (l: Level) => MAP[l].flatMap((c) => c.topics);
 const ALL = LEVELS.flatMap(topicsOf), BY_ID = new Map(ALL.map((t) => [t.id, t])), HOME = new Map(ALL.flatMap((t) => t.q.map((n) => [n, t] as const)));
 const href = (id = '') => `#/learn/path${id ? `/${id}` : ''}`;
 const stepKey = (l: Lesson, i: number) => `s:${l.id}.${i}`;
 const stepDone = (l: Lesson, i: number) => done(stepKey(l, i));
-const lessonDone = (t: Topic) => (t.lesson ? t.lesson.steps.every((_, i) => stepDone(t.lesson!, i)) : t.q.every((n) => of(n) !== 'new'));
-const begun = (t: Topic) => (t.lesson ? t.lesson.steps.some((_, i) => stepDone(t.lesson!, i)) : t.q.some((n) => of(n) !== 'new'));
+const lessonDone = (t: Topic) => t.lesson.steps.every((_, i) => stepDone(t.lesson, i));
+const begun = (t: Topic) => t.lesson.steps.some((_, i) => stepDone(t.lesson, i));
 
-/** Small Markdown: paragraphs, "- " lists, **bold**, *italic*. */
+/** Small Markdown: paragraphs, "- " and "1. " lists, **bold**, *italic*, and x_y with y as an index. */
 function Text({ of: s }: { of: string }) {
-  const inline = (t: string) => t.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/).map((x) => (x.startsWith('**') ? <b>{x.slice(2, -2)}</b> : x.startsWith('*') && x.length > 2 ? <i>{x.slice(1, -1)}</i> : x));
-  return <div class="prose">{s.split('\n\n').map((p) => (p.startsWith('- ') ? <ul>{p.split('\n').map((l) => <li>{inline(l.slice(2))}</li>)}</ul> : <p>{inline(p)}</p>))}</div>;
+  const low = (t: string) => t.split(/_([A-Za-z\d]+(?:\([a-z]+\))?)/).map((x, i) => (i % 2 ? <sub>{x}</sub> : x));
+  const inline = (t: string) => t.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/).map((x) => (x.startsWith('**') ? <b>{low(x.slice(2, -2))}</b> : x.startsWith('*') && x.length > 2 ? <i>{low(x.slice(1, -1))}</i> : low(x)));
+  return <div class="prose">{s.split('\n\n').map((p) => (p.startsWith('- ') ? <ul>{p.split('\n').map((l) => <li>{inline(l.slice(2))}</li>)}</ul> : p.startsWith('1. ') ? <ol>{p.split('\n').map((l) => <li>{inline(l.replace(/^\d+\. /, ''))}</li>)}</ol> : <p>{inline(p)}</p>))}</div>;
 }
 const share = (c: Count) => (c.all ? (c.solid + c.fresh * 0.5) / c.all : 0);
 function Ring({ c, size = 44, mark }: { c: Count; size?: number; mark?: string }) {
@@ -44,7 +43,7 @@ const status = (t: Topic, c: Count) => (c.solid === c.all ? 'sitzt' : c.shaky ? 
 /** What to ask today: what is due, then questions of finished steps that were never asked. */
 export function pool(size = 12): string[] {
   const rest: string[] = [];
-  for (const t of topicsOf('N')) t.lesson!.steps.forEach((s, i) => { if (stepDone(t.lesson!, i)) rest.push(...(s.q?.split(' ') ?? []).filter((n) => of(n) === 'new')); });
+  for (const t of LEVELS.filter(wanted).flatMap(topicsOf)) t.lesson.steps.forEach((s, i) => { if (stepDone(t.lesson, i)) rest.push(...(s.q?.split(' ') ?? []).filter((n) => of(n) === 'new')); });
   const again = due.value.slice(0, size);
   return shuffle([...again, ...rest.slice(0, Math.max(0, size - again.length))]);
 }
@@ -70,11 +69,10 @@ function Path() {
       <div class="exam-parts">{EXAM_PARTS.map(([n, f]) => { const c = count(mine.filter(f)); return <div key={n}><span>{n}</span><Bar c={c} /><small class="muted">{c.solid + c.fresh}/{c.all}</small></div>; })}</div>
     </section>
     {weak.length > 0 && <section class="panel"><h2>Hier wackelt es noch</h2><div class="chips">{weak.map(({ t, c }) => <a key={t.id} class="chip" href={href(t.id)}>{t.title}<small>{status(t, c)}</small></a>)}</div></section>}
-    {l !== 'N' && <div class="chips" role="group" aria-label="Themen der Klasse">{LEVELS.filter(wanted).map((x) => <button key={x} class="chip" aria-pressed={x === shown} onClick={() => setShow(x)}>Themen Klasse {x}</button>)}</div>}
-    {shown !== 'N' && <p class="muted">Für Klasse {shown} gibt es hier alle amtlichen Fragen nach Themen, oft mit Lösungsweg. Eigene Lektionen mit Experimenten sind bisher für Klasse N fertig.</p>}
+    {l !== 'N' && <div class="chips" role="group" aria-label="Lektionen der Klasse">{LEVELS.filter(wanted).map((x) => <button key={x} class="chip" aria-pressed={x === shown} onClick={() => setShow(x)}>Lektionen Klasse {x}</button>)}</div>}
     {MAP[shown].map((c, i) => { const sum = count(c.topics.flatMap((t) => t.q)); return (
       <section key={c.title} class="panel chapter"><header><h2><small class="muted">{i + 1}</small> {c.title}</h2><Bar c={sum} /></header>
-        <ul>{c.topics.map((t) => { const k = count(t.q); return <li key={t.id}><a href={href(t.id)} class={t === next ? 'next' : ''}><Ring c={k} mark={k.solid === k.all ? '✓' : undefined} /><span><b>{t.title}</b><small class="muted">{status(t, k)}{t.lesson?.steps.some((s) => s.x) && ' · mit Übung am Empfänger'}</small></span></a></li>; })}</ul>
+        <ul>{c.topics.map((t) => { const k = count(t.q); return <li key={t.id}><a href={href(t.id)} class={t === next ? 'next' : ''}><Ring c={k} mark={k.solid === k.all ? '✓' : undefined} /><span><b>{t.title}</b><small class="muted">{status(t, k)}{t.lesson.steps.some((s) => s.x) && ' · mit Übung am Empfänger'}</small></span></a></li>; })}</ul>
       </section>); })}
     {SOURCE}
   </>;
@@ -82,9 +80,9 @@ function Path() {
 
 /** The explanation a question belongs to, right where it went wrong. */
 function Explain({ n }: { n: string }) {
-  const t = HOME.get(n), i = t?.lesson?.steps.findIndex((s) => s.q?.split(' ').includes(n)) ?? -1, s = t?.lesson?.steps[i];
-  if (!t) return null;
-  return s ? <details class="reread" open><summary>Zum Nachlesen: {s.h}</summary><Text of={s.t} /><p><a href={href(`${t.id}/${i + 1}`)}>In der Lektion „{t.title}“ ausprobieren</a></p></details> : <p><a href={href(t.id)}>Thema: {t.title}</a></p>;
+  const t = HOME.get(n); if (!t) return null;
+  const i = t.lesson.steps.findIndex((s) => s.q?.split(' ').includes(n)), s = t.lesson.steps[i];
+  return <details class="reread" open><summary>Zum Nachlesen: {s.h}</summary><Text of={s.t} /><p><a href={href(`${t.id}/${i + 1}`)}>In der Lektion „{t.title}“ ausprobieren</a></p></details>;
 }
 function useCalls(): string[] {
   const [v, set] = useState<string[]>([]);
@@ -111,20 +109,16 @@ function Back({ title }: { title: string }) { return <header class="lesson-head"
 /** All questions of a topic in small helpings; what is not known yet comes first. */
 function Helping({ t, size = 6 }: { t: Topic; size?: number }) {
   const [turn, setTurn] = useState(0), list = useMemo(() => { const rank = { shaky: 0, new: 1, fresh: 2, solid: 3 }; return shuffle(t.q).sort((a, b) => rank[of(a)] - rank[of(b)]).slice(0, size); }, [turn, t]);
-  return <Round key={turn} list={list} onWrong={(n) => (t.lesson ? <Explain n={n} /> : null)} end={<button onClick={() => setTurn(turn + 1)}>Noch eine Runde</button>} />;
+  return <Round key={turn} list={list} onWrong={(n) => <Explain n={n} />} end={<button onClick={() => setTurn(turn + 1)}>Noch eine Runde</button>} />;
 }
 function LessonView({ t, at }: { t: Topic; at: string }) {
-  const l = t.lesson!, calls = useCalls(), first = useMemo(() => l.steps.findIndex((_, k) => !stepDone(l, k)) + 1 || 1, [t, at]), i = at === 'end' ? -1 : Math.max(0, Math.min(l.steps.length - 1, Number(at || first) - 1)), c = count(t.q), list = topicsOf('N'), next = list[list.indexOf(t) + 1];
+  const l = t.lesson, calls = useCalls(), first = useMemo(() => l.steps.findIndex((_, k) => !stepDone(l, k)) + 1 || 1, [t, at]), i = at === 'end' ? -1 : Math.max(0, Math.min(l.steps.length - 1, Number(at || first) - 1)), c = count(t.q), list = topicsOf(levelOf(t.q[0])), next = list[list.indexOf(t) + 1];
   return <>
     <Back title={t.title} />
     <ol class="trail">{l.steps.map((s, k) => <li key={k}><a href={href(`${l.id}/${k + 1}`)} aria-current={k === i ? 'step' : undefined} class={stepDone(l, k) ? 'done' : ''} title={s.h}><span>{stepDone(l, k) ? '✓' : k + 1}</span></a></li>)}<li><a href={href(`${l.id}/end`)} aria-current={i < 0 ? 'step' : undefined} title="Festigen"><span>★</span></a></li></ol>
     {i === 0 && <p class="lead">{l.why}</p>}
     {i >= 0 ? <StepView key={`${l.id}${i}`} l={l} i={i} calls={calls} /> : <article class="panel lesson-step"><h2>Festigen</h2><div class="goals-now"><Ring c={c} size={72} /><p>{c.solid + c.fresh} von {c.all} Fragen dieser Lektion kannst du. „Sitzt“ heißt: an verschiedenen Tagen auf Anhieb richtig. Darum fragt SDRdeck in den nächsten Tagen noch einmal nach.</p></div><Helping key={t.id} t={t} />{next && <p class="steps-on"><a class="chip go" href={href(next.id)}>Nächste Lektion: {next.title} ›</a></p>}</article>}
   </>;
-}
-function TopicView({ t }: { t: Topic }) {
-  const c = count(t.q);
-  return <><Back title={t.title} /><article class="panel lesson-step"><div class="goals-now"><Ring c={c} size={72} /><p>{c.solid + c.fresh} von {c.all} Fragen kannst du. Zu diesem Thema gibt es hier noch keine eigene Lektion. Ausführlich erklärt ist es bei <a href="https://50ohm.de/" target="_blank" rel="noreferrer">50ohm.de</a>.</p></div><Helping key={t.id} t={t} /></article>{SOURCE}</>;
 }
 function Today() {
   const [turn, setTurn] = useState(0), list = useMemo(() => pool(), [turn]);
@@ -137,7 +131,7 @@ export default function CoursePage() {
   useEffect(() => { void open(); const f = () => { if (location.hash.startsWith('#/learn')) set(place()); }; addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, []);
   useEffect(() => { box.current?.closest('main')?.scrollTo(0, 0); }, [id, at]);
   return <div class={`course ${aid.value ? 'with-aids' : ''}`} lang="de" ref={box}>
-    <div class="settings">{id === 'today' ? <Today /> : !t ? <Path /> : t.lesson ? <LessonView key={t.id} t={t} at={at} /> : <TopicView key={t.id} t={t} />}</div>
+    <div class="settings">{id === 'today' ? <Today /> : !t ? <Path /> : <LessonView key={t.id} t={t} at={at} />}</div>
     <Aids />
   </div>;
 }

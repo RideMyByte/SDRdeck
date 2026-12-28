@@ -9,9 +9,9 @@ export interface Lesson { id: string; title: string; /** The question that makes
 export interface Chapter { title: string; lessons: Lesson[] }
 
 const YES = 'Erlaubt', NO = 'Verboten';
-const tuned = (say: string, ok: Goal['ok']): Goal => ({ say, ok });
-const heard = (s: number): Goal => tuned(`${s} Sekunden zuhören`, (x) => x.heard >= s);
-const self = (say: string): Goal => ({ say });
+export const tuned = (say: string, ok: Goal['ok']): Goal => ({ say, ok });
+export const heard = (s: number): Goal => tuned(`${s} Sekunden zuhören`, (x) => x.heard >= s);
+export const self = (say: string): Goal => ({ say });
 
 export const COURSE_N: Chapter[] = [
   { title: 'Los geht’s', lessons: [

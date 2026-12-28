@@ -515,7 +515,7 @@ check(r.ok, 'the first account can be set up');
   // Answers that are pictures must be there to be seen and clicked, and the voice in the game must play.
   await p.evaluate(() => { location.hash = '#/learn/path/am-ssb/2'; }); await p.locator('.checkup .answers').waitFor();
   for (let i = 0; i < 6 && !await p.locator('.checkup .answers.drawn').count(); i++) { await p.locator('.checkup .answers button').first().click(); await p.locator('.verdict .primary').click(); await p.waitForTimeout(200); }
-  const drawn = await p.locator('.checkup .answers.drawn button').evaluateAll(async (v) => { let n = 0; for (const b of v) { b.scrollIntoView({ block: 'center' }); await b.querySelector('img').decode(); const r = b.getBoundingClientRect(); if (r.width > 100 && r.height > 60 && b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) n++; } return n; });
+  const drawn = await p.locator('.checkup .answers.drawn button').evaluateAll(async (v) => { let n = 0; for (const b of v) { b.scrollIntoView({ block: 'center' }); const img = b.querySelector('img'); await img.decode(); const r = img.getBoundingClientRect(); if (r.width > 100 && r.height > 40 && b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) n++; } return n; });
   check(drawn === 4, `answers that are pictures can be seen and clicked (${drawn})`); await shot('course-pictures');
   await p.evaluate(() => { location.hash = '#/learn/path/am-ssb/4'; });
   const sound = p.waitForResponse('**/sound/cq.wav', { timeout: 8000 }); await p.getByRole('button', { name: 'Ton an' }).click(); check((await sound).ok(), 'the voice in the game is loaded'); await p.waitForTimeout(700);
@@ -530,9 +530,18 @@ check(r.ok, 'the first account can be set up');
   check(/DB0PROBE\s*145[.,]7/.test(await p.locator('.practice .chips').first().innerText()), 'repeaters nearby are offered');
   await p.evaluate(() => { location.hash = '#/learn/path/am-ssb/4'; }); await p.getByRole('heading', { name: 'SSB richtig einstellen' }).waitFor(); await p.locator('.checkup .answers').waitFor(); await solve();
   await p.evaluate(() => { location.hash = '#/learn/path/today'; }); check(await p.locator('.answers').waitFor({ timeout: 8000 }).then(() => true, () => false), 'questions of finished steps come back for repetition');
-  await p.evaluate(() => { location.hash = '#/learn/path'; }); await p.getByRole('button', { name: 'A', exact: true }).click(); await p.getByRole('button', { name: 'Themen Klasse A' }).click();
-  check(await p.locator('.chapter li').count() === 91, 'the topics of class A'); await p.locator('.chapter li a').nth(20).click();
+  await p.evaluate(() => { location.hash = '#/learn/path'; }); await p.getByRole('button', { name: 'A', exact: true }).click(); await p.getByRole('button', { name: 'Lektionen Klasse A' }).click();
+  check(await p.locator('.chapter li').count() === 46, 'the lessons of class A'); await p.locator('.chapter li a').nth(20).click();
   check(await p.locator('.answers').waitFor({ timeout: 8000 }).then(() => true, () => false), 'with their questions'); await shot('course-a');
+  // Every step of every lesson can be opened, fits on a phone and shows no broken number.
+  await p.setViewportSize({ width: 390, height: 844 });
+  const strange = await p.evaluate(async () => { const out = []; const wait = async (f) => { for (let i = 0; i < 100; i++) { if (f()) return true; await new Promise((r) => setTimeout(r, 20)); } return false; };
+    location.hash = '#/learn/path'; await wait(() => document.querySelector('.chapter')); const ids = [];
+    for (const c of ['N', 'E', 'A']) { [...document.querySelectorAll('button')].find((b) => b.textContent === `Lektionen Klasse ${c}`).click(); await new Promise((r) => setTimeout(r, 60)); ids.push(...[...document.querySelectorAll('.chapter li a')].map((a) => a.hash)); }
+    let steps = 0; for (const id of ids) for (let n = 1, last = 1; n <= last; n++) { location.hash = `${id}/${n}`; if (!await wait(() => document.querySelector('.trail [aria-current=step]')?.hash === `${id}/${n}` && document.querySelector('.lesson-step h2'))) { out.push(`${id}/${n} does not open`); break; } last = document.querySelectorAll('.trail li').length - 1; steps++;
+      const box = document.querySelector('.lesson-step'), broken = /.{0,30}(NaN|undefined|Infinity|\*\*).{0,20}/.exec(box.innerText); if (broken) out.push(`${id}/${n} ${broken[0]}`); if (document.documentElement.scrollWidth > innerWidth || box.scrollWidth > box.clientWidth + 1) out.push(`${id}/${n} too wide`); }
+    return { ids: ids.length, steps, out }; });
+  check(strange.ids === 131 && strange.steps > 300 && !strange.out.length, `every step of every lesson opens (${strange.ids} lessons, ${strange.steps} steps) ${strange.out.slice(0, 12).join('; ')}`);
   await p.context().close();
 }
 // Explanations: the "i" beside a service, the page of all of them, and the questions of the exam.
