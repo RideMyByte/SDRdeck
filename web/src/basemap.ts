@@ -25,8 +25,9 @@ export function bounds(a: Area): [[number, number], [number, number]] {
 /** Puts the picture on the map and returns how to take it away. */
 export function lay(m: L.Map, want: Ground, area: Area | null): () => void {
   let gone = false, on: L.Layer[] = [];
-  const put = (l: L.Layer) => { if (!gone) { l.addTo(m); on.push(l); } }, pane = m.getPane('tilePane')!;
-  const show = (g: Ground) => { shownGround.value = g; pane.classList.toggle('grey', g === 'grey'); };
+  const put = (l: L.Layer) => { if (!gone) { l.addTo(m); on.push(l); } }, box = m.getContainer();
+  // Grey is always dark, whatever the colours of the page, so that clouds stand out; also when the stored map takes over.
+  const show = (g: Ground) => { shownGround.value = g; box.classList.toggle('night', want === 'grey' && g !== 'outline'); };
   const outline = async () => {
     show('outline');
     const [world, topo] = await Promise.all([import('world-atlas/countries-50m.json'), import('topojson-client')]);

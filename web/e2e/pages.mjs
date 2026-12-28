@@ -425,6 +425,10 @@ check(r.ok, 'the first account can be set up');
   await box.getByLabel('Picture strength').fill('40');
   check(await p.waitForFunction(() => getComputedStyle(document.querySelector('.leaflet-satellite-pane')).opacity === '0.4', null, { timeout: 5000 }).then(() => true, () => false), 'its strength can be set');
   check(await box.getByRole('button', { name: 'Grey' }).getAttribute('aria-pressed') === 'true' && await box.getByLabel('Wind at sea').isChecked(), 'grey map, clouds and weather are there from the beginning');
+  const night = () => p.evaluate(() => getComputedStyle(document.querySelector('.leaflet-tile-pane')).filter.includes('invert(1)')), theme = await p.evaluate(() => document.documentElement.dataset.theme);
+  const dark = []; for (const t of ['light', 'dark', 'system']) { await p.evaluate((v) => { document.documentElement.dataset.theme = v; }, t); dark.push(await night()); }
+  check(dark.every(Boolean), 'the grey map is dark in all colours of the page');
+  await p.evaluate((v) => { document.documentElement.dataset.theme = v; }, theme);
   await box.getByRole('button', { name: 'Outlines' }).click();
   await p.waitForTimeout(800);
   check(await p.locator('.leaflet-tile-pane .leaflet-tile').count() === 0, 'the map below can be changed');
