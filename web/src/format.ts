@@ -84,6 +84,12 @@ export function brief(text: string, max = 110): string {
   const t = text.replace(/\s+/g, ' ').trim();
   return t.length <= max ? t : `${t.slice(0, max).replace(/\s+\S*$/, '')} …`;
 }
+/** The text without the network and the name, where both stand beside it already. */
+export function without(name: string | null, text: string): string {
+  if (!name) return text;
+  const t = text.replace(/^(Meshtastic|MeshCore|MeshCom)\s+/, ''), s = t.startsWith(name) ? t.slice(name.length) : t.replace(`${name}:`, '');
+  return s.replace(/^[\s:,>-]+/, '').replace(/\s+/g, ' ');
+}
 /** Neighbours in a list with the same sender and kind belong together. */
 export function inARow<T extends { source: string | null; category: string; decoder: string; data?: any }>(list: T[]): T[][] {
   const out: T[][] = [];

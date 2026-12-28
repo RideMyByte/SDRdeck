@@ -443,3 +443,9 @@ test('live log: one line for every sender, the newest first, messages apart', as
   const v = gather([e(5, 50, 'A'), e(4, 40, 'B', 'mesh', { message: true }), e(3, 30, 'B', 'mesh', { message: true }), e(2, 60, null), e(1, 10, 'A'), e(0, 90, 'C', 'aircraft')], (x) => x.category !== 'aircraft', 3);
   assert.deepEqual(v.map((x) => [x.e.id, x.count]), [[2, 1], [5, 2], [4, 1]]);
 });
+
+test('live log: network and name do not stand there twice', async () => {
+  const { without } = await import('../src/format');
+  assert.deepEqual([without('ost2', 'Meshtastic ost2: 108 m'), without('R2-D2', '[#bot] R2-D2: Beep'), without('Meshtastic ce0c', 'Meshtastic Meshtastic ce0c: Sensor'), without('!49b6', 'Meshtastic !49b6'), without(null, 'MeshCore channel c3: x')],
+    ['108 m', '[#bot] Beep', 'Sensor', '', 'MeshCore channel c3: x']);
+});

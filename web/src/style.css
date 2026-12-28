@@ -376,3 +376,9 @@ dialog.ending { margin: auto; max-width: 26rem; width: calc(100% - 2rem); color:
 .livelog ul { list-style: none; margin: 0; padding: 0; height: min(15rem, 34vh); overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid var(--line); } .livelog.raised ul { height: min(15rem, 22vh); } .livelog li { border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); } .livelog li.none { padding: .8rem; }
 .livelog li button { display: grid; grid-template-columns: auto 18px 1fr auto; gap: .45rem; align-items: center; width: 100%; min-height: 30px; padding: .15rem .6rem; border: 0; border-radius: 0; background: none; color: inherit; font-size: inherit; font-weight: 400; text-align: left; } .livelog li button:hover { background: color-mix(in srgb, var(--hue) 16%, transparent); } .livelog li .unsure { opacity: .6; } .livelog li .icon { display: block; width: 16px; height: 16px; color: var(--hue); }
 .livelog time, .livelog small { font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; } .livelog .text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .livelog .newest { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); }
+/* On a wide map the timeline fits between the legend and the log. */
+.mapwrap { container: map / inline-size; }
+@container map (min-width: 1200px) {
+  .timeline { left: 200px; right: 160px; } .livelog.open ~ .timeline { right: calc(25rem + 20px); }
+  .maplegend.raised { bottom: 34px; max-width: 180px; } .livelog.raised { bottom: 28px; } .livelog.raised ul { height: min(15rem, 34vh); }
+}

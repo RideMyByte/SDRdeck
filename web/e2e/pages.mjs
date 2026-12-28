@@ -574,7 +574,14 @@ check(r.ok, 'the first account can be set up');
     await top.locator('button').click();
     check(await p.locator('.leaflet-popup .details').waitFor({ timeout: 5000 }).then(() => p.locator('.leaflet-popup .details').innerText()).then((x) => /DB0LOG-1/.test(x), () => false), 'a line leads to its station on the map');
     check(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'and it fits a phone');
-    await p.locator('.leaflet-popup-close-button').click(); await log.getByRole('button', { name: 'Live log' }).click();
+    await p.locator('.leaflet-popup-close-button').click();
+    // Wide: legend, timeline and log beside each other at the bottom. Narrow: the log above the timeline.
+    await p.getByRole('button', { name: 'Timeline' }).click();
+    const apart = (w) => p.setViewportSize({ width: w, height: 844 }).then(() => p.waitForTimeout(400)).then(() => p.evaluate(() => { const [t, l] = ['.timeline', '.livelog'].map((s) => document.querySelector(s).getBoundingClientRect()); return [t.right <= l.left, l.bottom <= t.top, Math.abs(t.bottom - l.bottom) < 2]; }));
+    const wide = await apart(1500), middle = await apart(1000), phone = await apart(390);
+    if (process.env.OUT) { await p.setViewportSize({ width: 1500, height: 844 }); await p.waitForTimeout(500); await p.screenshot({ path: `${process.env.OUT}/line.png` }); await p.setViewportSize({ width: 390, height: 844 }); }
+    check(wide[0] && wide[2] && middle[1] && phone[1], `timeline and log do not cover each other (${wide} ${middle} ${phone})`);
+    await p.getByRole('button', { name: 'Timeline' }).click(); await log.getByRole('button', { name: 'Live log' }).click();
   }
   await p.locator('.leaflet-control-zoom-in').click({ timeout: 5000 });
   await p.getByRole('button', { name: 'Call sign book' }).click();

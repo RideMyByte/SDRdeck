@@ -1,7 +1,7 @@
 // What just came in, short, in the corner of the map.
 import { useRef, useState } from 'preact/hooks';
 import { Details, distanceTo, hueOf } from './events';
-import { brief, kmText } from './format';
+import { brief, kmText, without } from './format';
 import { category, lang, tr } from './i18n';
 import { gather } from './recent';
 import { events, stored, type Ev } from './state';
@@ -37,7 +37,7 @@ function Lines({ hidden, show }: { hidden: Set<string>; show: (e: Ev) => void })
             <button class={e.valid ? '' : 'unsure'} title={e.lat != null ? tr('showMap') : tr('details')} onClick={() => (e.lat != null && e.lon != null ? show(e) : setRead(e))}>
               <time>{new Date(e.time).toLocaleTimeString(lang.value)}</time>
               <span title={(e.category === 'mesh' && NETS[e.data?.net]?.name) || category(e.category)}><Icon of={symbolOf(e.category, e.data?.symbol, e.data?.net)} /></span>
-              <span class="text">{name && <b>{name}</b>} {brief(name && e.text.startsWith(name) ? e.text.slice(name.length).replace(/^[\s:,>-]+/, '') : e.text, 90)}</span>
+              <span class="text">{name && <b>{name}</b>} {brief(without(name, e.text), 90)}</span>
               <small>{count > 1 && `${count}×`} {d != null && kmText(d)}</small>
             </button>
           </li>);
