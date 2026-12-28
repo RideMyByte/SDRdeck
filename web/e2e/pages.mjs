@@ -386,6 +386,9 @@ check(r.ok, 'the first account can be set up');
     await fetch('/api/planner', { method: 'POST', headers: json, body: JSON.stringify({ name, freq: 98.4e6, mode: 'wfm', start: Date.now() - 1000, minutes: 8, repeat: 'once', every: 0 }) });
     const { order } = await (await fetch('/api/planner')).json(), keys = order.map((o) => o.key);
     await fetch('/api/planner/order', { method: 'POST', headers: json, body: JSON.stringify(['listeners', ...keys.filter((k) => k !== 'listeners')]) }); }, name);
+  // Pages of the tests before may still listen, and then such a recording waits.
+  const open = browser.contexts().filter((c) => c !== p.context()); for (const c of open) await c.close();
+  console.log('closed', open.length, 'pages, listening:', await p.evaluate(() => window.got.filter((m) => m.type === 'status').at(-1)?.listeners));
   await plan('Aside');
   check(await bar.waitFor({ timeout: 110000 }).then(() => true, () => false) && /Aside/.test(await bar.innerText()), 'a recording that ranks below people is announced as well');
   check(await leave(), 'and asked about');
