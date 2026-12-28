@@ -399,6 +399,23 @@ check(r.ok, 'the first account can be set up');
   await p.evaluate(async () => { const { plans } = await (await fetch('/api/planner')).json(); for (const x of plans) await fetch(`/api/planner/${x.id}`, { method: 'DELETE' }); });
   await p.context().close();
 }
+// Clubs on the map, with a prepared list.
+{
+  const p = await signIn(), club = (code, name, lat, more) => ({ code, name, lat, lon: 10, freqs: [], since: null, link: 'https://example.org/x', ...more });
+  await p.route('**/api/clubs', (r) => r.fulfill({ json: [club('X01', 'Mitte', 50, { freqs: [144.7e6, 430.2125e6] }), club('X02', 'Nord', 50, { freqs: [145.25e6], since: 2010 }), club('X03', 'Fern', 50.3)] }));
+  await p.getByRole('button', { name: 'Explore' }).click(); await p.evaluate(() => { location.hash = '#/map'; });
+  const chip = p.getByRole('button', { name: 'Clubs', exact: true }), marks = p.locator('.leaflet-marker-icon.mark.small');
+  await chip.click(); await p.waitForTimeout(400);
+  for (let i = 0; i < 8 && !await marks.count(); i++) { await p.locator('.leaflet-control-zoom-in').click(); await p.waitForTimeout(500); }
+  check(await marks.count() === 2, 'clubs of one town share a mark');
+  await p.locator('.leaflet-marker-icon.mark.small[title*=X01]').dispatchEvent('click');
+  const text = await p.locator('.leaflet-popup .details').innerText();
+  check(/Mitte \(X01\)/.test(text) && /144[.,]7/.test(text) && /2010/.test(text) && await p.locator('.leaflet-popup a[href="https://example.org/x"]').count() === 2, 'with frequencies, the age of an old one, and links');
+  if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/clubs.png` });
+  await p.locator('.leaflet-popup .chip').first().click();
+  check(await p.waitForFunction(() => window.sent.some((m) => m.type === 'listen' && m.freq === 144.7e6), null, { timeout: 5000 }).then(() => true, () => false), 'and a click listens there');
+  await p.evaluate(() => { localStorage.removeItem('mapClubs'); }); await p.context().close();
+}
 // Satellite pictures on the map and in the weather, with a prepared answer of the hub.
 {
   const p = await signIn(), px = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'), shots = process.env.PICTURES;

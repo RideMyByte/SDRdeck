@@ -103,6 +103,7 @@ pub fn router(app: Shared, web: &std::path::Path) -> Router {
         .route("/radio", get(radio))
         .route("/stations", get(stations).post(add_station))
         .route("/stations/at", get(stations_at))
+        .route("/clubs", get(clubs))
         .route("/stations/{id}", delete(remove_station))
         .route("/dab", get(dab))
         .route("/schedule", get(schedule))
@@ -694,6 +695,12 @@ async fn on_air(a: &Shared, q: Span) -> Result<Vec<crate::reference::OnAir>> {
 async fn stations(State(a): State<Shared>, h: HeaderMap, Query(q): Query<Span>) -> Result<Json<Vec<crate::stations::Station>>> {
     user(&a, &h, Role::Guest)?;
     Ok(Json(blocking(move || crate::stations::near(&a.db, q.low, q.high, false)).await?))
+}
+/// Local clubs of radio amateurs. The list lies in the data directory; without it there are none.
+async fn clubs(State(a): State<Shared>, h: HeaderMap) -> Result<Json<Vec<crate::stations::Club>>> {
+    user(&a, &h, Role::Guest)?;
+    let file = a.planner.dir.join("clubs.tsv");
+    Ok(Json(blocking(move || Ok(crate::stations::parse_clubs(&std::fs::read_to_string(file).unwrap_or_default()))).await?))
 }
 #[derive(Deserialize)]
 struct Frequencies {

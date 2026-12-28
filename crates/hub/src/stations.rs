@@ -146,6 +146,42 @@ pub fn parse_beacons(tsv: &str) -> Vec<Station> {
         .collect()
 }
 
+/// A local club of radio amateurs.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Club {
+    /// Local club code (DOK), such as X01.
+    pub code: String,
+    pub name: String,
+    pub lat: f64,
+    pub lon: f64,
+    /// Simplex channels where its members meet, in Hz.
+    pub freqs: Vec<f64>,
+    /// Year of the source if it is an old one.
+    pub since: Option<i32>,
+    pub link: String,
+}
+/// Lines made by scripts/make-clubs.py. Clubs whose place is not known cannot be on a map.
+pub fn parse_clubs(tsv: &str) -> Vec<Club> {
+    tsv.lines()
+        .filter(|l| !l.starts_with('#'))
+        .filter_map(|l| {
+            let f: Vec<&str> = l.split('\t').collect();
+            let link = f.get(6)?.trim();
+            let (lat, lon) = (f[2].parse().ok()?, f[3].parse().ok()?);
+            Some(Club {
+                code: f[0].into(),
+                name: f[1].into(),
+                lat: Some(lat).filter(|v| (-90.0..=90.0).contains(v))?,
+                lon: Some(lon).filter(|v| (-180.0..=180.0).contains(v))?,
+                freqs: f[4].split_whitespace().filter_map(|k| k.parse::<f64>().ok()).filter(|k| k.is_finite() && *k > 0.0).map(|k| (k * 1e3).round()).collect(),
+                since: f[5].parse().ok(),
+                // It becomes a link on the page.
+                link: if link.starts_with("https://") || link.starts_with("http://") { link.into() } else { String::new() },
+            })
+        })
+        .collect()
+}
+
 pub fn import(db: &Db, source: &str, v: &[Station]) -> Result<()> {
     ensure!(v.len() > 100, "the list of stations is empty");
     let mut c = db.conn();
@@ -246,6 +282,13 @@ pub fn at(db: &Db, freq: f64, coarse: bool) -> Result<Vec<Station>> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn clubs_from_a_list() {
+        let v = parse_clubs("# DOK\tname\nX01\tTown\t50.500\t10.250\t144700 430212.5\t\thttps://example.org/x01/\nX02\tNowhere\t\t\t145250\t\thttps://example.org/\nX03\tOld\t51\t9\t\t2010\tjavascript:alert(1)\nX04\tshort\n");
+        assert_eq!(v.iter().map(|c| c.code.as_str()).collect::<Vec<_>>(), ["X01", "X03"]);
+        assert_eq!((v[0].freqs.clone(), v[0].since, v[0].link.as_str()), (vec![144.7e6, 430.2125e6], None, "https://example.org/x01/"));
+        assert_eq!((v[1].freqs.len(), v[1].since, v[1].link.as_str()), (0, Some(2010), ""));
+    }
     #[test]
     fn repeaters_near_the_receiver() {
         let one = |call: &str, f: f64, offset: f64, on: i32, lat: f64| serde_json::json!({"callsign": call, "latitude": lat, "longitude": 10.0, "city": "Town, Germany", "mode": "DMR", "encode": "CC1", "frequency": f, "offset": offset, "operational": on});

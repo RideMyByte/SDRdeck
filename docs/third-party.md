@@ -14,6 +14,8 @@ Frequencies and modulation of the small satellites in `plugins/satellites.json` 
 
 FM and DAB transmitters in `plugins/helpers/transmitters.tsv` were taken from articles of the [German Wikipedia](https://de.wikipedia.org/wiki/Vorlage:Infobox_Sendeanlage) with `scripts/make-transmitters.py`. This file is under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), not under the licence of the program. The interface links to the article of each transmitter.
 
+Local clubs on the map come from `clubs.tsv` in the data directory of the hub. `scripts/make-clubs.py` makes it from pages of the [DARC](https://www.darc.de/) and place names of [GeoNames](https://www.geonames.org/) (CC BY 4.0). The list itself is not part of this repository.
+
 Amateur repeaters come from [HearHam](https://hearham.com/), if switched on.
 
 The learning area is made with `scripts/make-course.mjs` from these sources (`web/src/course/q-*.json`, `web/public/exam`, `web/public/aids`):

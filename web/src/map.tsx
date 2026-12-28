@@ -14,6 +14,7 @@ import { SPANS, spanName, Timeline } from './timeline';
 import { ago, freqText, kmText } from './format';
 import { category, lang, tr } from './i18n';
 import { useMeshWays } from './meshmap';
+import { clubs, showClubs, useClubs } from './clubs';
 import { network, NETWORKS } from './network';
 import { LayerChip, Layers, strength, strengthOf } from './layers';
 import { api, events, hear, info } from './state';
@@ -45,9 +46,9 @@ let last: { center: L.LatLng; zoom: number } | null = null;
 
 const by = <T,>(v: T[], key: (x: T) => string) => { const m = new Map<string, T[]>(); for (const x of v) { const k = key(x), l = m.get(k); if (l) l.push(x); else m.set(k, [x]); } return m; };
 /** Built from text nodes, because much of it comes from the air. */
-const line = (tag: string, s: string) => { const e = document.createElement(tag); e.textContent = s; return e; };
+export const line = (tag: string, s: string) => { const e = document.createElement(tag); e.textContent = s; return e; };
 const svg = (s: Symbol) => `<svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="${PATHS[s]}"/></svg>`;
-const badge = (s: Symbol, color: string, n: number, size = '') => L.divIcon({ className: `mark ${size}`, html: `<i style="--hue:${color}">${svg(s)}</i><b>${n > 1 ? n : ''}</b>`, iconSize: [28, 28] });
+export const badge = (s: Symbol, color: string, n: number, size = '') => L.divIcon({ className: `mark ${size}`, html: `<i style="--hue:${color}">${svg(s)}</i><b>${n > 1 ? n : ''}</b>`, iconSize: [28, 28] });
 /** Direction of travel: reported, otherwise from the last two places. */
 function course(p: Pos): number | null {
   if (p.course != null) return p.course;
@@ -64,7 +65,7 @@ function turn(m: L.Marker, p: Pos) {
   const e = m.getElement()?.querySelector('i'), c = course(p);
   if (e && c != null && turns(symbolOf(p.category, p.symbol))) e.style.transform = `rotate(${Math.round(c)}deg)`;
 }
-function tuner(f: number, m?: Mode) {
+export function tuner(f: number, m?: Mode) {
   const b = line('button', `▶ ${freqText(f)}`);
   b.className = 'chip';
   b.onclick = () => { hear(f, m ?? dataMode(f)); location.hash = '#/listen'; };
@@ -88,12 +89,12 @@ function details(d: HTMLElement, p: Pos) {
   if (p.freq && p.category !== 'aircraft' && p.category !== 'ship') d.append(tuner(p.freq));
 }
 /** A window that stays open and renews what it says, until it is closed. */
-function window_<T extends L.Layer>(m: T, fill: (d: HTMLElement) => void) {
+export function window_<T extends L.Layer>(m: T, fill: (d: HTMLElement) => void) {
   const d = document.createElement('div');
   d.className = 'details';
   const draw = () => { d.replaceChildren(); fill(d); };
   let timer = 0;
-  m.bindPopup(d, { minWidth: 190, maxWidth: 290, autoPanPadding: [16, 60] });
+  m.bindPopup(d, { minWidth: 190, maxWidth: 290, maxHeight: 360, autoPanPadding: [16, 60] });
   m.on('popupopen', () => {
     draw();
     m.getPopup()!.update();
@@ -186,6 +187,7 @@ export function MapPage() {
   }, [minutes.value, until.value]);
 
   useMeshWays(map, minutes.value);
+  useClubs(map, showClubs.value && !book.value);
   const [found, setFound] = useState(0);
   useEffect(() => {
     if (!book.value) return;
@@ -323,6 +325,7 @@ export function MapPage() {
             <Icon of={symbolOf(c.split(':')[0], null, c.split(':')[1])} />{kindName(c)} <small>{all.filter((p) => kindOf(p) === c).length}</small>
           </button>))}
         {!book.value && <button class="chip" aria-pressed={fixed.value} style={{ '--hue': HUE.voice }} onClick={() => (fixed.value = !fixed.value)}><Icon of="tower" />{tr('mapFixed')}</button>}
+        {!book.value && clubs.value.length > 0 && <button class="chip" aria-pressed={showClubs.value} style={{ '--hue': HUE.spot }} onClick={() => (showClubs.value = !showClubs.value)}><Icon of="person" />{tr('mapClubs')}</button>}
         {info.value?.user?.role !== 'guest' && <button class="chip" aria-pressed={book.value} style={{ '--hue': HUE.spot }} onClick={() => (book.value = !book.value)}><Icon of="house" />{tr('bookOnMap')}</button>}
         {!book.value && info.value?.user?.role !== 'guest' && <button class="chip" aria-pressed={meshWays.value} style={{ '--hue': NETS[network.value]?.hue }} onClick={() => (meshWays.value = !meshWays.value)}><Icon of="mesh" />{tr('meWays')}</button>}
         {!book.value && meshWays.value && <select aria-label={tr('meTitle')} value={network.value} onChange={(e) => (network.value = e.currentTarget.value)}>{NETWORKS.filter((x) => x !== 'reticulum').map((x) => <option key={x} value={x}>{NETS[x]?.name}</option>)}</select>}
