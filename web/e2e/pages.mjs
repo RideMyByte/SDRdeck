@@ -512,6 +512,14 @@ check(r.ok, 'the first account can be set up');
   check(kept['s:am-ssb.0'] && kept['x:am'] && Object.keys(kept).some((k) => /^NE/.test(k)), 'the account keeps the progress');
   const other = await signIn(); await other.evaluate(() => { localStorage.setItem('pro', JSON.stringify({ v: true })); location.hash = '#/learn/path'; }); await other.reload();
   check(await other.getByText('Hier wackelt es noch').waitFor({ timeout: 8000 }).then(() => true, () => false), 'another device shows it, with what is shaky'); await other.context().close();
+  // Answers that are pictures must be there to be seen and clicked, and the voice in the game must play.
+  await p.evaluate(() => { location.hash = '#/learn/path/am-ssb/2'; }); await p.locator('.checkup .answers').waitFor();
+  for (let i = 0; i < 6 && !await p.locator('.checkup .answers.drawn').count(); i++) { await p.locator('.checkup .answers button').first().click(); await p.locator('.verdict .primary').click(); await p.waitForTimeout(200); }
+  const drawn = await p.locator('.checkup .answers.drawn button').evaluateAll(async (v) => { let n = 0; for (const b of v) { b.scrollIntoView({ block: 'center' }); await b.querySelector('img').decode(); const r = b.getBoundingClientRect(); if (r.width > 100 && r.height > 60 && b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) n++; } return n; });
+  check(drawn === 4, `answers that are pictures can be seen and clicked (${drawn})`); await shot('course-pictures');
+  await p.evaluate(() => { location.hash = '#/learn/path/am-ssb/4'; });
+  const sound = p.waitForResponse('**/sound/cq.wav', { timeout: 8000 }); await p.getByRole('button', { name: 'Ton an' }).click(); check((await sound).ok(), 'the voice in the game is loaded'); await p.waitForTimeout(700);
+  check(await p.getByRole('button', { name: 'Ton aus' }).count() === 1, 'and plays'); await p.getByRole('button', { name: 'Ton aus' }).click();
   // With a schedule and a repeater list, the places of this station come first; an open squelch by itself proves nothing.
   const lesson = async (id) => { for (let i = 0; i < 9; i++) { await p.evaluate(([id, i]) => { location.hash = `#/learn/path/${id}/${i}`; }, [id, i]); await p.waitForTimeout(400); if (await p.locator('.practice').count()) return; } };
   await p.route('**/api/schedule?**', (r) => r.fulfill({ json: [{ khz: 6070, start: 0, stop: 1440, days: '', country: 'D', station: 'Probesender', language: 'D', target: 'Eu', remarks: '', from: 0, to: 0, uncertain: false }] }));

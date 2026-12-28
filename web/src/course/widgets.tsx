@@ -1,4 +1,5 @@
 // Models to play with. Each one shows a single thing, and what it shows is calculated, not drawn by hand.
+import { RATE, received, samples, SIZE, spectrum, type Spectrum } from './voice';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { shuffle } from './question';
 
@@ -32,21 +33,25 @@ const Pick = <T extends string>({ of: v, value, set, label }: { of: readonly (re
 
 // --- Sound ---------------------------------------------------------------------------------------------------------
 let ctx: AudioContext | undefined;
-/** Harmonics of a voice, moved by `off` hertz as a wrongly tuned SSB receiver does, or mirrored by the wrong sideband. */
+let call: Promise<Spectrum> | undefined;
+/** The spoken call in a loop, moved by `off` hertz or mirrored; it goes on at the same word while somebody turns the knob. */
 function useVoice(off: number, mirrored: boolean) {
-  const [on, set] = useState(false), nodes = useRef<{ o: OscillatorNode[]; stop: () => void } | null>(null);
-  const at = (k: number, f0: number) => (mirrored ? 3000 - k * f0 : k * f0) + off;
+  const [on, set] = useState(false), [voice, setVoice] = useState<Spectrum | null>(null), begun = useRef(0);
   useEffect(() => {
     if (!on) return;
     ctx ??= new AudioContext(); void ctx.resume();
-    const out = ctx.createGain(); out.gain.value = 0.12; out.connect(ctx.destination);
-    const o = Array.from({ length: 14 }, (_, i) => { const x = ctx!.createOscillator(), g = ctx!.createGain(), f = (i + 1) * 140; g.gain.value = Math.exp(-(((f - 550) / 350) ** 2)) + 0.6 * Math.exp(-(((f - 1500) / 300) ** 2)) + 0.05; x.connect(g).connect(out); x.start(); return x; });
-    nodes.current = { o, stop: () => { o.forEach((x) => x.stop()); out.disconnect(); } };
-    let step = 0; const tune = [140, 158, 176, 158, 132, 118];
-    const say = () => { const f0 = tune[step++ % tune.length]; o.forEach((x, i) => x.frequency.setTargetAtTime(Math.max(20, at(i + 1, f0)), ctx!.currentTime, 0.04)); };
-    say(); const t = setInterval(say, 320);
-    return () => { clearInterval(t); nodes.current?.stop(); };
-  }, [on, off, mirrored]);
+    begun.current = ctx.currentTime;
+    call ??= fetch('sound/cq.wav').then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); }).then((b) => spectrum(samples(b)));
+    call.then(setVoice, () => { call = undefined; set(false); });
+  }, [on]);
+  useEffect(() => {
+    if (!on || !voice || !ctx) return;
+    const b = ctx.createBuffer(1, SIZE, RATE), s = ctx.createBufferSource(), g = ctx.createGain(), now = ctx.currentTime;
+    b.getChannelData(0).set(received(voice, off, mirrored));
+    s.buffer = b; s.loop = true; g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(0.7, now + 0.03);
+    s.connect(g).connect(ctx.destination); s.start(now, (now - begun.current) % (SIZE / RATE));
+    return () => { const t = ctx!.currentTime; g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, 0.01); s.stop(t + 0.06); };
+  }, [on, voice, off, mirrored]);
   return [on, set] as const;
 }
 
@@ -120,7 +125,7 @@ export function Modulator({ start = 'am', only }: { start?: Kind; only?: Kind[] 
 export function Clarify() {
   const [secret, setSecret] = useState(() => 120 + Math.round(Math.random() * 25) * 10), [dial, set] = useState(0), [wrong, setWrong] = useState(true), off = dial - secret, [on, play] = useVoice(off, wrong), good = !wrong && Math.abs(off) <= 20;
   return <Box title="Spiel: Mach die Stimme verständlich">
-    <p>Die Station sendet in <b>LSB</b>. Stelle zuerst das Seitenband richtig ein und drehe dann am Abstimmknopf, bis die Stimme natürlich klingt.</p>
+    <p>Die Station sendet in <b>LSB</b>. Du hörst einen CQ-Ruf. Stelle zuerst das Seitenband richtig ein und drehe dann am Abstimmknopf, bis die Stimme natürlich klingt.</p>
     <div class="chips"><button class="primary" aria-pressed={on} onClick={() => play(!on)}>{on ? '■ Ton aus' : '▶ Ton an'}</button><button class="chip" aria-pressed={wrong} onClick={() => setWrong(true)}>USB</button><button class="chip" aria-pressed={!wrong} onClick={() => setWrong(false)}>LSB</button></div>
     <Slider name="Abstimmknopf (VFO)" min={0} max={500} step={10} value={dial} set={set} text={`${dial} Hz`} />
     <p class="sum" role="status">{good ? <><b>Getroffen!</b> Alle Töne liegen wieder richtig zueinander. <button class="link" onClick={() => { setSecret(80 + Math.round(Math.random() * 36) * 10); setWrong(true); }}>Noch einmal</button></> : wrong ? 'Falsches Seitenband: Hohe und tiefe Töne sind vertauscht. Da hilft kein Drehen.' : off < -20 ? 'Zu tief, die Stimme klingt dumpf und verstimmt.' : 'Zu hoch, die Stimme klingt nach Micky Maus.'}</p>

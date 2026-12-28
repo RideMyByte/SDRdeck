@@ -22,4 +22,6 @@ The learning area is made with `scripts/make-course.mjs` from these sources (`we
 - Exam aids: pages of the annex of the same catalogue (formulas, tables, band plans), Annex 1 of the AFuV from the folder of aids of the Bundesnetzagentur, June 2024, and the call sign plan valid from April 2025 (order 15/2025). Cut out and converted to WebP.
 - Worked solutions and the order of topics for classes E and A: 50ohm.de–Autorenteam, koordiniert durch das AJW-Referat des DARC e. V. ([50ohm.de](https://50ohm.de/), [source](https://github.com/DARC-e-V/50ohm-contents-dl)), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed: converted to HTML, some left out. This content is under CC BY 4.0, not under the licence of the program.
 
+The spoken call `web/public/sound/cq.wav` was made with [Piper](https://github.com/OHF-Voice/piper1-gpl) and the German voice [Thorsten](https://github.com/thorstenMueller/Thorsten-Voice) (CC0).
+
 The lessons for class N (`web/src/course/lessons.tsx`) were written for this program. [Temml](https://temml.org/) (MIT) converts the formulas when the data is made; it is not part of the program.

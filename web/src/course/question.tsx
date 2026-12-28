@@ -34,7 +34,7 @@ export function Question({ n, counts = true, onAnswer, children }: { n: string; 
       <p class="muted asked"><small>{n} · Klasse {levelOf(n)}{of(n) === 'solid' && ' · sitzt'}</small><button class="link" onClick={() => openAid(sheet)}>{sheet ? 'Passendes Hilfsmittel' : 'Hilfsmittel'}</button></p>
       <p class="ask-text"><Html of={q.t} /></p>
       {q.p && <Picture file={q.p} text={q.d ?? ''} />}
-      <ul class={`answers ${q.ap ? 'pictures' : ''}`}>{order.map((i, at) => (
+      <ul class={`answers ${q.ap ? 'drawn' : ''}`}>{order.map((i, at) => (
         <li key={i}><button class={chosen === null ? '' : i === 0 ? 'right' : i === chosen ? 'wrong' : ''} aria-disabled={chosen !== null} onClick={() => pick(i)}>
           <b aria-hidden="true">{chosen !== null && i === 0 ? '✓' : chosen === i ? '✗' : 'ABCD'[at]}</b><span>{q.ap && <Picture file={q.ap[i]} text={q.ad?.[i] || `Bild ${'ABCD'[at]}`} />}{q.a[i] && <Html of={q.a[i]} />}</span></button></li>))}</ul>
       {chosen !== null && <div ref={result} class={`verdict ${chosen === 0 ? 'ok' : ''}`} role="status"><b>{chosen === 0 ? 'Richtig!' : 'Noch nicht.'}</b>

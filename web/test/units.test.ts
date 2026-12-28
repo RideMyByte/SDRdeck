@@ -388,3 +388,13 @@ test('course: the calculator and the models give the official numbers', async ()
   assert.deepEqual(['DN9ABC', 'DO5XY', 'DL0ABC/p', 'DB0XYZ', 'DA5ABC', 'DP0GVN', 'DF0AB'].map((c) => w.readCall(c)!.kind), ['personengebunden, Klasse N', 'personengebunden, Klasse E', 'Klubstation, Klasse A', 'Relaisfunkstelle oder Funkbake, Klasse A', 'besondere experimentelle Studien, Klasse A', 'exterritorialer Standort, Klasse A', 'Klubstation, Klasse A']);
   assert.deepEqual(['HB9TT', '4X1AB', 'OE3WVU', 'DS1ABC', 'F5KLM', 'K8PYD'].map((c) => w.readCall(c)!.country), ['Schweiz', 'Israel', 'Österreich', 'Südkorea', 'Frankreich', 'USA']);
 });
+
+test('course: the spoken call is moved and mirrored like in a receiver', async () => {
+  const { readFileSync } = await import('node:fs'), { RATE, SIZE, received, samples, spectrum } = await import('../src/course/voice');
+  const tone = (f: number) => Float32Array.from({ length: SIZE }, (_, i) => Math.sin((2 * Math.PI * f * i) / RATE));
+  const loudest = (v: ArrayLike<number>) => { const s = spectrum(v); let best = 0, at = 0; for (let k = 1; k < SIZE / 2; k++) { const p = s.re[k] ** 2 + s.im[k] ** 2; if (p > best) { best = p; at = k; } } return Math.round((at * RATE) / SIZE); };
+  const s = spectrum(tone(1000)); assert.deepEqual([received(s, 0, false), received(s, 200, false), received(s, 0, true), received(s, -950, false)].map((v) => Math.max(...v) > 0.5 ? loudest(v) : 0), [1000, 1200, 2000, 0]);
+  const file = readFileSync('public/sound/cq.wav'), voice = samples(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer);
+  assert.ok(voice.length > 5 * RATE && voice.length <= SIZE);
+  const back = received(spectrum(voice), 0, false); let a = 0, b = 0, c = 0; for (let i = 0; i < voice.length; i++) { a += voice[i] * back[i]; b += voice[i] ** 2; c += back[i] ** 2; } assert.ok(a / Math.sqrt(b * c) > 0.97, 'rightly tuned it is the same voice');
+});
