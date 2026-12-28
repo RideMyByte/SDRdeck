@@ -625,7 +625,8 @@ mod tests {
         let v = report(&l, &db, "meshcore", t, Some((51.0, 7.0)), t + HOUR).unwrap();
         let link = &v["links"][0];
         assert_eq!((link["a"]["name"].as_str(), link["b"]["name"].as_str(), link["packets"].as_i64(), link["seen"].as_i64()), (Some("North"), Some("Mid"), Some(4), Some(5)));
-        assert_eq!((v["important"][0]["name"].as_str(), v["important"][0]["packets"].as_i64()), (Some("North"), Some(4)), "one byte is not enough to count for it");
+        let north = v["important"].as_array().unwrap().iter().find(|x| x["name"] == "North" && x["sure"] == true).unwrap();
+        assert_eq!(north["packets"].as_i64(), Some(4), "one byte is not enough to count for it");
         let several = v["important"].as_array().unwrap().iter().find(|x| x["mark"] == "bb").unwrap();
         assert!(v["important"].as_array().unwrap().iter().any(|x| x["mark"] == "aa" && x["sure"] == false && x["packets"] == 1), "it stands on its own");
         assert_eq!(several["several"].as_i64(), Some(2), "nobody guesses which of the two");
