@@ -204,8 +204,8 @@ def main():
                 print(dok, e, file=sys.stderr, flush=True)
                 time.sleep(20)
         freqs, since = on_page(s, dok), ''
-        if not freqs:
-            freqs = lists.get(dok, [])
+        # The district may know a second band.
+        freqs = first_per_band(freqs + lists.get(dok, []))
         if not freqs and dok in old:
             freqs, since = old[dok], '2010'
         at, parts = named.get(dok), {w for w in plain(name).split() if len(w) > 3}
