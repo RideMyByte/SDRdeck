@@ -155,7 +155,7 @@ export function ShareMesh({ of: s, save }: { of: Share; save: (s: Share) => Prom
     <p class="muted">{tr('msHint')}</p>
     <form onSubmit={(e) => { e.preventDefault(); void save(read(e.currentTarget as HTMLFormElement)); }}>
       <div class="grid">
-        <label>{tr('msUrl')}<input name="url" value={s.url} maxLength={120} /></label>
+        <label class="wide">{tr('msUrl')}<input name="url" value={s.url} maxLength={120} /></label>
         <label>{tr('msRegion')}<input name="region" value={s.region} maxLength={3} placeholder="DUS" pattern="[A-Za-z]{3}" /></label>
         <label>{tr('msName')}<input name="name" value={s.name} maxLength={40} /></label>
         <label>{tr('msUser')}<input name="user" value={s.user} autocomplete="off" /></label>

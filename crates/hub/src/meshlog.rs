@@ -210,6 +210,14 @@ struct Book<'a> {
     net: &'a str,
     nodes: &'a [Node],
     found: HashMap<String, Who<'a>>,
+    numbers: HashMap<String, Mark>,
+    marks: Vec<String>,
+}
+#[derive(Clone, Copy)]
+struct Mark {
+    mark: usize,
+    station: usize,
+    several: bool,
 }
 impl<'a> Book<'a> {
     fn find(&mut self, mark: &str) -> Who<'a> {
@@ -240,40 +248,71 @@ impl<'a> Book<'a> {
             Who::Unknown => json!({"mark": mark}),
         }
     }
-    /// One name for a station, whether the mark in the path was short or long.
-    fn key(&mut self, mark: &str) -> String {
-        match self.find(mark) {
-            Who::One { node, .. } => node.id.clone(),
-            _ => mark.into(),
+    /// Numbers for a mark and for the station behind it, whether the mark in the path was short or long.
+    fn number(&mut self, mark: &str) -> Mark {
+        if let Some(m) = self.numbers.get(mark) {
+            return *m;
         }
+        let whole = match self.find(mark) {
+            Who::One { node, .. } if node.id != mark => Some(node.id.clone()),
+            _ => None,
+        };
+        let me = self.marks.len();
+        self.marks.push(mark.into());
+        let several = matches!(self.find(mark), Who::Several(_));
+        // The number of the station is the one of its full name.
+        let station = whole.map_or(me, |id| self.number(&id).station);
+        let m = Mark { mark: me, station, several };
+        self.numbers.insert(mark.into(), m);
+        m
+    }
+    /// The longer one says more reliably who it is.
+    fn better(&self, a: usize, b: usize) -> usize {
+        if self.marks[b].len() > self.marks[a].len() { b } else { a }
+    }
+}
+
+/// Packets are read one after the other with all their copies, so comparing with the last one is enough.
+#[derive(Default)]
+struct Distinct {
+    last: usize,
+    count: i64,
+}
+impl Distinct {
+    /// Whether this packet, numbered from 1, is new here.
+    fn add(&mut self, packet: usize) -> bool {
+        let new = self.last != packet;
+        self.last = packet;
+        self.count += new as i64;
+        new
     }
 }
 
 #[derive(Default)]
 struct Heard {
-    mark: String,
+    mark: usize,
     count: i64,
     ms: f64,
-    snr: Vec<f64>,
+    snr: Vec<f32>,
     first: i64,
     last: i64,
     hours: BTreeSet<i64>,
 }
 #[derive(Default)]
 struct Own {
-    packets: HashSet<String>,
+    packets: Distinct,
     kinds: BTreeMap<String, i64>,
     ms: f64,
-    hops: Vec<i64>,
+    least: Option<i64>,
 }
 #[derive(Default)]
 struct Link {
-    marks: (String, String),
-    packets: HashSet<String>,
+    marks: (usize, usize),
+    packets: Distinct,
     seen: i64,
 }
-fn median(v: &mut [f64]) -> Option<f64> {
-    v.sort_by(f64::total_cmp);
+fn median(v: &mut [f32]) -> Option<f32> {
+    v.sort_by(f32::total_cmp);
     v.get(v.len() / 2).copied()
 }
 /// Direction from the station in degrees.
@@ -286,7 +325,7 @@ fn bearing(a: (f64, f64), b: (f64, f64)) -> f64 {
 fn report(l: &Log, db: &Db, net: &str, since: i64, home: Option<(f64, f64)>, now: i64) -> Result<Value> {
     l.flush()?;
     let nodes = members(db, net)?;
-    let mut book = Book { net, nodes: &nodes, found: HashMap::new() };
+    let mut book = Book { net, nodes: &nodes, found: HashMap::new(), numbers: HashMap::new(), marks: vec![] };
     let c = Connection::open_with_flags(&l.path, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
     let from = since / HOUR * HOUR;
 
@@ -319,113 +358,129 @@ fn report(l: &Log, db: &Db, net: &str, since: i64, home: Option<(f64, f64)>, now
         *k = (k.0 + count, k.1 + copies, k.2 + ms);
     }
 
-    let (mut heard, mut own, mut links, mut relays, mut ways) = (HashMap::<String, Heard>::new(), HashMap::<String, Own>::new(), HashMap::<(String, String), Link>::new(), HashMap::<String, HashSet<String>>::new(), HashMap::<Vec<String>, (Vec<String>, i64)>::new());
+    let (mut heard, mut own, mut links) = (HashMap::<usize, Heard>::new(), HashMap::<usize, Own>::new(), HashMap::<(usize, usize), Link>::new());
+    // The longest mark a relay was named by, and its packets; ways by the numbers of their stations.
+    let (mut relays, mut ways) = (HashMap::<usize, (usize, Distinct)>::new(), HashMap::<Box<[u32]>, (Box<str>, i64)>::new());
     let (mut hops, mut marks, mut routes, mut scoped) = (BTreeMap::<i64, i64>::new(), BTreeMap::<usize, i64>::new(), BTreeMap::<String, i64>::new(), 0);
-    let (mut travelled, mut steps, mut unclear) = (HashSet::<String>::new(), 0i64, 0i64);
-    let mut s = c.prepare("SELECT time,kind,packet,source,relay,route,scope,hops,way,links,ms,snr FROM packets WHERE net=? AND time>=? AND ok=1 ORDER BY time")?;
+    let (mut travelled, mut steps, mut unclear) = (Distinct::default(), 0i64, 0i64);
+    let mut s = c.prepare("SELECT time,kind,packet,source,relay,route,scope IS NOT NULL,hops,way,links,ms,snr FROM packets WHERE net=? AND time>=? AND ok=1 ORDER BY packet")?;
     let mut rows = s.query(params![net, since])?;
+    let (mut before, mut packet, mut way, mut pairs) = (String::new(), 0, Vec::<Mark>::new(), Vec::<(Mark, Mark)>::new());
     while let Some(r) = rows.next()? {
-        let (time, kind, packet): (i64, String, Option<String>) = (r.get(0)?, r.get(1)?, r.get(2)?);
-        let (source, relay, route): (Option<String>, Option<String>, Option<String>) = (r.get(3)?, r.get(4)?, r.get(5)?);
-        let (scope, hop, way, told): (Option<String>, Option<i64>, Option<String>, Option<String>) = (r.get(6)?, r.get(7)?, r.get(8)?, r.get(9)?);
-        let (ms, snr): (f64, Option<f64>) = (r.get(10)?, r.get(11)?);
-        let packet = packet.unwrap_or_else(|| time.to_string());
-        scoped += scope.is_some() as i64;
-        if let Some(r) = route {
-            *routes.entry(r).or_default() += 1;
+        let text = |i: usize| r.get_ref(i).ok().and_then(|v| v.as_str().ok());
+        let (time, hop, ms, snr): (i64, Option<i64>, f64, Option<f32>) = (r.get(0)?, r.get(7)?, r.get(10)?, r.get(11)?);
+        match text(2) {
+            Some(p) if p == before => {}
+            p => {
+                packet += 1;
+                before.clear();
+                before.push_str(p.unwrap_or_default());
+            }
+        }
+        scoped += r.get::<_, i64>(6)?;
+        if let Some(r) = text(5) {
+            match routes.get_mut(r) {
+                Some(n) => *n += 1,
+                None => drop(routes.insert(r.into(), 1)),
+            }
         }
         if let Some(h) = hop {
             *hops.entry(h).or_default() += 1;
         }
-        if let Some(m) = relay {
-            let h = heard.entry(book.key(&m)).or_insert_with(|| Heard { mark: m.clone(), first: time, ..Default::default() });
-            // The longest mark says most reliably who it is.
-            if m.len() > h.mark.len() {
-                h.mark = m;
-            }
+        if let Some(m) = text(4) {
+            let m = book.number(m);
+            let h = heard.entry(m.station).or_insert_with(|| Heard { mark: m.mark, first: time, ..Default::default() });
+            h.mark = book.better(h.mark, m.mark);
             h.count += 1;
             h.ms += ms;
             h.snr.extend(snr);
-            h.last = time;
+            h.first = h.first.min(time);
+            h.last = h.last.max(time);
             h.hours.insert(time / HOUR * HOUR);
         }
-        if let Some(s) = source {
-            let o = own.entry(s).or_default();
+        if let Some(s) = text(3) {
+            let o = own.entry(book.number(s).station).or_default();
             o.ms += ms;
-            if o.packets.insert(packet.clone()) {
-                *o.kinds.entry(kind).or_default() += 1;
-                o.hops.extend(hop);
+            o.least = o.least.into_iter().chain(hop).min();
+            if o.packets.add(packet) {
+                *o.kinds.entry(text(1).unwrap_or_default().into()).or_default() += 1;
             }
         }
-        let way: Vec<String> = way.filter(|w| !w.is_empty()).map(|w| w.split(',').map(String::from).collect()).unwrap_or_default();
-        let mut pairs: Vec<(String, String)> = way.windows(2).map(|w| (w[0].clone(), w[1].clone())).collect();
-        pairs.extend(told.iter().flat_map(|t| t.split(',')).filter_map(|p| p.split_once('>')).map(|(a, b)| (a.to_string(), b.to_string())));
+        let told = text(8).filter(|w| !w.is_empty());
+        way.clear();
+        way.extend(told.into_iter().flat_map(|w| w.split(',')).map(|m| book.number(m)));
+        pairs.clear();
+        pairs.extend(way.windows(2).map(|w| (w[0], w[1])));
+        for (a, b) in text(9).into_iter().flat_map(|t| t.split(',')).filter_map(|p| p.split_once('>')) {
+            pairs.push((book.number(a), book.number(b)));
+        }
         if let Some(m) = way.first() {
-            *marks.entry(m.len() / 2).or_default() += 1;
-            travelled.insert(packet.clone());
+            *marks.entry(book.marks[m.mark].len() / 2).or_default() += 1;
+            travelled.add(packet);
         }
         for m in &way {
             steps += 1;
-            unclear += matches!(book.find(m), Who::Several(_)) as i64;
-            relays.entry(book.key(m)).or_default().insert(packet.clone());
+            unclear += m.several as i64;
+            let x = relays.entry(m.station).or_insert_with(|| (m.mark, Distinct::default()));
+            x.0 = book.better(x.0, m.mark);
+            x.1.add(packet);
         }
-        if way.len() > 1 {
-            let names: Vec<String> = way.iter().map(|m| book.key(m)).collect();
-            ways.entry(names).or_insert_with(|| (way.clone(), 0)).1 += 1;
+        if let Some(t) = told.filter(|_| way.len() > 1) {
+            ways.entry(way.iter().map(|m| m.station as u32).collect()).or_insert_with(|| (t.into(), 0)).1 += 1;
         }
-        for (a, b) in pairs {
-            let (ka, kb) = (book.key(&a), book.key(&b));
-            if ka == kb {
+        for (a, b) in &pairs {
+            if a.station == b.station {
                 continue;
             }
-            let turned = ka > kb;
-            let x = links.entry(if turned { (kb, ka) } else { (ka, kb) }).or_insert_with(|| Link { marks: if turned { (b, a) } else { (a, b) }, ..Default::default() });
-            x.packets.insert(packet.clone());
+            let (a, b) = if a.station > b.station { (b, a) } else { (a, b) };
+            let x = links.entry((a.station, b.station)).or_insert_with(|| Link { marks: (a.mark, b.mark), ..Default::default() });
+            x.marks = (book.better(x.marks.0, a.mark), book.better(x.marks.1, b.mark));
+            x.packets.add(packet);
             x.seen += 1;
         }
     }
+    // Only what is shown gets its names; there may be a hundred thousand different ways.
+    fn most<T>(v: impl Iterator<Item = T>, n: usize, by: impl Fn(&T) -> i64) -> Vec<T> {
+        let mut v: Vec<T> = v.collect();
+        v.sort_by_key(|x| std::cmp::Reverse(by(x)));
+        v.truncate(n);
+        v
+    }
+    let name = |b: &Book, i: usize| b.marks[i].clone();
 
     let far = |p: Option<(f64, f64)>| home.zip(p).map(|(h, p)| (crate::decoder::parse::distance(h, p), bearing(h, p)));
-    let mut stations: Vec<Value> = heard.into_iter().map(|(key, mut h)| {
-        let mut v = book.describe(&h.mark);
+    let stations: Vec<Value> = most(heard.into_iter(), 200, |(_, h)| h.count).into_iter().map(|(key, mut h)| {
+        let (key, mark) = (name(&book, key), name(&book, h.mark));
+        let mut v = book.describe(&mark);
         let place = match book.find(&key) { Who::One { node, .. } => node.place, _ => None };
         let (km, course) = far(place).unzip();
         // Of the hours in which it could have been heard since it first was.
         let could = enough.range(h.first / HOUR * HOUR..).count();
         let was = h.hours.intersection(&enough).count();
-        let best = h.snr.iter().copied().fold(None, |m: Option<f64>, x| Some(m.map_or(x, |m| m.max(x))));
+        let best = h.snr.iter().copied().reduce(f32::max);
         for (k, x) in [("key", json!(key)), ("count", json!(h.count)), ("ms", json!(h.ms.round())), ("snr", json!(median(&mut h.snr))), ("best", json!(best)), ("first", json!(h.first)), ("last", json!(h.last)), ("km", json!(km)), ("course", json!(course)), ("could", json!(could)), ("was", json!(was))] {
             v[k] = x;
         }
         v
     }).collect();
-    let by = |v: &mut Vec<Value>, k: &str, n: usize| { v.sort_by(|a, b| b[k].as_f64().unwrap_or(0.0).total_cmp(&a[k].as_f64().unwrap_or(0.0))); v.truncate(n); };
-    by(&mut stations, "count", 200);
-    let mut senders: Vec<Value> = own.into_iter().map(|(id, o)| {
+    let senders: Vec<Value> = most(own.into_iter(), 60, |(_, o)| o.ms as i64).into_iter().map(|(id, o)| {
+        let id = name(&book, id);
         let mut v = book.describe(&id);
         let place = match book.find(&id) { Who::One { node, .. } => node.place, _ => None };
-        v["packets"] = json!(o.packets.len());
-        v["ms"] = json!(o.ms.round());
-        v["kinds"] = json!(o.kinds);
-        v["least"] = json!(o.hops.iter().min());
-        v["km"] = json!(far(place).map(|f| f.0));
+        for (k, x) in [("packets", json!(o.packets.count)), ("ms", json!(o.ms.round())), ("kinds", json!(o.kinds)), ("least", json!(o.least)), ("km", json!(far(place).map(|f| f.0)))] {
+            v[k] = x;
+        }
         v
     }).collect();
-    by(&mut senders, "ms", 60);
-    let mut important: Vec<Value> = relays.into_iter().map(|(key, p)| {
-        let mut v = book.describe(&key);
-        v["key"] = json!(key);
-        v["packets"] = json!(p.len());
-        v["share"] = json!(p.len() as f64 / travelled.len().max(1) as f64);
+    let important: Vec<Value> = most(relays.into_iter(), 60, |(_, x)| x.1.count).into_iter().map(|(key, (mark, p))| {
+        let mut v = book.describe(&name(&book, mark));
+        v["key"] = json!(book.marks[key]);
+        v["packets"] = json!(p.count);
+        v["share"] = json!(p.count as f64 / travelled.count.max(1) as f64);
         v
     }).collect();
-    by(&mut important, "packets", 60);
-    let mut edges: Vec<Value> = links.into_values().map(|x| json!({"a": book.describe(&x.marks.0), "b": book.describe(&x.marks.1), "packets": x.packets.len(), "seen": x.seen})).collect();
-    // Equal ones stay in the same order from call to call.
-    edges.sort_by_cached_key(|e| (std::cmp::Reverse(e["seen"].as_i64()), e["a"]["mark"].to_string(), e["b"]["mark"].to_string()));
-    by(&mut edges, "packets", 400);
-    let mut often: Vec<Value> = ways.into_values().map(|(w, n)| json!({"way": w.iter().map(|m| book.describe(m)).collect::<Vec<_>>(), "count": n})).collect();
-    by(&mut often, "count", 30);
+    let edges: Vec<Value> = most(links.into_values(), 400, |x| x.packets.count << 24 | x.seen).into_iter().map(|x| json!({"a": book.describe(&name(&book, x.marks.0)), "b": book.describe(&name(&book, x.marks.1)), "packets": x.packets.count, "seen": x.seen})).collect();
+    let often: Vec<Value> = most(ways.into_values(), 30, |w| w.1).into_iter().map(|(w, n)| json!({"way": w.split(',').map(|m| book.describe(m)).collect::<Vec<_>>(), "count": n})).collect();
 
     // Repeaters that share the first byte, which many paths still use.
     let mut same: BTreeMap<&str, Vec<&Node>> = BTreeMap::new();
@@ -450,25 +505,26 @@ fn report(l: &Log, db: &Db, net: &str, since: i64, home: Option<(f64, f64)>, now
         "bands": bands.iter().map(|(m, b)| json!({"mhz": m, "secs": b.0, "ms": b.1, "count": b.2})).collect::<Vec<_>>(),
         "hours": hours.into_values().collect::<Vec<_>>(),
         "kinds": kinds.into_iter().map(|(k, v)| json!({"kind": k, "count": v.0, "copies": v.1, "ms": v.2})).collect::<Vec<_>>(),
-        "hops": hops, "marks": marks, "routes": routes, "scoped": scoped, "stations": stations, "senders": senders, "important": important, "travelled": travelled.len(),
+        "hops": hops, "marks": marks, "routes": routes, "scoped": scoped, "stations": stations, "senders": senders, "important": important, "travelled": travelled.count,
         "links": edges, "ways": often, "unclear": if steps > 0 { unclear as f64 / steps as f64 } else { 0.0 }, "same": same,
         "fresh": fresh.iter().take(40).map(|n| short(n)).collect::<Vec<_>>(), "silent": silent.iter().take(40).map(|n| short(n)).collect::<Vec<_>>(), "members": nodes.len(),
     }))
 }
 
 type Kept = Mutex<HashMap<(String, i64), (i64, Arc<Value>)>>;
-/// The report of the last `minutes`, computed at most once a minute.
+/// The report of the last `minutes`. A day is computed at most once a minute, two weeks every quarter of an hour.
 pub fn read(db: &Db, net: &str, minutes: i64, home: Option<(f64, f64)>) -> Result<Arc<Value>> {
     static KEPT: OnceLock<Kept> = OnceLock::new();
     let kept = KEPT.get_or_init(Default::default);
     let (now, key) = (now_ms(), (net.to_string(), minutes));
+    let fresh = |minutes: i64| (minutes * 60_000 / 1_440).max(60_000);
     let mut k = kept.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some((_, v)) = k.get(&key).filter(|(t, _)| now - t < 60_000) {
+    if let Some((_, v)) = k.get(&key).filter(|(t, _)| now - t < fresh(minutes)) {
         return Ok(v.clone());
     }
     // Held meanwhile, so that several visitors do not compute the same.
     let v = Arc::new(report(LOG.get().context("the statistics are not available")?, db, net, now - minutes * 60_000, home, now)?);
-    k.retain(|_, (t, _)| now - *t < 60_000);
+    k.retain(|(_, m), (t, _)| now - *t < fresh(*m));
     k.insert(key, (now, v.clone()));
     Ok(v)
 }
@@ -534,6 +590,7 @@ mod tests {
         assert_eq!((link["a"]["name"].as_str(), link["b"]["name"].as_str(), link["packets"].as_i64(), link["seen"].as_i64()), (Some("North"), Some("Mid"), Some(4), Some(5)));
         assert_eq!((v["important"][0]["name"].as_str(), v["important"][0]["packets"].as_i64()), (Some("North"), Some(5)), "found by the short mark as well");
         let several = v["important"].as_array().unwrap().iter().find(|x| x["mark"] == "bb").unwrap();
+        assert!(!v["important"].as_array().unwrap().iter().any(|x| x["sure"] == false), "aa and aa11 are the same station, and the longer mark is certain");
         assert_eq!(several["several"].as_i64(), Some(2), "nobody guesses which of the two");
         assert!(v["important"].as_array().unwrap().iter().any(|x| x["mark"] == "cc" && x["id"].is_null()), "a phone passes nothing on");
         let south = v["stations"].as_array().unwrap().iter().find(|x| x["name"] == "South").unwrap();
@@ -541,6 +598,22 @@ mod tests {
         assert_eq!((v["routes"]["direct"].as_i64(), v["travelled"].as_i64()), (Some(1), Some(6)));
         assert_eq!((v["same"][0]["mark"].as_str(), v["same"][0]["long"].as_bool()), (Some("bb"), Some(false)));
         assert_eq!(v["ways"][0]["count"].as_i64(), Some(4));
+        let _ = std::fs::remove_file(p);
+    }
+    #[test]
+    fn one_byte_is_not_certain() {
+        let (l, p) = log();
+        let db = Db::memory().unwrap();
+        node(&db, "aa11", "North", "Repeater", 52.0);
+        node(&db, "bb22", "Mid", "Repeater", 51.5);
+        let t = 1_000 * HOUR;
+        l.add(&sent(json!({"frame": "1", "packet": "1", "hops": 2, "path": ["aa", "bb22"], "relay": "bb22"})), t);
+        let v = report(&l, &db, "meshcore", t, None, t + HOUR).unwrap();
+        for end in ["a", "b"] {
+            let x = &v["links"][0][end];
+            assert_eq!(x["sure"] == true, x["name"] == "Mid", "{x}");
+        }
+        assert_eq!(v["important"].as_array().unwrap().iter().filter(|x| x["sure"] == false).count(), 1);
         let _ = std::fs::remove_file(p);
     }
 }

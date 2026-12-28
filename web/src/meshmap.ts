@@ -22,8 +22,9 @@ export function useMeshWays(map: { current: L.Map | null }, minutes: number | nu
   useEffect(() => {
     const m = map.current;
     if (!on || !m) return;
-    const g = L.layerGroup().addTo(m), hue = NETS[net]?.hue ?? '#7aa2ff', name = (w: Who) => `${w.name || w.id}${w.sure === false ? ' ?' : ''}`;
-    let live = true;
+    // The other shapes share one canvas; a layer of its own stays on top and can be clicked.
+    const over = L.svg({ padding: 0.5 }), g = L.layerGroup().addTo(m), hue = NETS[net]?.hue ?? '#7aa2ff', name = (w: Who) => `${w.name || w.id}${w.sure === false ? ' ?' : ''}`;
+    let live = true, first = true;
     const load = async () => {
       const r = await api<Report>('GET', `/mesh/report?net=${net}&minutes=${Math.min(20160, Math.max(1440, minutes ?? 0))}`).catch((e) => { say(e.message); return null; });
       if (!live || !r) return;
@@ -35,17 +36,20 @@ export function useMeshWays(map: { current: L.Map | null }, minutes: number | nu
       const lines = drawable(r);
       for (const l of lines) {
         const a = l.a as Who & { lat: number; lon: number }, b = l.b as typeof a;
-        L.polyline([[a.lat, a.lon], [b.lat, b.lon]], { color: hue, weight: 1.5 + 6 * l.part, opacity: 0.35 + 0.5 * l.part, dashArray: l.sure ? undefined : '4 7' })
+        L.polyline([[a.lat, a.lon], [b.lat, b.lon]], { renderer: over, color: hue, weight: 1.5 + 6 * l.part, opacity: 0.35 + 0.5 * l.part, dashArray: l.sure ? undefined : '4 7' })
           .bindPopup(() => box(line('strong', `${name(a)} ↔ ${name(b)}`), line('p', `${l.packets.toLocaleString(lang.value)} ${tr('mePackets')}, ${Math.round(m.distance([a.lat, a.lon], [b.lat, b.lon]) / 1000)} km`), ...(l.sure ? [] : [line('small', tr('meMaybe'))]))).addTo(g);
       }
       const top = Math.max(1e-9, ...r.important.map((s) => s.share)), known = r.important.filter(placed);
       for (const s of [...known].reverse())
-        L.circleMarker([s.lat, s.lon], { radius: 4 + 12 * Math.sqrt(s.share / top), color: hue, weight: 2, fillColor: hue, fillOpacity: 0.35, dashArray: s.sure === false ? '3 4' : undefined })
+        L.circleMarker([s.lat, s.lon], { renderer: over, radius: 4 + 12 * Math.sqrt(s.share / top), color: hue, weight: 2, fillColor: hue, fillOpacity: 0.35, dashArray: s.sure === false ? '3 4' : undefined })
           .bindTooltip(name(s), { direction: 'top' }).bindPopup(() => box(line('strong', name(s)), line('p', `${percent(s.share)} ${tr('meOfWays')} (${s.packets.toLocaleString(lang.value)})`), ...(s.sure === false ? [line('small', tr('meMaybe'))] : []))).addTo(g);
       if (!lines.length && !known.length) say(tr('meNoWays'));
+      // From far away the network would be one spot.
+      else if (first && m.getZoom() < 8) m.fitBounds(L.latLngBounds([...lines.flatMap((l) => [l.a, l.b]), ...known].map((s) => [s.lat!, s.lon!] as [number, number])).pad(0.1), { maxZoom: 11 });
+      first = false;
     };
     void load();
     const t = every(120_000, load);
-    return () => { live = false; t(); g.remove(); };
+    return () => { live = false; t(); g.remove(); over.remove(); };
   }, [on, net, minutes, lang.value]);
 }
