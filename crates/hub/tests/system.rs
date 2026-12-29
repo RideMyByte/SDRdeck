@@ -30,7 +30,7 @@ async fn start_with(plugins: &std::path::Path) -> (SocketAddr, String, Shared) {
     let code = auth.setup_code().unwrap();
     let decoders = decoder::Decoders::start(plugins, "/nonexistent".as_ref(), edge.clone(), receivers.clone(), events.clone(), db.clone()).unwrap();
     let planner = planner::Planner::new(&std::env::temp_dir().join(format!("sdrdeck-system-{}", std::process::id())), "/nonexistent".as_ref(), db.clone()).unwrap();
-    let app = Arc::new(App { planner, compare: Default::default(), probe: Default::default(), db, edge, receivers, events, auth, decoders, signals: Default::default(), listeners: Default::default(), reference: Default::default(), mqtt_error: Default::default(), survey_left: Default::default() });
+    let app = Arc::new(App { planner, compare: Default::default(), balloons: Default::default(), probe: Default::default(), db, edge, receivers, events, auth, decoders, signals: Default::default(), listeners: Default::default(), reference: Default::default(), mqtt_error: Default::default(), survey_left: Default::default() });
     planner::start(app.clone());
     let _ = app.signals.set(signals::start(app.clone()));
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -226,7 +226,7 @@ async fn the_public_entrance_only_lets_people_listen() {
     // Nothing but the simple view, not even with the cookie of the administrator.
     let (s, _, t) = http(p, "GET", "/state", &admin, Value::Null).await;
     assert!(s == 200 && t.contains("Open ears") && t.contains("\"role\":\"public\"") && !t.contains("Private") && !t.contains("51."), "{t}");
-    for path in ["/settings", "/users", "/events", "/events.csv", "/today", "/positions", "/decoders", "/check", "/planner", "/receptions", "/recordings/1/audio.ogg", "/bookmarks", "/learned", "/calls", "/backups", "/compare", "/places", "/pictures/a.jpg", "/health"] {
+    for path in ["/settings", "/users", "/events", "/events.csv", "/today", "/positions", "/decoders", "/check", "/planner", "/receptions", "/recordings/1/audio.ogg", "/bookmarks", "/learned", "/calls", "/backups", "/compare", "/sondes/search", "/places", "/pictures/a.jpg", "/health"] {
         assert_eq!(http(p, "GET", path, &admin, Value::Null).await.0, 404, "{path}");
     }
     for path in ["/login", "/setup", "/settings", "/planner", "/decoders/run"] {
@@ -383,7 +383,7 @@ async fn restricted_results_stay_with_administrators() {
     until(&mut own, "own result", |_, v| v.to_string().contains(MARK).then_some(())).await;
     let paths = [
         "/state", "/health", "/settings", "/users", "/decoders", "/check", "/compare", "/probe", "/coverage", "/interference", "/events", "/events?limit=100", "/events?q=DB0SECRET", "/events?category=pager", "/events?unverified=true",
-        "/events.csv", "/events.jsonl", "/today", "/situation", "/points", "/backups", "/mesh", "/sondes", "/positions", "/positions/hours", "/bookmarks", "/calls", "/calls.csv", "/calls/DB0SECRET",
+        "/events.csv", "/events.jsonl", "/today", "/situation", "/points", "/backups", "/mesh", "/sondes", "/sondes/search", "/positions", "/positions/hours", "/bookmarks", "/calls", "/calls.csv", "/calls/DB0SECRET",
         "/places", "/radio", "/stations?low=466000000&high=467000000", "/stations/at?freq=466075000", "/dab", "/schedule", "/propagation", "/planner", "/feed", "/receptions", "/receivers", "/satmaps", "/infos", "/basemap", "/machine",
     ];
     let (_, _, seen) = http(a, "GET", "/events?limit=100", &admin, Value::Null).await;

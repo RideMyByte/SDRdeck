@@ -30,6 +30,11 @@ fn near(a: i64, b: f64) -> bool {
     (a as f64 - b).abs() < SAME_HZ
 }
 impl Places {
+    /// The antenna has changed: what could not be read may be readable now.
+    pub fn retry(&mut self) {
+        self.rest.clear();
+        self.now.retain(|p| p.good.is_some());
+    }
     /// `news` tells when the decoder had its last message on a frequency, `taken` where others of its
     /// kind are already successful. Returns whether something changed.
     pub fn update(&mut self, h: &Hunt, signals: &[Signal], taken: &[f64], news: impl Fn(i64) -> Option<i64>, now: i64) -> bool {
@@ -90,6 +95,17 @@ mod tests {
         // Somebody else reads it already.
         assert!(p.update(&h, &v, &[405.3e6], |_| None, 2000));
         assert_eq!(at(&p), [403_900_000, 402_700_000]);
+    }
+    #[test]
+    fn another_antenna_is_a_new_chance() {
+        let (mut p, h) = (Places::default(), Hunt { most: 1, ..hunt() });
+        let v = [signal(402.0e6, 5e3, 30.0)];
+        p.update(&h, &v, &[], |_| None, 0);
+        p.update(&h, &v, &[], |_| None, PATIENCE_MS + 1);
+        assert!(!p.update(&h, &v, &[], |_| None, PATIENCE_MS + 2), "left alone for a while");
+        p.retry();
+        assert!(p.update(&h, &v, &[], |_| None, PATIENCE_MS + 3));
+        assert_eq!(at(&p), [402_000_000]);
     }
     #[test]
     fn unreadable_signals_make_room_and_readable_ones_stay() {

@@ -6,6 +6,7 @@ import { focus, mapMinutes } from './focus';
 import { ago, freqText, kmText, phase } from './format';
 import { lang, tr } from './i18n';
 import { api, events, hear } from './state';
+import { Balloons } from './balloons';
 import { Places } from './places';
 import { Icon } from './symbols';
 import { every } from './poll';
@@ -33,6 +34,7 @@ export function Sondes() {
     <section class="panel sondes">
       <div class="title"><h2>{tr('c_sonde')}</h2></div>
       <Places of="sonde" />
+      <Balloons />
       <p class="muted">{tr('soHint')}</p>
       {!list ? <p class="muted">{tr('loading')}</p> : !list.length ? <p class="muted">{tr('soNone')}</p> : <ul class="plain">{list.map((s) => {
         const p = phase(s, now), km = distanceTo(s);

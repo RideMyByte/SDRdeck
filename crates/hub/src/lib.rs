@@ -9,6 +9,7 @@ pub mod calls;
 pub mod dab;
 pub mod check;
 pub mod clock;
+pub mod balloons;
 pub mod compare;
 pub mod probe;
 pub mod db;
@@ -54,6 +55,7 @@ pub struct App {
     pub decoders: decoder::Decoders,
     pub planner: planner::Planner,
     pub compare: compare::Compare,
+    pub balloons: balloons::Balloons,
     pub probe: probe::Probe,
     /// Filled once the application is running.
     pub signals: std::sync::OnceLock<tokio::sync::watch::Receiver<signals::Report>>,

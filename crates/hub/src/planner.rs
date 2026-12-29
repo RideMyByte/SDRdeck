@@ -624,7 +624,7 @@ pub fn start(app: Arc<App>) {
                 }
             };
             let here = app.edge.status().borrow().device.tuning.center;
-            if here != center || app.decoders.anybody() || listener::searching() || crate::compare::BUSY.load(std::sync::atomic::Ordering::Relaxed) {
+            if here != center || app.decoders.anybody() || listener::searching() || crate::compare::BUSY.load(std::sync::atomic::Ordering::Relaxed) || app.balloons.busy() {
                 (center, used) = (here, now);
             }
             let next = jobs.iter().find(|j| j.auto && !j.soft).map(|j| (j.start, j.end));
@@ -723,7 +723,11 @@ async fn visit(app: &Arc<App>, j: Job, retune: bool) -> bool {
         let st = app.edge.status().borrow().device.clone();
         app.edge.tune(station::plan(&Settings::load(&app.db), &st, j.freq));
     }
-    over(app, &j).await;
+    if crate::balloons::concerns(j.freq) {
+        tokio::select! { _ = over(app, &j) => {}, _ = crate::balloons::accompany(app, &j.key) => {} }
+    } else {
+        over(app, &j).await;
+    }
     let stopped = app.planner.busy.send_replace(None).is_none();
     finish(app, j, retune, before, stopped)
 }

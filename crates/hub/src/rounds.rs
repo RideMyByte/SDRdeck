@@ -156,7 +156,7 @@ pub fn start(app: Shared) {
             if now < settled {
                 continue;
             }
-            let (heard, night) = (app.decoders.anybody(), s.rounds && is_night(hour(), s.rounds_from, s.rounds_to));
+            let (heard, night) = (app.decoders.anybody() || app.balloons.busy(), s.rounds && is_night(hour(), s.rounds_from, s.rounds_to));
             if let Some(r) = &mut round {
                 watch(&app, r);
                 if here != ours || heard {

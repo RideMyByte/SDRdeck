@@ -90,6 +90,7 @@ pub fn router(app: Shared, web: &std::path::Path) -> Router {
         .route("/mesh/report", get(mesh_report))
         .route("/mesh/share", get(mesh_share).post(try_mesh_share))
         .route("/sondes", get(sondes))
+        .route("/sondes/search", get(balloon_state).post(balloon_start).delete(balloon_stop))
         .route("/positions", get(positions))
         .route("/positions/hours", get(position_hours))
         .route("/sensors", get(sensors))
@@ -473,6 +474,21 @@ async fn sondes(State(a): State<Shared>, h: HeaderMap, Query(s): Query<Since>) -
     user(&a, &h, Role::Guest)?;
     let since = now_ms() - s.minutes.unwrap_or(10_080).clamp(1, 1_051_200) * 60_000;
     Ok(Json(blocking(move || a.events.sondes(since)).await?))
+}
+/// The search for balloons over all antennas.
+async fn balloon_state(State(a): State<Shared>, h: HeaderMap) -> Result<Json<crate::balloons::Search>> {
+    user(&a, &h, Role::Guest)?;
+    Ok(Json(a.balloons.get()))
+}
+async fn balloon_start(State(a): State<Shared>, h: HeaderMap) -> Result {
+    user(&a, &h, Role::Admin)?;
+    crate::balloons::start(&a).map_err(|e| ApiError(StatusCode::BAD_REQUEST, e.to_string()))?;
+    Ok(Json(json!({"ok": true})))
+}
+async fn balloon_stop(State(a): State<Shared>, h: HeaderMap) -> Result {
+    user(&a, &h, Role::Admin)?;
+    a.balloons.stop();
+    Ok(Json(json!({"ok": true})))
 }
 #[derive(Deserialize)]
 struct Period {

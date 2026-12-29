@@ -254,6 +254,11 @@ impl Decoders {
             self.refresh();
         }
     }
+    /// The antenna has changed, see `hunt::Places::retry`.
+    pub fn retry(&self) {
+        self.0.wishes.lock().unwrap().hunts.values_mut().for_each(hunt::Places::retry);
+        self.refresh();
+    }
     /// Is this one running because somebody started it?
     pub fn is_manual(&self, id: &str, freq: f64) -> bool {
         self.0.wishes.lock().unwrap().manual.contains(&(id.into(), freq.round() as i64))
