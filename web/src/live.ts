@@ -16,7 +16,7 @@ export const lasts = (category: string) => (LASTS[category] ?? 10) * 1000;
 const LATE = 3000;
 /** More rings at a time only cost battery. */
 const MOST = 80;
-interface Place { category: string; source: string; time: number; lat: number; lon: number; locator?: string | null; net?: string | null }
+export interface Place { category: string; source: string; time: number; lat: number; lon: number; locator?: string | null; net?: string | null }
 type Ring = { m: L.Marker; end: number };
 
 export function useLive(map: { current: L.Map | null }, on: boolean, places: Map<string, Place>, hue: (p: Place) => string, hidden: (kind: string) => boolean) {

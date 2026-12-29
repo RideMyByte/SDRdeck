@@ -338,6 +338,12 @@ check(r.ok, 'the first account can be set up');
   await rings.nth(3).waitFor(); check(await own.locator('path.passing').count() === 2, 'rings around what was just heard, and the way of a packet');
   await own.waitForTimeout(6800);
   check(await rings.count() === 1 && await rings.getAttribute('data-of') === 'aprs|S501' && await own.locator('path.passing').count() === 0, 'the ring of a station that seldom sends stays longest');
+  // Sensors do not say where they are, so the station itself shows them.
+  await arrive({ type: 'event', event: { ...entry(510, 'sensor', 'x'), source: 'Garden 7', time: Date.now(), lat: null, lon: null, data: { temperature_F: 44.96, humidity: 90, battery_ok: 0 } } });
+  check(await own.locator('.flash[data-of="sensor|Garden 7"]').waitFor({ timeout: 5000 }).then(() => true, () => false) && await own.locator('.mark.home b').innerText() === '1', 'a sensor without a place gets its ring at the station');
+  await own.locator('.mark.home').click({ force: true });
+  check(await own.locator('.leaflet-popup .sensors li').first().waitFor({ timeout: 5000 }).then(() => true, () => false) && /Garden 7\s+7\.2 °C · 90 % · battery low/.test(await own.locator('.leaflet-popup .sensors').innerText()), 'and the window of the station says what it measured');
+  await own.locator('.leaflet-popup-close-button').click();
   if (process.env.PAGES) { await own.setViewportSize({ width: 1300, height: 844 }); await own.waitForTimeout(1200); await own.screenshot({ path: `${process.env.PAGES}/ways.png` }); await own.setViewportSize({ width: 390, height: 844 }); }
   // Sharing is off until somebody fills in the region.
   await own.evaluate(() => { location.hash = '#/decoders/setup'; }); const form = own.locator('.share-mesh'); await form.waitFor();

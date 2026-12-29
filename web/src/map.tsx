@@ -4,7 +4,7 @@ import 'leaflet/dist/leaflet.css';
 import { signal } from '@preact/signals';
 import { beaconMode, type Station } from './markers';
 import { Icon, NETS, PATHS, symbolOf, type Symbol } from './symbols';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { distanceTo, HUE, hueOf } from './events';
 import { dataMode, square, type Mode } from './bands';
 import { query, type Call } from './calls';
@@ -14,7 +14,8 @@ import { SPANS, spanName, Timeline } from './timeline';
 import { ago, freqText, kmText } from './format';
 import { category, lang, tr } from './i18n';
 import { pointed, useMeshWays, wayInfo } from './meshmap';
-import { useLive } from './live';
+import { useLive, type Place } from './live';
+import { atHome, sensors, useCount, useSensors } from './sensors';
 import { smoothWheel } from './smooth';
 import { clubs, showClubs, useClubs } from './clubs';
 import { network, NETWORKS } from './network';
@@ -129,6 +130,7 @@ export function MapPage() {
   const box = useRef<HTMLDivElement>(null);
   const layer = useRef<L.LayerGroup | null>(null);
   const map = useRef<L.Map | null>(null);
+  const tower = useRef<L.Marker | null>(null);
   const shapes = useRef(new Map<string, Shape>());
 
   useEffect(() => {
@@ -138,7 +140,7 @@ export function MapPage() {
     m.on('moveend', () => (last = { center: m.getCenter(), zoom: m.getZoom() }));
     L.control.scale({ imperial: false }).addTo(m);
     if (home) {
-      L.marker(home, { icon: L.divIcon({ className: 'mark home', html: `<i>${svg('tower')}</i>`, iconSize: [32, 32] }), zIndexOffset: 1000 }).bindTooltip(info.value!.name, { direction: 'top', offset: [0, -16] }).addTo(m);
+      tower.current = window_(L.marker(home, { icon: L.divIcon({ className: 'mark home', html: `<i>${svg('tower')}</i><b></b>`, iconSize: [32, 32] }), zIndexOffset: 1000 }), atHome).bindTooltip(info.value!.name, { direction: 'top', offset: [0, -16] }).addTo(m);
       for (const r of [50, 100, 200, 400]) L.circle(home, { radius: r * 1000, color: '#ffb24a', weight: 1, opacity: 0.35, fill: false, interactive: false }).addTo(m);
     }
     layer.current = L.layerGroup().addTo(m);
@@ -191,7 +193,10 @@ export function MapPage() {
   }, [minutes.value, until.value]);
 
   useMeshWays(map, minutes.value);
-  useLive(map, until.value === null && !book.value, places.value, (p) => hueOf(p.category, p.net), (k) => hiddenCats.peek().has(k));
+  // What does not say where it is, is shown at the station itself.
+  const here = useSensors(minutes.value, until.value), living = useMemo(() => new Map<string, Place>([...places.value, ...here]), [places.value, here]);
+  useCount(tower, hiddenCats.value.has('sensor') || book.value);
+  useLive(map, until.value === null && !book.value, living, (p) => hueOf(p.category, p.net), (k) => hiddenCats.peek().has(k));
   useClubs(map, showClubs.value && !book.value);
   const [found, setFound] = useState(0);
   useEffect(() => {
@@ -315,7 +320,7 @@ export function MapPage() {
     }
   }, [places.value, all.length, hiddenCats.value, book.value, people.value, fixed.value, sites.value, lang.value, until.value, strength.value]);
 
-  const cats = [...new Set(all.map(kindOf))].sort();
+  const drawn = [...new Set(all.map(kindOf))].sort(), cats = [...new Set([...drawn, ...(sensors.value.length ? ['sensor'] : [])])].sort();
   return (
     <div class="mapwrap">
       <div class="map" ref={box} />
@@ -328,7 +333,7 @@ export function MapPage() {
         <LayerChip />
         {!book.value && cats.map((c) => (
           <button key={c} class="chip" aria-pressed={!hiddenCats.value.has(c)} style={{ '--hue': hueOf(...(c.split(':') as [string, string?])) }} onClick={() => { const s = new Set(hiddenCats.value); if (!s.delete(c)) s.add(c); hiddenCats.value = s; }}>
-            <Icon of={symbolOf(c.split(':')[0], null, c.split(':')[1])} />{kindName(c)} <small>{all.filter((p) => kindOf(p) === c).length}</small>
+            <Icon of={symbolOf(c.split(':')[0], null, c.split(':')[1])} />{kindName(c)} <small>{all.filter((p) => kindOf(p) === c).length + (c === 'sensor' ? sensors.value.length : 0)}</small>
           </button>))}
         {!book.value && <button class="chip" aria-pressed={fixed.value} style={{ '--hue': HUE.voice }} onClick={() => (fixed.value = !fixed.value)}><Icon of="tower" />{tr('mapFixed')}</button>}
         {!book.value && clubs.value.length > 0 && <button class="chip" aria-pressed={showClubs.value} style={{ '--hue': HUE.spot }} onClick={() => (showClubs.value = !showClubs.value)}><Icon of="person" />{tr('mapClubs')}</button>}
@@ -338,7 +343,7 @@ export function MapPage() {
         {book.value && <input type="search" value={wanted.value} placeholder={tr('searchBook')} aria-label={tr('searchBook')} onInput={(e) => (wanted.value = e.currentTarget.value)} />}
         {book.value && <output class="found">{people.value.length} / {found} {tr('onTheMap')}</output>}
       </div>
-      <Layers map={map} until={until.value} kinds={book.value ? [] : [...cats.map((c): [string, string] => [c, kindName(c)]), ...(fixed.value ? [['fixed', tr('mapFixed')] as [string, string]] : [])]} />
+      <Layers map={map} until={until.value} kinds={book.value ? [] : [...drawn.map((c): [string, string] => [c, kindName(c)]), ...(fixed.value ? [['fixed', tr('mapFixed')] as [string, string]] : [])]} />
       {!book.value && <LiveLog raised={timeline.value} hidden={hiddenCats.value} show={(e) => {
         const m = map.current, key = `p${kindOf({ category: e.category, net: e.data?.net })}|${e.source}`, s = shapes.current.get(key) ?? shapes.current.get(`${key}|dot`);
         if (!m) return;

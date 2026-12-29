@@ -92,6 +92,7 @@ pub fn router(app: Shared, web: &std::path::Path) -> Router {
         .route("/sondes", get(sondes))
         .route("/positions", get(positions))
         .route("/positions/hours", get(position_hours))
+        .route("/sensors", get(sensors))
         .route("/bookmarks", get(bookmarks).post(add_bookmark))
         .route("/bookmarks/{id}", delete(remove_bookmark))
         .route("/learned", get(learned).post(learn))
@@ -490,6 +491,15 @@ async fn positions(State(a): State<Shared>, h: HeaderMap, Query(s): Query<Period
     let since = until.min(now_ms()).saturating_sub(s.minutes.unwrap_or(60).clamp(1, 10_080) * 60_000);
     let v = blocking(move || a.events.positions(since, until)).await?;
     Ok(Json(v.into_iter().filter(|e| !hide.iter().any(|d| e["decoder"] == **d)).collect()))
+}
+
+/// Sensors without a place, for the station itself on the map.
+async fn sensors(State(a): State<Shared>, h: HeaderMap, Query(s): Query<Period>) -> Result<Json<Vec<Value>>> {
+    let u = user(&a, &h, Role::Guest)?;
+    let hide = hidden(&a, &u);
+    let until = s.until.unwrap_or(i64::MAX);
+    let since = until.min(now_ms()).saturating_sub(s.minutes.unwrap_or(60).clamp(1, 10_080) * 60_000);
+    Ok(Json(blocking(move || a.events.placeless(since, until, &hide)).await?))
 }
 
 /// Stream all matching events page by page so that large exports need little memory.

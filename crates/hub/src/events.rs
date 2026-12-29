@@ -379,6 +379,40 @@ impl Events {
         Ok(order.into_iter().filter_map(|k| map.remove(&k)).collect())
     }
 
+    /// Sensors that do not say where they are, each with what it said last and how often it was heard. Newest first.
+    pub fn placeless(&self, since: i64, until: i64, hidden: &[String]) -> Result<Vec<Value>> {
+        let mut map: HashMap<String, (Event, i64)> = HashMap::new();
+        let mut note = |e: Event, n: i64| {
+            let Some(source) = e.source.clone().filter(|_| !hidden.contains(&e.decoder)) else { return };
+            match map.get_mut(&source) {
+                Some(x) if x.0.time >= e.time => x.1 += n,
+                Some(x) => *x = (e, x.1 + n),
+                None => _ = map.insert(source, (e, n)),
+            }
+        };
+        self.unsaved().into_iter().filter(|e| e.category == "sensor" && e.valid && e.lat.is_none() && (since..until).contains(&e.time)).for_each(|e| note(e, 1));
+        let c = self.db.conn();
+        // With max(), the other columns are those of the newest row.
+        let mut s = c.prepare_cached(
+            "SELECT max(time),decoder,freq,source,name,snr,text,data,count(*) FROM events
+             WHERE time>=? AND time<? AND category='sensor' AND lat IS NULL AND valid=1 AND source IS NOT NULL GROUP BY source,decoder ORDER BY 1 DESC LIMIT 500",
+        )?;
+        let stored = s.query_map([since, until], |r| {
+            let e = Event {
+                time: r.get(0)?, category: "sensor".into(), decoder: r.get(1)?, freq: r.get(2)?, source: r.get(3)?, name: r.get(4)?, snr: r.get(5)?, valid: true, text: r.get(6)?,
+                data: serde_json::from_str(&r.get::<_, String>(7)?).unwrap_or_default(), ..Default::default()
+            };
+            Ok((e, r.get(8)?))
+        })?;
+        for x in stored {
+            let (e, n) = x?;
+            note(e, n);
+        }
+        let mut v: Vec<_> = map.into_values().collect();
+        v.sort_by_key(|(e, _)| -e.time);
+        Ok(v.into_iter().map(|(e, n)| serde_json::json!({"source": e.source, "decoder": e.decoder, "time": e.time, "freq": e.freq, "text": e.text, "data": e.data, "count": n})).collect())
+    }
+
     /// Every weather balloon once: what it said last and what its flight was like.
     pub fn sondes(&self, since: i64) -> Result<Vec<Value>> {
         struct Flight {
@@ -523,6 +557,19 @@ mod tests {
         assert_eq!((s[0]["type"].as_str(), s[0]["count"].as_i64(), s[0]["top"].as_f64(), s[0]["alt"].as_f64(), s[0]["climb"].as_f64()), (Some("RS41-SGP"), Some(4), Some(31_000.0), Some(9_000.0), Some(-12.0)));
         assert_eq!(s[0]["curve"].as_array().unwrap().len(), 2, "one point per minute");
         assert!(v.sondes(now + 3_600_000).unwrap().is_empty());
+    }
+    #[test]
+    fn sensors_without_a_place_are_summed_up() {
+        let v = Events::new(Db::memory().unwrap());
+        let now = now_ms();
+        let e = |ago: i64, source: &str, t: f64, pos| Event { category: "sensor".into(), data: serde_json::json!({"temperature_C": t}), ..ev(now - ago, source, &format!("{t}"), pos) };
+        for x in [e(300_000, "A", 1.0, None), e(1_000, "A", 3.0, None), e(200_000, "A", 2.0, None), e(9_000, "B", 5.0, None), e(9_000, "C", 6.0, Some((51.0, 7.0))), ev(now, "D", "no sensor", None)] {
+            v.add(x).unwrap();
+        }
+        let short = |since, hidden: &[String]| -> Vec<_> { v.placeless(since, i64::MAX, hidden).unwrap().iter().map(|s| (s["source"].as_str().unwrap().to_string(), s["data"]["temperature_C"].as_f64().unwrap(), s["count"].as_i64().unwrap())).collect() };
+        assert_eq!(short(0, &[]), [("A".into(), 3.0, 3), ("B".into(), 5.0, 1)]);
+        assert_eq!(short(now - 250_000, &[])[0].2, 2);
+        assert!(short(0, &["test".into()]).is_empty());
     }
     #[test]
     fn alerts_are_marked_and_limited() {

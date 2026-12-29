@@ -328,8 +328,9 @@ fn rtl_433(l: &str) -> Option<Event> {
     let src = id.map_or(model.to_string(), |i| format!("{model} {i}"));
     Some(Event {
         text: format!("{src}: {}", fields.join(", ")), source: Some(src), name: Some(model.into()), snr: v["snr"].as_f64(),
-        // Without an integrity check many remote controls are just matching noise.
-        valid: v["mic"].is_string(), data: v, ..Default::default()
+        // Without an integrity check many remote controls are just matching noise. A short checksum fits noise as well now and then,
+        // mostly with all bits zero, and that is a temperature nobody measures outside.
+        valid: v["mic"].is_string() && !v["temperature_C"].as_f64().is_some_and(|t| t < -50.0), data: v, ..Default::default()
     })
 }
 
@@ -461,6 +462,7 @@ mod tests {
         let e = one("rtl_433", r#"{"time":"1","model":"LaCrosse-TX","id":12,"temperature_C":4.5,"mic":"CHECKSUM"}"#);
         assert_eq!((e.text.as_str(), e.valid), ("LaCrosse-TX 12: temperature 4.5 °C", true));
         assert!(!one("rtl_433", r#"{"model":"Generic-Remote","id":1,"cmd":2}"#).valid);
+        assert!(!one("rtl_433", r#"{"model":"WEC-2103","id":0,"humidity":0,"temperature_C":-67.8,"mic":"CRC"}"#).valid);
     }
     #[test]
     fn sonde_json() {
