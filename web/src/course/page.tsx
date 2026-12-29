@@ -79,11 +79,13 @@ function Path() {
 }
 
 /** The explanation a question belongs to, right where it went wrong. */
-function Explain({ n }: { n: string }) {
+function Explain({ n, link = true }: { n: string; link?: boolean }) {
   const t = HOME.get(n); if (!t) return null;
   const i = t.lesson.steps.findIndex((s) => s.q?.split(' ').includes(n)), s = t.lesson.steps[i];
-  return <details class="reread" open><summary>Zum Nachlesen: {s.h}</summary><Text of={s.t} /><p><a href={href(`${t.id}/${i + 1}`)}>In der Lektion „{t.title}“ ausprobieren</a></p></details>;
+  return <details class="reread" open><summary>Zum Nachlesen: {s.h}</summary><Text of={s.t} />{link && <p><a href={href(`${t.id}/${i + 1}`)}>In der Lektion „{t.title}“ ausprobieren</a></p>}</details>;
 }
+/** The text that explains a question. */
+const helpFor = (n: string) => { const s = HOME.get(n)?.lesson.steps.find((x) => x.q?.split(' ').includes(n)); return s && <Text of={s.t} />; };
 function useCalls(): string[] {
   const [v, set] = useState<string[]>([]);
   useEffect(() => { void api<{ calls?: { call: string }[] } | { call: string }[]>('GET', '/calls').then((r) => set(shuffle([...new Set((Array.isArray(r) ? r : (r.calls ?? [])).map((c) => c.call))].filter((c) => /^[A-Z\d]{4,7}$/.test(c))).slice(0, 20))).catch(() => {}); }, []);
@@ -91,17 +93,18 @@ function useCalls(): string[] {
 }
 
 const FIRST = 3;
-function StepView({ l, i, calls }: { l: Lesson; i: number; calls: string[] }) {
-  const s: Step = l.steps[i], [answered, setAnswered] = useState(stepDone(l, i) || !s.q), last = i === l.steps.length - 1;
+function StepView({ l, i, calls, next }: { l: Lesson; i: number; calls: string[]; /** The lesson after this one. */ next?: Topic }) {
+  const s: Step = l.steps[i], [answered, setAnswered] = useState(stepDone(l, i) || !s.q), last = i === l.steps.length - 1, [stood] = useState(answered);
   const list = useMemo(() => { const v = s.q?.split(' ') ?? [], open = v.filter((n) => of(n) === 'new' || of(n) === 'shaky'); return shuffle(open.length ? open : v).slice(0, FIRST); }, []);
-  const more = (s.q?.split(' ').length ?? 0) - list.length;
+  // From the last step straight into the next lesson; repetition has its own place.
+  const on = last ? { href: href(next?.id), name: next ? `Nächste Lektion: ${next.title}` : 'Zum Lernweg' } : { href: href(`${l.id}/${i + 2}`), name: 'Nächster Schritt' };
   return <article class="lesson-step panel">
     <h2>{s.h}</h2>
-    <Text of={s.t} />
+    {list.length ? <details class="helptext"><summary>Erklärung</summary><Text of={s.t} /></details> : <Text of={s.t} />}
     {s.w?.(calls)}
     {s.x && <Practice key={s.x.id} task={s.x} />}
-    {list.length > 0 && <section class="checkup"><h3>Aus der Prüfung</h3><Round list={list} onEnd={() => { finish(stepKey(l, i)); setAnswered(true); }} onWrong={() => <p class="muted">Lies oben noch einmal nach. Die Frage kommt gleich wieder.</p>} end={more > 0 && <p class="muted">{more} weitere Fragen dazu kommen beim Festigen und Auffrischen.</p>} /></section>}
-    <p class="steps-on">{i > 0 && <a class="chip" href={href(`${l.id}/${i}`)}>‹ Zurück</a>}<a class={`chip ${answered ? 'go' : ''}`} href={href(`${l.id}/${last ? 'end' : i + 2}`)} onClick={() => { if (!s.q) finish(stepKey(l, i)); }}>{answered ? (last ? 'Zum Abschluss ›' : 'Nächster Schritt ›') : 'Überspringen ›'}</a></p>
+    {list.length > 0 && <section class="checkup"><h3>Aus der Prüfung</h3><Round list={list} help={helpFor} on={on} onEnd={() => { finish(stepKey(l, i)); setAnswered(true); }} onWrong={(n) => <Explain n={n} link={false} />} /></section>}
+    <p class="steps-on">{i > 0 && <a class="chip" href={href(`${l.id}/${i}`)}>‹ Zurück</a>}{(!list.length || !answered || stood) && <a class={`chip ${answered ? 'go' : ''}`} href={on.href} onClick={() => { if (!s.q) finish(stepKey(l, i)); }}>{answered ? on.name : 'Überspringen'} ›</a>}</p>
   </article>;
 }
 function Back({ title }: { title: string }) { return <header class="lesson-head"><a href={href()} class="chip" aria-label="Zurück zum Lernweg">‹ Lernweg</a><h1>{title}</h1><button class="chip" aria-pressed={!!aid.value} onClick={() => (aid.value ? (aid.value = null) : openAid())}>Hilfsmittel</button></header>; }
@@ -109,7 +112,7 @@ function Back({ title }: { title: string }) { return <header class="lesson-head"
 /** All questions of a topic in small helpings; what is not known yet comes first. */
 function Helping({ t, size = 6 }: { t: Topic; size?: number }) {
   const [turn, setTurn] = useState(0), list = useMemo(() => { const rank = { shaky: 0, new: 1, fresh: 2, solid: 3 }; return shuffle(t.q).sort((a, b) => rank[of(a)] - rank[of(b)]).slice(0, size); }, [turn, t]);
-  return <Round key={turn} list={list} onWrong={(n) => <Explain n={n} />} end={<button onClick={() => setTurn(turn + 1)}>Noch eine Runde</button>} />;
+  return <Round key={turn} list={list} help={helpFor} onWrong={(n) => <Explain n={n} />} end={<button onClick={() => setTurn(turn + 1)}>Noch eine Runde</button>} />;
 }
 function LessonView({ t, at }: { t: Topic; at: string }) {
   const l = t.lesson, calls = useCalls(), first = useMemo(() => l.steps.findIndex((_, k) => !stepDone(l, k)) + 1 || 1, [t, at]), i = at === 'end' ? -1 : Math.max(0, Math.min(l.steps.length - 1, Number(at || first) - 1)), c = count(t.q), list = topicsOf(levelOf(t.q[0])), next = list[list.indexOf(t) + 1];
@@ -117,12 +120,12 @@ function LessonView({ t, at }: { t: Topic; at: string }) {
     <Back title={t.title} />
     <ol class="trail">{l.steps.map((s, k) => <li key={k}><a href={href(`${l.id}/${k + 1}`)} aria-current={k === i ? 'step' : undefined} class={stepDone(l, k) ? 'done' : ''} title={s.h}><span>{stepDone(l, k) ? '✓' : k + 1}</span></a></li>)}<li><a href={href(`${l.id}/end`)} aria-current={i < 0 ? 'step' : undefined} title="Festigen"><span>★</span></a></li></ol>
     {i === 0 && <p class="lead">{l.why}</p>}
-    {i >= 0 ? <StepView key={`${l.id}${i}`} l={l} i={i} calls={calls} /> : <article class="panel lesson-step"><h2>Festigen</h2><div class="goals-now"><Ring c={c} size={72} /><p>{c.solid + c.fresh} von {c.all} Fragen dieser Lektion kannst du. „Sitzt“ heißt: an verschiedenen Tagen auf Anhieb richtig. Darum fragt SDRdeck in den nächsten Tagen noch einmal nach.</p></div><Helping key={t.id} t={t} />{next && <p class="steps-on"><a class="chip go" href={href(next.id)}>Nächste Lektion: {next.title} ›</a></p>}</article>}
+    {i >= 0 ? <StepView key={`${l.id}${i}`} l={l} i={i} calls={calls} next={next} /> : <article class="panel lesson-step"><h2>Festigen</h2><div class="goals-now"><Ring c={c} size={72} /><p>{c.solid + c.fresh} von {c.all} Fragen dieser Lektion kannst du. „Sitzt“ heißt: an verschiedenen Tagen auf Anhieb richtig. Darum fragt SDRdeck in den nächsten Tagen noch einmal nach.</p></div><Helping key={t.id} t={t} />{next && <p class="steps-on"><a class="chip go" href={href(next.id)}>Nächste Lektion: {next.title} ›</a></p>}</article>}
   </>;
 }
 function Today() {
   const [turn, setTurn] = useState(0), list = useMemo(() => pool(), [turn]);
-  return <><Back title="Auffrischen" /><article class="panel lesson-step">{list.length ? <Round key={turn} list={list} onWrong={(n) => <Explain n={n} />} end={<p><button onClick={() => setTurn(turn + 1)}>Weitere Fragen</button> <a class="chip" href={href()}>Zum Lernweg</a></p>} /> : <p>Für heute ist alles aufgefrischt. <a href={href()}>Zurück zum Lernweg</a></p>}</article></>;
+  return <><Back title="Auffrischen" /><article class="panel lesson-step">{list.length ? <Round key={turn} list={list} help={helpFor} onWrong={(n) => <Explain n={n} />} end={<p><button onClick={() => setTurn(turn + 1)}>Weitere Fragen</button> <a class="chip" href={href()}>Zum Lernweg</a></p>} /> : <p>Für heute ist alles aufgefrischt. <a href={href()}>Zurück zum Lernweg</a></p>}</article></>;
 }
 
 const place = () => location.hash.replace(/^#\/learn\/path\/?/, '').split('/');

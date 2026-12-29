@@ -6,6 +6,7 @@ import { radio } from '../onair';
 import type { Station } from '../markers';
 import { api, autoSquelch, edge, freq, hear, info, meter, mode, pass, play, playing, recording, setMode, soundBlocked, span, squelch, stop, tune, update } from '../state';
 import { Waterfall } from '../waterfall';
+import { Instruments, type Kind } from './instruments';
 import { done as reached, finish } from './progress';
 
 export type Where = 'fm' | 'broadcast' | 'ham80' | 'ham40' | 'ham20' | 'cw' | 'ft8' | 'repeater' | 'beacon' | 'time' | 'data2m' | 'satellite';
@@ -39,21 +40,19 @@ function usePlaces(where: Where): Place[] {
 export interface Goal { say: string; /** Looks at the receiver; `since` is how long the task has been open in seconds. */ ok?: (seen: Seen) => boolean }
 /** What happened since the task was opened. */
 export interface Seen { modes: Set<Mode>; freqs: number[]; width: number; mode: Mode; freq: number; above: number; heard: number; closed: boolean; opened: boolean }
-export interface Task { id: string; title: string; text: string; where: Where; /** Offered besides the places of `where`. */ also?: Place[]; /** A button for twice the frequency. */ double?: boolean; goals: Goal[]; /** Instead, when there is nothing on the air or the receiver is in use. */ model?: preact.ComponentChildren }
+export interface Task { id: string; title: string; text: string; where: Where; /** Offered besides the places of `where`. */ also?: Place[]; /** A button for twice the frequency. */ double?: boolean; goals: Goal[]; /** Instruments to look at, usually both. */ show?: Kind[]; /** Instead, when there is nothing on the air or the receiver is in use. */ model?: preact.ComponentChildren }
 
 const MODES: Mode[] = ['am', 'nfm', 'wfm', 'usb', 'lsb', 'cw'];
 const WIDTHS: Partial<Record<Mode, [number, number]>> = { am: [2000, 11000], nfm: [5000, 22000], wfm: [60e3, 220e3], usb: [500, 5000], lsb: [500, 5000], cw: [50, 1000] };
 function Set_({ double }: { double?: boolean }) {
   const m = mode.value, width = pass.value[1] - pass.value[0], lim = WIDTHS[m], step = m === 'wfm' ? 100e3 : m === 'nfm' ? 12.5e3 : m === 'am' ? 5e3 : 100;
   const s = span.value, off = s.full > 0 && Math.abs(freq.value - s.center) > s.full / 2;
-  const signal = meter.value ? Math.max(0, Math.min(100, ((meter.value.level + 120) / 110) * 100)) : 0;
   return <>
     <div class="water"><Waterfall /></div>
     <div class="dial"><button aria-label="Tiefer" onClick={() => tune(freq.value - step)}>‹</button><output>{freqText(freq.value)}</output><button aria-label="Höher" onClick={() => tune(freq.value + step)}>›</button>{double && <><button onClick={() => hear(freq.value * 2, m)}>× 2</button><button onClick={() => hear(freq.value / 2, m)}>÷ 2</button></>}<button class="primary" onClick={() => (playing.value ? stop() : play())}>{playing.value ? '■ Stopp' : '▶ Hören'}</button></div>
     <div class="modes" role="group" aria-label="Betriebsart">{MODES.map((x) => <button key={x} aria-pressed={x === m} onClick={() => setMode(x)}>{x === 'nfm' ? 'FM schmal' : x === 'wfm' ? 'FM breit' : x.toUpperCase()}</button>)}</div>
     {lim && !isDigital(m) && <label class="slider">Filterbreite<input type="range" min={lim[0]} max={lim[1]} step={m === 'cw' ? 10 : m === 'wfm' ? 5000 : 100} value={width} onInput={(e) => { const w = Number(e.currentTarget.value); pass.value = m === 'usb' ? [150, 150 + w] : m === 'lsb' ? [-150 - w, -150] : [-w / 2, w / 2]; update(); }} /><output>{(width / 1000).toLocaleString('de', { maximumFractionDigits: 1 })} kHz</output></label>}
     <label class="slider">Rauschsperre<input type="range" min={-121} max={-20} value={autoSquelch.value ? -121 : (squelch.value ?? -121)} onInput={(e) => { const v = Number(e.currentTarget.value); autoSquelch.value = false; squelch.value = v <= -121 ? null : v; update(); }} /><output>{autoSquelch.value ? 'automatisch' : squelch.value === null ? 'aus' : `${squelch.value} dB`}</output></label>
-    <div class="meter"><div class="bar" role="meter" aria-label="Signalstärke" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(signal)}><div style={{ width: `${signal}%` }} class={meter.value && !meter.value.open ? 'closed' : ''} /></div><span>{meter.value ? `${meter.value.level.toFixed(0)} dB` : '–'}</span></div>
     {soundBlocked() ? <p class="muted">Der Browser hält den Ton zurück. Tippe auf Hören.</p> : off ? <p class="muted">Der Empfänger ist gerade woanders. Vielleicht nutzt ihn jemand; dann wird gefragt.</p> : null}
   </>;
 }
@@ -84,6 +83,7 @@ export function Practice({ task }: { task: Task }) {
       <p class="chips">{places.map((p) => <button key={p.f} class="chip" disabled={busy || away} aria-pressed={open && freq.value === p.f && playing.value} onClick={() => start(p)}>▶ {p.name}<small>{freqText(p.f)}</small></button>)}</p>
       {busy ? <p class="muted">Gerade läuft eine Aufnahme, die nicht gestört wird. Die Lektion geht auch ohne diese Aufgabe weiter.</p> : away ? <p class="muted">Der Empfänger ist gerade nicht erreichbar.</p> : null}
       {open && <div class="set"><Set_ double={task.double} /></div>}
+      <Instruments show={task.show ?? ['meter', 'scope']} />
       {(open || over) && <ul class="goals">{task.goals.map((g, i) => <li key={i} class={met[i] || over ? 'met' : ''}>{g.ok || met[i] || over ? <><span aria-hidden="true">{met[i] || over ? '✓' : '○'}</span> {g.say}</> : <button class="chip" onClick={() => setMet(met.map((x, k) => x || k === i))}>{g.say}</button>}</li>)}</ul>}
       {met.every(Boolean) && <p class="verdict ok" role="status"><b>Geschafft!</b> Genau das passiert auch in einem richtigen Funkgerät.</p>}
       {task.model && <p><button class="link" onClick={() => setOther(!other)}>{other ? 'Modell ausblenden' : 'Nichts zu hören? Im Modell ausprobieren'}</button></p>}

@@ -449,3 +449,14 @@ test('live log: network and name do not stand there twice', async () => {
   assert.deepEqual([without('ost2', 'Meshtastic ost2: 108 m'), without('R2-D2', '[#bot] R2-D2: Beep'), without('Meshtastic ce0c', 'Meshtastic Meshtastic ce0c: Sensor'), without('!49b6', 'Meshtastic !49b6'), without(null, 'MeshCore channel c3: x')],
     ['108 m', '[#bot] Beep', 'Sensor', '', 'MeshCore channel c3: x']);
 });
+
+test('course: the instruments measure what is there', async () => {
+  const { smeter, period } = await import('../src/course/measure');
+  assert.equal(smeter(-100, -100), 3); assert.equal(smeter(-94, -100), 4); assert.equal(smeter(-64, -100), 9);
+  assert.ok(Math.abs(smeter(-44, -100) - 11) < 1e-9, 'S9 + 20 dB'); assert.equal(smeter(-130, -100), 1);
+  const tone = (f: number, more = 0) => Float32Array.from({ length: 8192 }, (_, i) => Math.sin((2 * Math.PI * f * i) / 48000) + more * Math.sin((2 * Math.PI * 3 * f * i) / 48000));
+  for (const f of [300, 700, 2000]) assert.ok(Math.abs(1 / period(tone(f), 48000)! - f) < f * 0.002, String(f));
+  assert.ok(Math.abs(1 / period(tone(500, 0.36), 48000)! - 500) < 1);
+  let seed = 1; const noise = Float32Array.from({ length: 8192 }, () => ((seed = (seed * 16807) % 2147483647) / 2147483647) - 0.5);
+  assert.equal(period(noise, 48000), null); assert.equal(period(new Float32Array(8192), 48000), null);
+});

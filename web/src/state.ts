@@ -585,6 +585,8 @@ function alarm(e: Ev) {
   say(text);
   if (document.hidden && 'Notification' in window && Notification.permission === 'granted') try { new Notification(info.value?.name || 'SDRdeck', { body: text }); } catch { /* not offered on this device */ }
 }
+export const wave = (to: Float32Array) => player.wave(to);
+export const sounds = (to: Float32Array) => player.sounds(to);
 export const soundBlocked = () => playing.value && !player.running;
 export function device(t: Tuning) {
   send({ type: 'tune', tuning: t });

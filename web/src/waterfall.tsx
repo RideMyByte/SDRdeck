@@ -8,6 +8,7 @@ import { freqText } from './format';
 import { lang, tr, type Key } from './i18n';
 import { place, type Kind, type Placed } from './labels';
 import { markers } from './markers';
+import type { Use } from './spectrum';
 import { decoders, edge, freq, mode, pass, recording, hear, hearDab, resetView, setBins, showMarkers, setView, dragView, dropView, showSpectrum, span, spectrumListeners, stored, tune, view, type Spectrum } from './state';
 
 const AXIS = 34; // CSS pixels
@@ -38,6 +39,12 @@ export const palette = stored<keyof typeof PALETTES>('palette', 'standard');
 export const levels = stored<[number, number]>('levels', [0, 0]);
 /** Keep the strongest value of every frequency in the spectrum. */
 export const peaks = stored('peaks', false);
+/** The parts of the amateur bands, very faint behind the spectrum. */
+export const showPlan = stored('bandplan', true);
+type Part = { from: number; to: number; use: Use; name: string };
+let plan: Part[] = [], planFor = '', planParts: typeof import('./spectrum') | null = null;
+/** Red, green and blue of a use; few and quiet, the text says which it is. */
+const TINT: Record<Use, string> = { cw: '255,196,110', digi: '96,200,255', voice: '130,220,140', fm: '130,220,140', beacon: '196,177,255', sat: '196,177,255', rptin: '255,150,120', rptout: '255,150,120', atv: '200,200,200', mixed: '200,200,200' };
 const menu = signal(false);
 function Look() {
   const slider = (i: 0 | 1, name: Key) => <label class="slider">{tr(name)}<input type="range" min={-30} max={30} step={1} value={levels.value[i]} onInput={(e) => { const v = [...levels.value] as [number, number]; v[i] = Number(e.currentTarget.value); levels.value = v; }} /><output>{levels.value[i] > 0 ? '+' : ''}{levels.value[i]} dB</output></label>;
@@ -47,6 +54,7 @@ function Look() {
       {slider(0, 'levelDark')}{slider(1, 'levelBright')}
       <label class="check"><input type="checkbox" checked={peaks.value} onChange={(e) => (peaks.value = e.currentTarget.checked)} />{tr('peakHold')}</label>
       <label class="check"><input type="checkbox" checked={showMarkers.value} onChange={(e) => (showMarkers.value = e.currentTarget.checked)} />{tr('markers')}</label>
+      <label class="check"><input type="checkbox" checked={showPlan.value} onChange={(e) => (showPlan.value = e.currentTarget.checked)} />{tr('bandplan')}</label>
       <div class="inline"><button onClick={() => { levels.value = [0, 0]; palette.value = 'standard'; }}>{tr('reset')}</button><button onClick={() => (menu.value = false)}>{tr('close')}</button></div>
     </div>
   );
@@ -176,6 +184,7 @@ export function Waterfall() {
       else for (let i = 0; i < n; i++) if (smooth[i] > peak[i]) peak[i] = smooth[i];
     };
 
+    if (!planParts) void import('./spectrum').then((m) => { planParts = m; redraw(); }).catch(() => {});
     const redraw = () => { if (!frame) frame = requestAnimationFrame(tick); };
     const tick = (now: number) => {
       frame = 0;
@@ -201,6 +210,21 @@ export function Waterfall() {
       const a = x(u.center - u.usable / 2), b = x(u.center + u.usable / 2);
       if (a > 0) o.fillRect(0, 0, Math.min(a, w), h);
       if (b < w) o.fillRect(Math.max(b, 0), 0, w, h);
+      // Band plan of the IARU: a breath of colour, a thin edge.
+      if (planParts && planFor !== lang.value) {
+        planFor = lang.value;
+        plan = planParts.BLOCKS.filter((q) => q.lane === 'amateur').flatMap((q) => q.pieces.flatMap((k) => (k.use ? [{ from: k.from, to: k.to, use: k.use, name: planParts!.SHORT[k.use][lang.value] }] : [])));
+      }
+      const parts = showPlan.value ? plan.filter((q) => q.to > left && q.from < right) : [];
+      for (const q of parts) {
+        const x0 = Math.max(0, x(q.from)), x1 = Math.min(w, x(q.to));
+        o.fillStyle = `rgba(${TINT[q.use]},.07)`;
+        o.fillRect(x0, 0, x1 - x0, trace);
+        // Edges only where they are not a fence.
+        if (x1 - x0 < 6) continue;
+        o.fillStyle = `rgba(${TINT[q.use]},.22)`;
+        if (x(q.from) >= 0) o.fillRect(Math.round(x0), 0, 1, trace);
+      }
       if (smooth) {
         const n = smooth.length, y = (i: number, v = smooth!) => trace - Math.max(0, Math.min(1, (v[i] - floor) / (ceil - floor + 10))) * (trace - 8);
         o.beginPath();
@@ -240,6 +264,14 @@ export function Waterfall() {
         o.fillStyle = fresh ? '#45d6bc' : '#9fb9b5';
         o.fillText(label, x0 + 4, trace - 10);
         taken.push([x0, x0 + wide + 8]);
+      }
+      // What the parts are for, below the station labels and above the noise.
+      o.textAlign = 'center';
+      for (const q of parts) {
+        const x0 = Math.max(0, x(q.from)), x1 = Math.min(w, x(q.to));
+        if (x1 - x0 < o.measureText(q.name).width + 10) continue;
+        o.fillStyle = `rgba(${TINT[q.use]},.6)`;
+        o.fillText(q.name, (x0 + x1) / 2, (trace > 75 ? 2 : 1) * ROW + 10);
       }
       // Fixed stations
       labels = showMarkers.value ? place(markers.value, x, w, (s) => o.measureText(s).width, trace > 75 ? 2 : 1) : [];
@@ -378,7 +410,7 @@ export function Waterfall() {
     ro.observe(el);
     size();
     spectrumListeners.add(spectrum);
-    const un = [view, freq, pass, lang, edge, decoders, markers, showMarkers, palette, levels, peaks].map((s) => s.subscribe(redraw));
+    const un = [view, freq, pass, lang, edge, decoders, markers, showMarkers, showPlan, palette, levels, peaks].map((s) => s.subscribe(redraw));
     if (!view.value.span) resetView();
     showSpectrum(true);
     return () => {

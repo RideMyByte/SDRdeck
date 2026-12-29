@@ -245,10 +245,12 @@ export function Spell({ calls = [] }: { calls?: string[] }) {
     <div class="chips"><button class="chip" onClick={() => show(!open)}>{open ? spell(call) : 'Auflösen'}</button><button class="chip" onClick={() => speak(call)}>Vorsprechen</button><button class="chip" onClick={() => { setAt(at + 1); show(false); }}>Nächstes ›</button></div>
   </Box>;
 }
+/** Face of an S-meter; above S9 one step is 10 dB. */
+export const Face = ({ s, label }: { s: number; label: string }) => <svg viewBox="0 0 300 120" role="img" aria-label={label}><path d="M30 105A130 130 0 0 1 270 105" fill="none" stroke="var(--line)" stroke-width="3" />{[1, 3, 5, 7, 9, 11, 13, 15].map((x) => { const a = ((x - 8) / 7) * 1.05; return <text key={x} x={150 + Math.sin(a) * 118} y={128 - Math.cos(a) * 108} text-anchor="middle" fill={x > 9 ? 'var(--bad)' : 'var(--text)'} font-size="13">{x > 9 ? `+${(x - 9) * 10}` : x}</text>; })}<path d={`M150 118L${150 + Math.sin(((s - 8) / 7) * 1.05) * 96} ${118 - Math.cos(((s - 8) / 7) * 1.05) * 88}`} stroke="var(--accent)" stroke-width="3" /></svg>;
 export function Report() {
   const [s, set] = useState(7), [r, setR] = useState(5), text = `${r}${Math.min(9, s)}${s > 9 ? ` + ${(s - 9) * 10} dB` : ''}`;
   return <Box title="S-Meter ablesen, Rapport geben">
-    <svg viewBox="0 0 300 120" role="img" aria-label={`Zeiger auf ${s > 9 ? `S9 plus ${(s - 9) * 10} dB` : `S${s}`}`}><path d="M30 105A130 130 0 0 1 270 105" fill="none" stroke="var(--line)" stroke-width="3" />{[1, 3, 5, 7, 9, 11, 13, 15].map((x) => { const a = ((x - 8) / 7) * 1.05; return <text key={x} x={150 + Math.sin(a) * 118} y={128 - Math.cos(a) * 108} text-anchor="middle" fill={x > 9 ? 'var(--bad)' : 'var(--text)'} font-size="13">{x > 9 ? `+${(x - 9) * 10}` : x}</text>; })}<path d={`M150 118L${150 + Math.sin(((s - 8) / 7) * 1.05) * 96} ${118 - Math.cos(((s - 8) / 7) * 1.05) * 88}`} stroke="var(--accent)" stroke-width="3" /></svg>
+    <Face s={s} label={`Zeiger auf ${s > 9 ? `S9 plus ${(s - 9) * 10} dB` : `S${s}`}`} />
     <Slider name="Zeiger" min={1} max={15} value={s} set={set} text={s > 9 ? `S9 + ${(s - 9) * 10} dB` : `S${s}`} />
     <Slider name="Verständlichkeit" min={1} max={5} value={r} set={setR} text={['nicht lesbar', 'zeitweise lesbar', 'mit Mühe lesbar', 'gut lesbar', 'einwandfrei'][r - 1]} />
     <p class="sum">Rapport in Telefonie: <b>{text}</b> (R {r}, S {Math.min(9, s)}{s > 9 ? ' und mehr' : ''}). Die dritte Zahl T für den Ton gibt es nur bei Telegrafie.</p>
@@ -293,7 +295,7 @@ export function Bands() {
   const [k, set] = useState<'n' | 'e' | 'a'>('n'), [at, setAt] = useState('2 m'), b = RIGHTS.find((x) => x.name === at)!, own = b[k];
   return <Box title="Wer darf wo wie stark?">
     <Pick label="Klasse" of={[['n', 'Klasse N'], ['e', 'Klasse E'], ['a', 'Klasse A']]} value={k} set={set} />
-    <div class="ladder">{RIGHTS.map((x) => <button key={x.name} aria-pressed={x.name === at} class={x[k] ? 'may' : ''} onClick={() => setAt(x.name)}>{x.name}</button>)}</div>
+    <div class="ladder rows">{RIGHTS.map((x) => <button key={x.name} aria-pressed={x.name === at} class={x[k] ? 'may' : ''} onClick={() => setAt(x.name)}>{x.name}</button>)}</div>
     <p class="sum"><b>{b.name}:</b> {de(b.from, 3)} bis {de(b.to, 3)} MHz, Status {b.status.replace(/P/, 'primär').replace(/S/, 'sekundär')}. {own ? <>Klasse {k.toUpperCase()}: <b>höchstens {own}</b>.</> : <>Klasse {k.toUpperCase()}: <b>kein Sendebetrieb</b>. Hören darf hier jeder.</>}</p>
     <p class="muted"><small>Probe: 300 ÷ {de((b.from + b.to) / 2, 1)} MHz = {de(300 / ((b.from + b.to) / 2), 2)} m</small></p>
   </Box>;

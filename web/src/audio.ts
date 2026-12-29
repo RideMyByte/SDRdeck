@@ -11,6 +11,8 @@ const MAX_SAMPLES = 100e6;
 export class Player {
   private ctx?: AudioContext;
   private gain?: GainNode;
+  /** Looks at the sound before the volume, for the instruments of the course. */
+  private tap?: AnalyserNode;
   private at = 0;
   private lead = LEAD;
   private opus?: { d: OpusDecoder<any>; channels: number; ready: boolean };
@@ -50,6 +52,10 @@ export class Player {
       this.ctx = new AudioContext({ sampleRate: RATE, latencyHint: 'playback' });
       this.gain = this.ctx.createGain();
       this.gain.connect(this.ctx.destination);
+      this.tap = this.ctx.createAnalyser();
+      this.tap.fftSize = 8192;
+      this.tap.smoothingTimeConstant = 0.6;
+      this.tap.connect(this.gain);
     }
     void this.ctx.resume();
     this.setVolume(this.volume);
@@ -59,6 +65,15 @@ export class Player {
   stop() {
     void this.ctx?.suspend();
     this.at = 0;
+  }
+  /** The latest samples, up to 8192 at 48 kHz. */
+  wave(to: Float32Array) {
+    this.tap?.getFloatTimeDomainData(to as Float32Array<ArrayBuffer>);
+  }
+  /** Decibels from 0 to 24 kHz in 4096 steps; false while there is nothing to look at. */
+  sounds(to: Float32Array): boolean {
+    this.tap?.getFloatFrequencyData(to as Float32Array<ArrayBuffer>);
+    return !!this.tap && Number.isFinite(to[1]);
   }
   get running() {
     return this.ctx?.state === 'running';
@@ -116,7 +131,7 @@ export class Player {
     if (this.at > now + 1.3) return;
     const s = c.createBufferSource();
     s.buffer = b;
-    s.connect(this.gain!);
+    s.connect(this.tap!);
     s.start(this.at);
     this.at += b.duration;
   }

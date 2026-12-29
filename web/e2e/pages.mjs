@@ -139,6 +139,15 @@ check(r.ok, 'the first account can be set up');
   await p.locator('button[aria-label="+"]').click(); await p.locator('button[aria-label="+"]').click();
   await drag(-40); await p.waitForTimeout(800);
   check(await sent(p, 'pan') === n, 'inside the received range only the picture moves');
+  // The parts of an amateur band lie faintly behind the spectrum, and can be switched off.
+  await p.evaluate(() => window.socks.at(-1).send(JSON.stringify({ type: 'listen', freq: 145e6, mode: 'nfm' })));
+  await p.waitForFunction(() => { const s = window.got.filter((m) => m.type === 'status').at(-1).edge.device.tuning; return Math.abs(s.center - 145e6) < 1e6; }, null, { timeout: 8000 });
+  if (await p.locator('.zoomout').count()) await p.locator('.zoomout').click();
+  await p.getByRole('button', { name: 'Look of the waterfall' }).click(); await p.waitForTimeout(1500);
+  const tones = () => p.evaluate(() => { const c = document.querySelector('.waterfall .overlay'), d = c.getContext('2d').getImageData(0, 3, c.width, 1).data, v = new Set(); for (let i = 0; i < d.length; i += 4) v.add(`${d[i]},${d[i + 1]},${d[i + 2]}`); return v.size; });
+  const plan = p.locator('.look').getByLabel('IARU band plan'), withPlan = await tones(); if (process.env.PAGES) await fall.screenshot({ path: `${process.env.PAGES}/plan.png` });
+  await plan.uncheck(); await p.waitForTimeout(500); const without = await tones(); await plan.check();
+  check(withPlan > without + 2, `the band plan lies behind the spectrum (${withPlan} ${without})`);
   await p.context().close();
 }
 // The whole range: every amateur band, straight to a part, and on by one picture.
@@ -482,9 +491,10 @@ check(r.ok, 'the first account can be set up');
   await p.waitForTimeout(1500);
   check(await on.count() === 1 && /satmaps\/2\//.test(await on.last().getAttribute('src')), 'only the newest pass lies on the map');
   await p.getByRole('button', { name: 'Timeline' }).click();
-  await p.locator('.timeline input[type=range]').last().fill('670');
+  for (let i = 0; i < 2; i++) await p.locator('.timeline .to').press('ArrowLeft');
   check(await p.waitForFunction(() => { const v = [...document.querySelectorAll('.leaflet-satellite-pane img')]; return v.length === 1 && /satmaps\/1\//.test(v[0].src); }, null, { timeout: 5000 }).then(() => true, () => false), 'in the past it is the one of that time');
-  await p.locator('.timeline .chips button').nth(1).dispatchEvent('click'); await p.getByRole('button', { name: 'Timeline' }).click();
+  await p.locator('.timeline .chips button').nth(2).dispatchEvent('click');
+  await p.locator('.timeline .chips button').first().dispatchEvent('click'); await p.getByRole('button', { name: 'Timeline' }).click();
   await box.getByLabel('Picture strength').fill('40');
   check(await p.waitForFunction(() => getComputedStyle(document.querySelector('.leaflet-satellite-pane')).opacity === '0.4', null, { timeout: 5000 }).then(() => true, () => false), 'its strength can be set');
   check(await box.getByRole('button', { name: 'Grey' }).getAttribute('aria-pressed') === 'true' && await box.getByLabel('Wind at sea').isChecked(), 'grey map, clouds and weather are there from the beginning');
@@ -549,9 +559,28 @@ check(r.ok, 'the first account can be set up');
   check(await planes(2, 3000), 'live, only aircraft of the last two minutes are there');
   check(await planes(1, 40000), 'and they go when their time is over');
   await p.getByRole('button', { name: 'Timeline' }).click();
-  await p.locator('.timeline input[type=range]').last().fill('671');
+  for (let i = 0; i < 1; i++) await p.locator('.timeline .to').press('ArrowLeft');
   check(await planes(3, 5000), 'the past shows them all');
-  await p.locator('.timeline .chips button').nth(1).dispatchEvent('click'); await p.getByRole('button', { name: 'Timeline' }).click();
+  // The span is only a few points wide, and still both ends and the whole of it can be dragged.
+  {
+    const layers = p.locator('.maptools').getByRole('button', { name: 'Layers', exact: true }); await layers.dispatchEvent('click');
+    const state = () => p.evaluate(() => ['from', 'to'].map((x) => Number(document.querySelector(`.timeline .${x}`).getAttribute('aria-valuenow'))));
+    const pull = async (what, dx) => { const r = await p.locator(`.timeline .${what}`).boundingBox(), x = r.x + r.width / 2, y = r.y + r.height / 2; await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x + dx / 2, y); await p.mouse.move(x + dx, y, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(150); return state(); };
+    const chip = (name) => p.locator('.timeline .chips').getByRole('button', { name, exact: true }).dispatchEvent('click');
+    await chip('1 h'); await chip('now'); await p.waitForTimeout(150); const start = await state();
+    const whole = await pull('span', -80), left = await pull('from', -40), right = await pull('to', 25), past = await pull('to', -120);
+    await chip('6 h'); await p.waitForTimeout(150); const longer = await state();
+    if (process.env.PAGES) await p.screenshot({ path: `${process.env.PAGES}/timeline.png` });
+    check(start[0] === 668 && start[1] === 672 && whole[1] - whole[0] === 4 && whole[1] < 640, `the whole span moves (${start} ${whole})`);
+    check(left[1] === whole[1] && left[0] < whole[0] - 20 && right[0] === left[0] && right[1] > left[1] + 10, `and each end alone (${left} ${right})`);
+    check(past[1] === past[0] + 1 && past[0] < right[0], `an end takes the other one along (${past})`);
+    check(longer[1] === past[1] && longer[1] - longer[0] === 24, `another length keeps the end (${longer})`);
+    const r = await p.locator('.timeline .track').boundingBox(); await p.mouse.click(r.x + r.width / 2, r.y + 20); await p.waitForTimeout(150); const there = await state();
+    check(Math.abs((there[0] + there[1]) / 2 - 336) < 4 && there[1] - there[0] === 24, `a click brings it there (${there})`);
+    await layers.dispatchEvent('click');
+  }
+  await p.locator('.timeline .chips button').nth(2).dispatchEvent('click');
+  await p.locator('.timeline .chips button').first().dispatchEvent('click'); await p.getByRole('button', { name: 'Timeline' }).click();
   await planes(1, 5000);
   await box.locator('.slide', { hasText: 'Aircraft' }).locator('input').fill('30');
   await p.waitForTimeout(300);
@@ -661,11 +690,14 @@ check(r.ok, 'the first account can be set up');
   await p.locator('.model canvas').first().waitFor();
   check(await p.locator('.model canvas').count() === 2, 'a lesson begins with something to play with');
   // Answer everything in the first step; a wrong answer brings the question back.
-  const solve = async () => { for (let i = 0; i < 24 && await p.locator('.checkup .answers').count(); i++) { const id = (await p.locator('.asked small').innerText()).slice(0, 5); const wrong = i === 0; const at = await p.evaluate(async ([id, wrong]) => { const right = window.course[id]; return [...document.querySelectorAll('.checkup .answers button > span')].findIndex((x) => (x.innerHTML.trim() === right) !== wrong); }, [id, wrong]); await p.locator('.checkup .answers button').nth(at).click(); await p.locator('.verdict .primary').click(); } };
+  const solve = async () => { for (let i = 0; i < 24 && await p.locator('.checkup .answers').count(); i++) { const id = (await p.locator('.asked small').innerText()).slice(0, 5); const wrong = i === 0; const at = await p.evaluate(async ([id, wrong]) => { const right = window.course[id]; return [...document.querySelectorAll('.checkup .answers button > span')].findIndex((x) => (x.innerHTML.trim() === right) !== wrong); }, [id, wrong]); await p.locator('.checkup .answers button').nth(at).click(); if (await p.locator('.checkup .onward').count()) return i + 1; await p.locator('.verdict .primary').click(); } };
   await p.evaluate(async (all) => { const d = document.createElement('span'); window.course = Object.fromEntries(Object.entries(all).map(([k, q]) => { d.innerHTML = `<span>${q.a[0]}</span>`; return [k, d.innerHTML]; })); }, JSON.parse(readFileSync(new URL('../src/course/q-N.json', import.meta.url), 'utf8')));
-  await p.locator('.checkup .answers').waitFor(); await solve();
-  check(await p.locator('.checkup .verdict.ok').isVisible() && /auf Anhieb/.test(await p.locator('.checkup').innerText()), 'questions of a step, the wrong ones again');
-  await p.getByRole('link', { name: 'Nächster Schritt' }).click(); await p.locator('.practice').waitFor();
+  await p.locator('.checkup .answers').waitFor();
+  check(!await p.locator('.lesson-step .prose').first().isVisible(), 'the explanation is hidden at first');
+  await p.locator('.asked').getByRole('button', { name: 'Erklärung' }).click();
+  check(await p.locator('.question > .helptext').isVisible(), 'every question can show it');
+  check(await solve() === 2 && await p.locator('.question > .helptext').count() === 0 && /1 von 2 richtig/.test(await p.locator('.onward').innerText()), 'two questions, nothing twice, and the help hidden again');
+  await p.locator('.onward').getByRole('link', { name: 'Nächster Schritt' }).click(); await p.locator('.practice').waitFor();
   check(await p.locator('.trail .done').count() === 1, 'the finished step is marked'); await shot('course-step');
   await p.locator('.practice .chips .chip').first().click();
   check(await p.locator('.practice .goals .met').first().waitFor({ timeout: 9000 }).then(() => true, () => false), 'the radio in the lesson notices what somebody does');
@@ -683,8 +715,20 @@ check(r.ok, 'the first account can be set up');
   const other = await signIn(); await other.evaluate(() => { localStorage.setItem('pro', JSON.stringify({ v: true })); location.hash = '#/learn/path'; }); await other.reload();
   check(await other.getByText('Hier wackelt es noch').waitFor({ timeout: 8000 }).then(() => true, () => false), 'another device shows it, with what is shaky'); await other.context().close();
   // Answers that are pictures must be there to be seen and clicked, and the voice in the game must play.
+  // The last step leads into the next lesson, and the instruments of a question are there.
+  await p.evaluate(() => { location.hash = '#/learn/path/rst/2'; }); await p.locator('.practice .instruments').waitFor();
+  check(await p.locator('.practice .instruments svg').count() === 1 && await p.locator('.practice .instruments canvas').count() === 1, 'a task shows S-meter and oscilloscope');
+  await p.locator('.practice').getByRole('button', { name: 'Bild anhalten' }).click(); await p.locator('.practice').getByRole('button', { name: 'Lösung' }).click();
+  check(/Eine Schwingung dauert .*Kästchen/.test(await p.locator('.practice .instruments').innerText()), 'and measures what it shows'); await shot('course-instruments');
+  await solve(); await p.locator('.onward a').click(); await p.locator('.lead').waitFor();
+  check(/#\/learn\/path\/mayi$/.test(await p.evaluate(() => location.hash)) && await p.getByText('Darf ich das mit meiner Amateurfunkstelle?').count() === 1, 'the end of a lesson leads straight into the next one');
   await p.evaluate(() => { location.hash = '#/learn/path/am-ssb/2'; }); await p.locator('.checkup .answers').waitFor();
-  for (let i = 0; i < 6 && !await p.locator('.checkup .answers.drawn').count(); i++) { await p.locator('.checkup .answers button').first().click(); await p.locator('.verdict .primary').click(); await p.waitForTimeout(200); }
+  for (let i = 0; i < 20 && !await p.locator('.checkup .answers.drawn').count(); i++) {
+    await p.locator('.checkup .answers button').first().click(); await p.locator('.checkup .verdict').waitFor();
+    if (await p.locator('.checkup .onward').count()) { await p.evaluate(() => { location.hash = '#/learn/path'; }); await p.locator('.chapter').first().waitFor(); await p.evaluate(() => { location.hash = '#/learn/path/am-ssb/2'; }); await p.locator('.checkup .answers').waitFor(); }
+    else await p.locator('.verdict .primary').click();
+    await p.waitForTimeout(200);
+  }
   const drawn = await p.locator('.checkup .answers.drawn button').evaluateAll(async (v) => { let n = 0; for (const b of v) { b.scrollIntoView({ block: 'center' }); const img = b.querySelector('img'); await img.decode(); const r = img.getBoundingClientRect(); if (r.width > 100 && r.height > 40 && b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) n++; } return n; });
   check(drawn === 4, `answers that are pictures can be seen and clicked (${drawn})`); await shot('course-pictures');
   await p.evaluate(() => { location.hash = '#/learn/path/am-ssb/4'; });
@@ -695,7 +739,7 @@ check(r.ok, 'the first account can be set up');
   await p.route('**/api/schedule?**', (r) => r.fulfill({ json: [{ khz: 6070, start: 0, stop: 1440, days: '', country: 'D', station: 'Probesender', language: 'D', target: 'Eu', remarks: '', from: 0, to: 0, uncertain: false }] }));
   await p.route('**/api/stations?**', (r) => r.fulfill({ json: /low=145/.test(r.request().url()) ? [{ id: 1, source: 'repeater', freq: 145.7e6, name: 'DB0PROBE', system: 'FM', place: 'Ort', access: '' }] : [] }));
   await p.evaluate(() => { location.hash = '#/learn/path'; }); await lesson('am-ssb');
-  check(/Probesender\s*6[.,]07/.test(await p.locator('.practice .chips').innerText()), 'broadcasts on the air right now are offered');
+  check(/Probesender\s*6[.,]07/.test(await p.locator('.practice .chips').first().innerText()), 'broadcasts on the air right now are offered');
   await lesson('repeater');
   check(/DB0PROBE\s*145[.,]7/.test(await p.locator('.practice .chips').first().innerText()), 'repeaters nearby are offered');
   await p.evaluate(() => { location.hash = '#/learn/path/am-ssb/4'; }); await p.getByRole('heading', { name: 'SSB richtig einstellen' }).waitFor(); await p.locator('.checkup .answers').waitFor(); await solve();

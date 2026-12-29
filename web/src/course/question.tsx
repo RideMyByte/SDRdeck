@@ -2,6 +2,7 @@
 import { signal } from '@preact/signals';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { aidFor, openAid } from './aids';
+import { about, Shown } from './instruments';
 import { answered, levelOf, of, type Level } from './progress';
 
 /** Question, four answers of which the first one is right, pictures with descriptions, a worked solution. */
@@ -24,16 +25,18 @@ const Picture = ({ file, text }: { file: string; text: string }) => <img class="
 export const SOURCE = <p class="muted"><small>Fragen: Prüfungsfragen zum Erwerb von Amateurfunkprüfungsbescheinigungen, <a href="https://www.bundesnetzagentur.de/amateurfunk" target="_blank" rel="noreferrer">Bundesnetzagentur</a>, 4. Auflage, Dezember 2026, <a href="https://www.govdata.de/dl-de/by-2-0" target="_blank" rel="noreferrer">dl-de/by-2-0</a>. Darstellung geändert.</small></p>;
 
 /** One question. `counts` is off for a second try, which says nothing about what somebody knows. */
-export function Question({ n, counts = true, onAnswer, children }: { n: string; counts?: boolean; onAnswer?: (ok: boolean) => void; children?: preact.ComponentChildren }) {
-  const [chosen, choose] = useState<number | null>(null), q = question(n), order = useMemo(() => shuffle([0, 1, 2, 3]), [n]), result = useRef<HTMLDivElement>(null);
+export function Question({ n, counts = true, help, onAnswer, children }: { n: string; counts?: boolean; /** The explanation, hidden until somebody wants it. */ help?: preact.ComponentChildren; onAnswer?: (ok: boolean) => void; children?: preact.ComponentChildren }) {
+  const [chosen, choose] = useState<number | null>(null), q = question(n), order = useMemo(() => shuffle([0, 1, 2, 3]), [n]), result = useRef<HTMLDivElement>(null), [helped, setHelped] = useState(false);
   if (!q) return <p class="muted">…</p>;
   const pick = (i: number) => { if (chosen !== null) return; choose(i); if (counts) answered(n, i === 0); onAnswer?.(i === 0); requestAnimationFrame(() => result.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })); };
-  const sheet = aidFor(n, q.t);
+  const sheet = aidFor(n, q.t), show = about(q.t);
   return (
     <div class="question" lang="de">
-      <p class="muted asked"><small>{n} · Klasse {levelOf(n)}{of(n) === 'solid' && ' · sitzt'}</small><button class="link" onClick={() => openAid(sheet)}>{sheet ? 'Passendes Hilfsmittel' : 'Hilfsmittel'}</button></p>
+      <p class="muted asked"><small>{n} · Klasse {levelOf(n)}{of(n) === 'solid' && ' · sitzt'}</small><span>{help && <button class="link" aria-expanded={helped} onClick={() => setHelped(!helped)}>{helped ? 'Erklärung ausblenden' : 'Erklärung'}</button>}<button class="link" onClick={() => openAid(sheet)}>{sheet ? 'Passendes Hilfsmittel' : 'Hilfsmittel'}</button></span></p>
+      {helped && <div class="helptext">{help}</div>}
       <p class="ask-text"><Html of={q.t} /></p>
       {q.p && <Picture file={q.p} text={q.d ?? ''} />}
+      {show.length > 0 && <Shown show={show} picture={!!(q.p || q.ap)} />}
       <ul class={`answers ${q.ap ? 'drawn' : ''}`}>{order.map((i, at) => (
         <li key={i}><button class={chosen === null ? '' : i === 0 ? 'right' : i === chosen ? 'wrong' : ''} aria-disabled={chosen !== null} onClick={() => pick(i)}>
           <b aria-hidden="true">{chosen !== null && i === 0 ? '✓' : chosen === i ? '✗' : 'ABCD'[at]}</b><span>{q.ap && <Picture file={q.ap[i]} text={q.ad?.[i] || `Bild ${'ABCD'[at]}`} />}{q.a[i] && <Html of={q.a[i]} />}</span></button></li>))}</ul>
@@ -44,20 +47,21 @@ export function Question({ n, counts = true, onAnswer, children }: { n: string; 
   );
 }
 
-/** Several questions one after the other. What went wrong comes again at the end, until it is right once. */
-export function Round({ list, onEnd, onWrong, end }: { list: string[]; onEnd?: () => void; onWrong?: (n: string) => preact.ComponentChildren; end?: preact.ComponentChildren }) {
+/** Several questions one after the other. What went wrong comes again at the end, until it is right once. With `on`, nothing is
+ * repeated: the last question leads straight there, and what went wrong is asked on another day. */
+export function Round({ list, help, on, onEnd, onWrong, end }: { list: string[]; help?: (n: string) => preact.ComponentChildren; on?: { href: string; name: string }; onEnd?: () => void; onWrong?: (n: string) => preact.ComponentChildren; end?: preact.ComponentChildren }) {
   const [queue, setQueue] = useState(list), [at, setAt] = useState(0), [ok, setOk] = useState<boolean | null>(null), [good, setGood] = useState(0), ready = useQuestions(list), top = useRef<HTMLDivElement>(null);
   if (!list.length) return null;
   if (!ready) return <p class="muted">Fragen werden geladen …</p>;
   if (at >= queue.length) return <div class="verdict ok" role="status"><b>{good} von {list.length} auf Anhieb richtig.</b>{end}</div>;
-  const n = queue[at], again = at >= list.length;
+  const n = queue[at], again = at >= list.length, last = !!on && at === list.length - 1;
   const forward = () => { if (at + 1 >= queue.length) onEnd?.(); setAt(at + 1); setOk(null); requestAnimationFrame(() => top.current?.scrollIntoView({ block: 'nearest' })); };
   return (
     <div class="round" ref={top}>
       <p class="muted"><small>{again ? 'Noch einmal' : `Frage ${at + 1} von ${list.length}`}</small></p>
-      <Question key={at} n={n} counts={!again} onAnswer={(right) => { setOk(right); if (right && !again) setGood(good + 1); if (!right) setQueue([...queue, n]); }}>
+      <Question key={at} n={n} counts={!again} help={help?.(n)} onAnswer={(right) => { setOk(right); if (right && !again) setGood(good + 1); if (!right && !on) setQueue([...queue, n]); if (last) onEnd?.(); }}>
         {ok === false && onWrong?.(n)}
-        <button class="primary" onClick={forward}>Weiter</button>
+        {last ? <p class="onward"><a class="chip go" href={on!.href}>{on!.name} ›</a><small class="muted">{good} von {list.length} richtig</small></p> : <button class="primary" onClick={forward}>Weiter</button>}
       </Question>
     </div>
   );
