@@ -115,6 +115,31 @@ check(r.ok, 'the first account can be set up');
   await p.locator('.leaflet-popup-close-button').click(); await own.click(); check(/8\.9 °C/.test(await p.locator('.leaflet-popup').last().innerText()), 'so does the station itself');
   await p.context().close();
 }
+// The search for weather balloons: every antenna has its turn, and the best one is named.
+{
+  const p = await signIn(), idle = { running: false, following: false, manual: false, antenna: null, since: 0, steps: 0, seconds: 44, looks: [], best: null, time: 0, error: null };
+  const first = { antenna: 'Antenna A', heard: [] }, asked = [];
+  let s = idle;
+  await p.route('**/api/sondes/search', (r) => {
+    const m = r.request().method(); asked.push(m);
+    if (m === 'POST') s = { ...idle, running: true, manual: true, antenna: 'Antenna B', since: Date.now(), steps: 2, looks: [first] };
+    if (m === 'DELETE') s = { ...s, following: false, manual: false, error: 'stopped' };
+    return r.fulfill({ json: m === 'GET' ? s : { ok: true } });
+  });
+  await p.evaluate(() => { localStorage.setItem('pro', JSON.stringify({ v: true })); location.hash = '#/results/sondes'; }); await p.reload();
+  const box = p.locator('.balloons'), says = (what, f) => box.filter({ hasText: f }).waitFor({ timeout: 8000 }).then(() => check(true, what), () => check(false, what));
+  await box.getByRole('button', { name: 'Search for balloons' }).click();
+  await says('the search tells which antenna it listens on', /Listening on/);
+  check(await box.locator('progress').getAttribute('max') === '2' && await box.getByRole('button', { name: 'Search for balloons' }).count() === 0, 'and how far it is');
+  if (process.env.PAGES) await p.screenshot({ path: `${process.env.PAGES}/balloons-run.png` });
+  s = { ...s, running: false, following: true, best: 'Antenna B', time: Date.now(), looks: [first, { antenna: 'Antenna B', heard: [{ freq: 405.3e6, count: 4 }] }] };
+  await says('the antenna on which balloons can be read is named', /Best on[^]*nothing[^]*405[.]3/);
+  if (process.env.PAGES) await p.screenshot({ path: `${process.env.PAGES}/balloons.png` });
+  await box.getByRole('button', { name: 'End the search' }).click();
+  await says('the search can be ended', /The search was ended/);
+  check(asked.includes('POST') && asked.includes('DELETE'), 'the hub was asked for both');
+  await p.context().close();
+}
 // The first view of a wide screen: no tile runs into the next one.
 {
   const p = await signIn(false);

@@ -58,7 +58,7 @@ What exists and how it was checked. Please keep this honest: "works" means it wa
 | rtl_433 | works | generated signals through the whole chain; weather sensors on 433.92 MHz decoded on air (Dec 2026) |
 | HFDL | starts | one message counted on air, its content was not checked |
 | RS41 | starts, no decode seen yet | needs signals |
-| Weather balloons of all types, found by themselves | works with generated signals | the band 400 to 406 MHz is searched for signals, `dft_detect` names the type (an artificial RS41 signal at 12 dB was recognised, noise was not) and the matching decoder is started; list with height, climb and course. First test on air in the night of 2026-12-20 |
+| Weather balloons of all types, found by themselves | works with generated signals | the band 400 to 406 MHz is searched for signals, `dft_detect` names the type (an artificial RS41 signal at 12 dB was recognised, noise was not) and the matching decoder is started; list with height, climb and course. Received on air since the night of 2026-12-20. Which antenna hears them changes, so a visit (and a button under Results) tries every suitable one and stays with the one on which most balloons can be read |
 | Wireless meters (Wireless M-Bus, C and T) | untested | off by default (`class = other`); needs 1.2 MS/s |
 | Planned audio recordings | works | automated tests, browser test, and on air (FM, 49 m, an ISS pass) with antenna and gain per band |
 | Satellite passes | works | times agree with Skyfield within 3 seconds |
