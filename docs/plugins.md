@@ -34,6 +34,8 @@ width = [1500, 30000]
 most = 3
 ```
 
+`apart` (8000 Hz unless given) says how close two signals may be before they count as one sender, and `patience` (180) how many seconds a signal gets for its first message. Narrow modes need less of both, see `plugins/rtty-hunt.toml`.
+
 `wide = true` marks a decoder that covers a whole range of signals by itself, for example the CW skimmer. `frequencies` then names the dial frequency and `low`/`high` the range.
 
 With `slot = 15` the program is instead called once per UTC time slot with a WAV file; use `{file}` and `{dir}` (a scratch directory) in the command.

@@ -73,6 +73,18 @@ pub struct Hunt {
     pub width: (f64, f64),
     /// So many signals at the same time.
     pub most: usize,
+    /// Closer than this in Hz it is the same sender.
+    #[serde(default = "apart")]
+    pub apart: f64,
+    /// Seconds that a signal gets before its first message.
+    #[serde(default = "patience")]
+    pub patience: u32,
+}
+fn apart() -> f64 {
+    8000.0
+}
+fn patience() -> u32 {
+    180
 }
 impl Hunt {
     pub fn fits(&self, f: f64, width: f64) -> bool {
@@ -153,7 +165,7 @@ pub fn parse(s: &str) -> Result<Manifest> {
     ensure!(m.signal.as_ref().is_none_or(|s| 0.0 < s.inside && s.inside < s.outside.0 && s.outside.0 < s.outside.1 && s.outside.1 <= m.input.rate as f64 / 2.0), "signal: the ranges do not fit");
     ensure!(m.again.iter().all(|a| !a.command.is_empty()), "again: no command");
     ensure!(m.hours.iter().all(|(a, b)| minute(a).is_some() && minute(b).is_some()), "hours: times look like \"22:45\"");
-    ensure!(m.hunt.as_ref().is_none_or(|h| !h.ranges.is_empty() && h.ranges.iter().all(|r| r.0 < r.1) && h.width.0 < h.width.1 && h.most > 0), "hunt: nothing to find");
+    ensure!(m.hunt.as_ref().is_none_or(|h| !h.ranges.is_empty() && h.ranges.iter().all(|r| r.0 < r.1) && h.width.0 < h.width.1 && h.most > 0 && h.apart > 0.0 && h.patience > 0), "hunt: nothing to find");
     ensure!(m.slot.is_none_or(|s| s >= 1.0), "slot too short");
     ensure!(super::parse::PARSERS.contains(&m.parser.as_str()), "unknown parser '{}'", m.parser);
     Ok(m)
