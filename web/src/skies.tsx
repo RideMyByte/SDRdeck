@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { days, digest, peak, readable, type Day, type Digest, type Region, type Sea, type Seen } from './digest';
 import { ago, freqText } from './format';
 import { lang, tr, type Key } from './i18n';
+import { Outdoor } from './outdoor';
 import { day, hour, num, Seas, span, wind } from './report';
 import { api, events, say, type Ev } from './state';
 import { seaName } from './weather';
@@ -69,7 +70,9 @@ function Chart({ seas }: { seas: Sea[] }) {
 /** WESTNORDWEST takes too much room in a table. */
 const short = (s: string) => s.replace(/NORD/g, 'N').replace(/SUED/g, 'S').replace(/WEST/g, 'W').replace(/OST/g, lang.value === 'de' ? 'O' : 'E');
 const text = (s: string) => (lang.value === 'de' ? readable(s) : s);
-export function Skies() {
+/** What is measured here comes first; it is there even if no report was received. */
+export const Skies = () => <><Outdoor /><Reports /></>;
+function Reports() {
   const [list, set] = useState<Ev[] | null>(null), newest = events.value.find((e) => e.category === 'weather')?.id;
   useEffect(() => void api<Ev[]>('GET', `/events?category=weather&limit=1500&since=${serverNow() - 4 * 86400e3}`).then(set).catch((e) => { say(e.message); set((l) => l ?? []); }), [newest]);
   const d: Digest | null = useMemo(() => list && digest(list), [list]);

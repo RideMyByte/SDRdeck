@@ -24,6 +24,7 @@ pub mod machine;
 pub mod mesh;
 pub mod meshlog;
 pub mod meshshare;
+pub mod outdoor;
 pub mod planner;
 pub mod points;
 pub mod receivers;

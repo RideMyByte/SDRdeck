@@ -21,6 +21,7 @@ import { clubs, showClubs, useClubs } from './clubs';
 import { network, NETWORKS } from './network';
 import { LiveLog } from './livelog';
 import { LayerChip, Layers, strength, strengthOf } from './layers';
+import { Reach, ReachChip } from './reachmap';
 import { api, events, hear, info } from './state';
 import { every } from './poll';
 
@@ -331,6 +332,7 @@ export function MapPage() {
         </select>
         {!book.value && <button class="chip" aria-pressed={timeline.value} style={{ '--hue': 'var(--accent)' }} onClick={() => (timeline.value = !timeline.value)}><Icon of="clock" />{tr('tlTitle')}</button>}
         <LayerChip />
+        {!book.value && <ReachChip />}
         {!book.value && cats.map((c) => (
           <button key={c} class="chip" aria-pressed={!hiddenCats.value.has(c)} style={{ '--hue': hueOf(...(c.split(':') as [string, string?])) }} onClick={() => { const s = new Set(hiddenCats.value); if (!s.delete(c)) s.add(c); hiddenCats.value = s; }}>
             <Icon of={symbolOf(c.split(':')[0], null, c.split(':')[1])} />{kindName(c)} <small>{all.filter((p) => kindOf(p) === c).length + (c === 'sensor' ? sensors.value.length : 0)}</small>
@@ -344,6 +346,7 @@ export function MapPage() {
         {book.value && <output class="found">{people.value.length} / {found} {tr('onTheMap')}</output>}
       </div>
       <Layers map={map} until={until.value} kinds={book.value ? [] : [...drawn.map((c): [string, string] => [c, kindName(c)]), ...(fixed.value ? [['fixed', tr('mapFixed')] as [string, string]] : [])]} />
+      {!book.value && <Reach map={map} live={until.value === null} />}
       {!book.value && <LiveLog raised={timeline.value} hidden={hiddenCats.value} show={(e) => {
         const m = map.current, key = `p${kindOf({ category: e.category, net: e.data?.net })}|${e.source}`, s = shapes.current.get(key) ?? shapes.current.get(`${key}|dot`);
         if (!m) return;

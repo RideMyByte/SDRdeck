@@ -93,6 +93,7 @@ pub fn router(app: Shared, web: &std::path::Path) -> Router {
         .route("/positions", get(positions))
         .route("/positions/hours", get(position_hours))
         .route("/sensors", get(sensors))
+        .route("/outdoor", get(outdoor))
         .route("/bookmarks", get(bookmarks).post(add_bookmark))
         .route("/bookmarks/{id}", delete(remove_bookmark))
         .route("/learned", get(learned).post(learn))
@@ -500,6 +501,17 @@ async fn sensors(State(a): State<Shared>, h: HeaderMap, Query(s): Query<Period>)
     let until = s.until.unwrap_or(i64::MAX);
     let since = until.min(now_ms()).saturating_sub(s.minutes.unwrap_or(60).clamp(1, 10_080) * 60_000);
     Ok(Json(blocking(move || a.events.placeless(since, until, &hide)).await?))
+}
+
+#[derive(Deserialize)]
+struct Hours {
+    hours: Option<i64>,
+}
+/// The weather by sensors around the station.
+async fn outdoor(State(a): State<Shared>, h: HeaderMap, Query(q): Query<Hours>) -> Result {
+    let u = user(&a, &h, Role::Guest)?;
+    let hide = hidden(&a, &u);
+    Ok(Json(blocking(move || crate::outdoor::report(&a.db, q.hours.unwrap_or(24).clamp(1, 60 * 24), now_ms(), &hide)).await?))
 }
 
 /// Stream all matching events page by page so that large exports need little memory.

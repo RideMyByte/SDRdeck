@@ -25,7 +25,7 @@ const KINDS: [Kind, Key][] = [['wind', 'lyWind'], ['pressure', 'lyPressure'], ['
 interface Choice { picture: Layer | null; ground: number; opacity: number; weather: number; kinds: Kind[] }
 const choice = stored<Choice>('mapLayers2', { picture: 'clouds', ground: 100, opacity: 80, weather: 80, kinds: KINDS.map((k) => k[0]) });
 const change = (c: Partial<Choice>) => (choice.value = { ...choice.value, ...c });
-const open = signal(false);
+export const open = signal(false);
 /** Hours from now for the wind; starts anew with the page. */
 const ahead = signal(0);
 const reports = signal<Ev[]>([]);

@@ -84,6 +84,9 @@ ALTER TABLE receptions ADD COLUMN carrier INTEGER NOT NULL DEFAULT 0;
 ", "
 -- What an account has learned for the amateur radio exam: questions, steps of lessons, exercises with the receiver.
 CREATE TABLE learned (user INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, item TEXT NOT NULL, state TEXT NOT NULL, time INTEGER NOT NULL, PRIMARY KEY (user, item)) WITHOUT ROWID;
+", "
+-- The weather by sensors around the station, one line per sensor and ten minutes. Stays when the log is cleared.
+CREATE TABLE measured (time INTEGER NOT NULL, source TEXT NOT NULL, decoder TEXT NOT NULL, freq REAL NOT NULL, n INTEGER NOT NULL, bad INTEGER NOT NULL, temp REAL, hum REAL, wind REAL, gust REAL, dir REAL, rain REAL, press REAL, light REAL, uv REAL, low_battery INTEGER NOT NULL, lat REAL, lon REAL, PRIMARY KEY (time, source)) WITHOUT ROWID;
 "];
 
 impl Db {

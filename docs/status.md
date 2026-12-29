@@ -123,6 +123,8 @@ Measured load on a Raspberry Pi 4 (four cores = 400 %): edge 38 % at 2 MS/s with
 | Weather reports on the map: wind at sea for any time up to three days ahead, highs and lows, warnings, measurements, with adjustable layers next to the satellite pictures | works, young | tried with all reports one station received in eight days; pressure systems and coasts stand where the text names them, so only roughly |
 | Rain radar of the German weather service on the map, up to three days back and 105 minutes ahead | works, young | automated tests; real pictures looked at; from the internet, off at first |
 | Live log in the corner of the map | works, young | automated tests |
+| Weather by wireless sensors around the station (433/868 MHz) and APRS weather stations: chosen by plausibility, place and how often they are heard, with curves | works, young | automated tests; whether a sensor hangs outside is a guess |
+| Range of a frequency on the map: ground wave, dead zone, sky wave, radio horizon | works, rough | model of ITU-R P.1240 with measured ionosondes, compared with distances heard on 40 m and 80 m |
 | Map without internet: streets around the station (25 to 400 km) from the free Protomaps map, drawn by the browser | works, young | automated tests, one real area fetched |
 | Shelf for saved web pages, screenshots and manuals (PDF), readable without internet by everybody with an account | works, young | automated tests; a page is saved without scripts, so pages built by scripts stay empty and have to be uploaded as a file |
 | Explanations of all services | work | browser and unit tests; texts written with an AI assistant from general knowledge, not yet checked by an experienced operator |

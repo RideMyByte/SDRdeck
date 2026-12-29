@@ -73,6 +73,7 @@ async fn main() -> Result<()> {
     let _ = app.signals.set(signals::start(app.clone()));
     sdrdeck_hub::survey::start(app.clone());
     sdrdeck_hub::satmap::start(app.clone());
+    sdrdeck_hub::outdoor::start(app.clone());
     sdrdeck_hub::infos::start(&app);
     sdrdeck_hub::rounds::start(app.clone());
     sdrdeck_hub::meshshare::start(app.clone(), std::path::absolute(&a.data)?, a.plugins.clone());

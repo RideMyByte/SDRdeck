@@ -48,6 +48,55 @@ async function signIn(clock) {
 const r = await fetch(`${base}/api/setup`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, name: 'op', password: 'correct horse' }) });
 check(r.ok, 'the first account can be set up');
 
+// The range of a frequency around the station, from measured values of the ionosphere.
+{
+  const p = await signIn(), now = Date.now(), iso = (t) => new Date(t).toISOString().slice(0, 19);
+  await p.route('**/api/state', async (r) => { const response = await r.fetch(); await r.fulfill({ response, json: { ...await response.json(), position: { lat: 51, lon: 7 } } }); });
+  await p.route('**/api/propagation', (r) => r.fulfill({ json: { time: now, sun: { solarflux: '105', sunspots: '86', kindex: '3', xray: 'B6.2' }, bands: [], vhf: [], sondes: [{ name: 'Dourbes, Belgium', km: 236, muf: 9.4, fof2: 2.75, foes: null, time: iso(now - 600e3) }] } }));
+  await p.evaluate(() => { localStorage.setItem('pro', JSON.stringify({ v: true })); location.hash = '#/map'; }); await p.reload();
+  const box = p.locator('.mapreach'), zones = p.locator('.leaflet-reach-pane path.rczone');
+  await p.getByRole('button', { name: 'Range', exact: true }).click(); await box.waitFor();
+  check(/Handheld/.test(await box.innerText()) && await zones.count() === 3, 'above short wave the horizon counts');
+  await box.getByLabel('Frequency').fill('7.1'); await box.getByLabel('Frequency').press('Enter');
+  await box.getByText('Dead zone').waitFor(); await p.waitForTimeout(200);
+  check(await zones.count() === 3 && /Dead zone/.test(await box.innerText()) && /MUF.*9[.]4 MHz/.test(await box.innerText()), 'a frequency can be entered: ground wave, dead zone, sky wave');
+  check(await sent(p, 'listen') === 0, 'without moving the receiver');
+  if (process.env.PAGES) await p.screenshot({ path: `${process.env.PAGES}/reach.png` });
+  await p.locator('.rcbands').getByRole('button', { name: '15 m' }).click();
+  await p.waitForFunction(() => document.querySelectorAll('.rczone').length === 1, null, { timeout: 4000 }).catch(() => {});
+  check(/into space/.test(await box.innerText()) && await zones.count() === 1, 'a closed band says so');
+  const r = await p.locator('.map').boundingBox(); await p.mouse.click(r.x + r.width / 2, r.y + r.height * 0.8);
+  check(await box.getByText('From there').waitFor({ timeout: 4000 }).then(() => true, () => false) && /Best near/.test(await box.innerText()) && await p.locator('.rctarget').count() === 1, 'a tap on the map tells which bands reach that place');
+  if (process.env.PAGES) { await box.evaluate((e) => (e.scrollTop = 170)); await p.screenshot({ path: `${process.env.PAGES}/reach-from.png` }); }
+  await p.locator('.rcbands').getByRole('button', { name: '40 m' }).click(); await box.getByRole('button', { name: 'Show all' }).click(); await p.waitForTimeout(1200);
+  if (process.env.PAGES) await p.screenshot({ path: `${process.env.PAGES}/reach-all.png` });
+  check((await box.boundingBox()).height < 60 && await p.evaluate(() => { const r = [...document.querySelectorAll('.rczone')].at(-1).getBoundingClientRect(); return r.width > 200 && r.width < 392; }), 'all of it fits a phone'); await box.getByRole('button').click();
+  await box.getByRole('button', { name: 'Fold' }).click(); check((await box.boundingBox()).height < 60, 'it can be made small');
+  await box.getByRole('button').click(); await p.setViewportSize({ width: 1300, height: 844 }); await p.waitForTimeout(500);
+  await p.locator('.rcbands').getByRole('button', { name: '40 m' }).click(); if (process.env.PAGES) { await p.evaluate(() => document.querySelector('.leaflet-control-zoom-out').click()); await p.waitForTimeout(500); await p.evaluate(() => document.querySelector('.leaflet-control-zoom-out').click()); await p.waitForTimeout(1500); await p.screenshot({ path: `${process.env.PAGES}/reach-wide.png` }); }
+  await box.getByRole('button', { name: 'Close', exact: true }).click(); await p.waitForFunction(() => !document.querySelector('.rczone, .mapreach'), null, { timeout: 4000 }).catch(() => {}); check(await box.count() === 0 && await zones.count() === 0, 'and closed again');
+  await p.context().close();
+}
+// The weather by the sensors around the station, with the reasons for choosing them.
+{
+  const p = await signIn(), now = Date.now(), step = 600e3, t0 = Math.floor(now / step) * step;
+  const curve = (f) => Array.from({ length: 140 }, (_, i) => i).filter((i) => i < 60 || i > 80).map((i) => ({ time: t0 - (140 - i) * step, ...f(i) }));
+  const s = (source, status, why, now_, curve = [], more = {}) => ({ source, decoder: 'sensors', freq: 433.9e6, status, why, heard: 90, share: 0.9, low_battery: false, km: null, now: { time: t0 - step, ...now_ }, curve, ...more });
+  await p.route('**/api/outdoor?**', (r) => r.fulfill({ json: { since: now - Number(new URL(r.request().url()).searchParams.get('hours')) * 3600e3, step, stored: true, sensors: [
+    s('Bresser-7in1 12485', 'outside', 'station', { temp: 7.7, hum: 83, wind: 4, gust: 12, dir: 225, rain: 0, uv: 0 }, curve((i) => ({ temp: 6 + 3 * Math.sin(i / 25), hum: 80 + 9 * Math.cos(i / 25), wind: 4 + (i % 7), gust: 9 + (i % 9), rain: Math.max(0, i - 90) * 0.1 }))),
+    s('inFactory-TH 139', 'outside', 'like', { temp: 7.1, hum: 75 }, curve((i) => ({ temp: 5.4 + 3 * Math.sin(i / 25), hum: 74 + 8 * Math.cos(i / 25) })), { low_battery: true }),
+    s('DB0XYZ-10', 'outside', 'station', { temp: 10, hum: 71, wind: 10, press: 1017.1 }, curve((i) => ({ temp: 7 + 3 * Math.sin(i / 25), press: 1012 + i / 25 })), { km: 42 }),
+    s('LaCrosse 21', 'inside', 'warm', { temp: 21.3, hum: 45 }), s('WEC-2103 0', 'odd', 'broken', {}) ] } }));
+  await p.evaluate(() => { localStorage.setItem('pro', JSON.stringify({ v: true })); location.hash = '#/results/weather'; }); await p.reload();
+  const box = p.locator('.outdoor'); await box.waitFor();
+  check(await box.locator('.odchart').count() === 5 && /7[.]4/.test(await box.locator('.odnow').innerText()), 'the weather is measured by the sensors nearby');
+  check(await box.locator('.odchart').first().locator('path').first().evaluate((e) => (e.getAttribute('d').match(/M/g) ?? []).length) === 2, 'a gap stays a gap');
+  await box.locator('.odchart svg').first().hover({ position: { x: 60, y: 40 } }); check(await box.locator('.cross').count() === 5, 'the pointer reads all curves at once');
+  await box.getByText('Not used').click(); check(/as warm as a room/.test(await box.innerText()) && /impossible values/.test(await box.innerText()), 'and it says why others are left out');
+  check(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the weather fits a phone');
+  if (process.env.PAGES) { await p.setViewportSize({ width: 390, height: 1500 }); await p.waitForTimeout(300); await p.screenshot({ path: `${process.env.PAGES}/outdoor.png` }); await p.setViewportSize({ width: 1300, height: 1100 }); await p.waitForTimeout(300); await p.screenshot({ path: `${process.env.PAGES}/outdoor-wide.png` }); }
+  await p.context().close();
+}
 // The first view of a wide screen: no tile runs into the next one.
 {
   const p = await signIn(false);
@@ -521,7 +570,7 @@ check(r.ok, 'the first account can be set up');
   await p.waitForTimeout(1200);
   check(await p.locator('.wxa').count() >= 1 && await p.locator('.wxp').count() >= 1, 'wind and pressure systems from the reports');
   if (shots) await p.screenshot({ path: `${process.env.SHOTS}/layers.png` });
-  await box.getByRole('button', { name: 'Close' }).click();
+  await box.getByRole('button', { name: 'Close', exact: true }).click();
   const legend = await p.locator('.maplegend').innerText();
   check(/Clouds: \d+ (s|min|h)/.test(legend) && !/\d:\d\d/.test(legend), 'the map says how old everything is, and only that');
   await p.locator('.wxp').first().dispatchEvent('click');
@@ -591,13 +640,13 @@ check(r.ok, 'the first account can be set up');
     await p.waitForTimeout(6000);
     const drawn = await p.locator('.leaflet-tile-pane canvas').evaluateAll((v) => v.some((c) => new Set(c.getContext('2d').getImageData(0, 0, c.width, c.height).data).size > 8));
     check(drawn, 'the stored map is drawn');
-    if (process.env.SHOTS) { await box.getByRole('button', { name: 'Close' }).click(); await p.screenshot({ path: `${process.env.SHOTS}/offline.png` }); }
+    if (process.env.SHOTS) { await box.getByRole('button', { name: 'Close', exact: true }).click(); await p.screenshot({ path: `${process.env.SHOTS}/offline.png` }); }
   }
   // The wheel stops between two levels, and what is under the pointer stays there.
   {
     const plane = () => mark.first().evaluate((e) => { const b = e.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; });
     const bar = () => p.locator('.leaflet-control-scale-line').evaluate((e) => parseInt(e.textContent) * (/km/.test(e.textContent) ? 1000 : 1) / parseFloat(e.style.width));
-    await box.getByRole('button', { name: 'Close' }).click();
+    await box.getByRole('button', { name: 'Close', exact: true }).click();
     const [x, y] = await plane(), old = await bar();
     await p.mouse.move(x, y);
     await p.mouse.wheel(0, -72);

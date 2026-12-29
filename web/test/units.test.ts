@@ -460,3 +460,24 @@ test('course: the instruments measure what is there', async () => {
   let seed = 1; const noise = Float32Array.from({ length: 8192 }, () => ((seed = (seed * 16807) % 2147483647) / 2147483647) - 0.5);
   assert.equal(period(noise, 48000), null); assert.equal(period(new Float32Array(8192), 48000), null);
 });
+
+test('range: skip, daylight and distances are plausible', async () => {
+  const { airOf, fits, far, go, horizon, middle, mufAt, reach, sondeTime, sunAt, window_ } = await import('../src/reach');
+  const at = (t: string, fof2: number, muf: number) => { const now = Date.parse(t), sun = sunAt(now, 51, 10); return { sun, a: airOf({ time: now, sun: { solarflux: '105', sunspots: '86', kindex: '3' }, sondes: [{ name: 'X, Y', km: 200, fof2, muf, foes: null, time: t.replace('Z', '') }] }, now, sun) }; };
+  assert.equal(sondeTime('2026-12-29T19:00:00'), Date.parse('2026-12-29T19:00:00Z'));
+  assert.ok(Math.abs(sunAt(Date.parse('2026-06-21T12:00:00Z'), 23.44, 0) - 1) < 0.001 && Math.abs(sunAt(Date.parse('2026-12-21T12:00:00Z'), 51, 0) - Math.cos((74.44 * Math.PI) / 180)) < 0.01);
+  const eve = at('2026-12-29T19:00:00Z', 2.7, 9), noon = at('2026-12-29T11:20:00Z', 7.5, 26), summer = at('2026-06-21T11:20:00Z', 6.5, 19);
+  for (let d = 0; d < 3900; d += 50) assert.ok(mufAt(eve.a, d + 50) > mufAt(eve.a, d) - 0.02, `rises at ${d}`);
+  assert.ok(Math.abs(mufAt(eve.a, 3000) - 9) < 0.2);
+  const r = (x: typeof eve, f: number) => reach(x.a, f, x.sun);
+  assert.equal(r(eve, 14.2).state, 'closed'); assert.ok(r(eve, 7.1).skip! > 1000 && r(eve, 7.1).far! > 3000); assert.ok(r(eve, 3.65).skip! < 600);
+  assert.equal(r(noon, 7.1).skip, 0, 'no dead zone at noon, and still a range'); assert.ok(r(noon, 7.1).far! > 2000);
+  assert.ok(r(noon, 3.65).far! < 1800 && r(summer, 3.65).far! < r(noon, 3.65).far!, 'daylight shortens the low bands'); assert.equal(r(summer, 1.85).state, 'damped');
+  assert.deepEqual([fits(eve.a, 7.1, 40, eve.sun), fits(eve.a, 7.1, 500, eve.sun), fits(eve.a, 7.1, 2500, eve.sun), fits(eve.a, 21.2, 2500, eve.sun)], ['ground', 'dead', 'good', 'closed']);
+  const w = window_(noon.a, 1000, noon.sun)!; assert.ok(w.low > 1.5 && w.low < w.best && w.best < w.high && w.high < 16);
+  // Old values are not passed off as measured.
+  const old = airOf({ time: 0, sun: {}, sondes: [{ name: 'X', km: 1, fof2: 9, muf: 30, foes: null, time: '2026-12-29T10:00:00' }] }, Date.parse('2026-12-29T19:00:00Z'), -0.5); assert.equal(old.at, null); assert.ok(old.fof2 < 4);
+  assert.equal(airOf(null, 0, 1).at, null);
+  const to = go(51, 7, 3000, 200); assert.ok(Math.abs(far([51, 7], to) - 3000) < 1); assert.ok(Math.abs(far([51, 7], middle([51, 7], to)) - 1500) < 1); assert.ok(go(70, 20, 3500, 0)[0] <= 84);
+  assert.ok(Math.abs(horizon(15, 10_000) - 428) < 1);
+});
