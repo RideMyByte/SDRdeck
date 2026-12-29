@@ -1,8 +1,9 @@
+# The level that rtl_433 asks for by default is made for the full scale of an RTL-SDR. Channels arrive here 30 to 50 dB lower.
 id = "sensors"
 name = "Wireless sensors (rtl_433)"
 category = "sensor"
 class = "other"
-command = ["rtl_433", "-r", "cf32:-", "-s", "250000", "-M", "level", "-M", "time:unix", "-F", "json", "-Y", "autolevel"]
+command = ["rtl_433", "-r", "cf32:-", "-s", "250000", "-M", "level", "-M", "time:unix", "-F", "json", "-Y", "magest", "-Y", "minlevel=-60", "-Y", "minsnr=7"]
 parser = "rtl_433"
 frequencies = [433920000, 868300000]
 [input]

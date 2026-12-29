@@ -55,7 +55,7 @@ What exists and how it was checked. Please keep this honest: "works" means it wa
 | Noise reduction | works | 22 s of real speech with added steady noise: "light" (Wiener filter) gains 5.6 dB at 0 dB, 4.7 dB at 5 dB and 3.1 dB at 10 dB for 0.2 % of a core; "strong" (RNNoise) gains 6.2, 4.6 and 2.2 dB for 56 % of a core. Both make speech that is already clean (20 dB) slightly worse. Not judged by ear yet |
 | Starting, pausing and adding decoders by hand | works | browser test |
 | Permanent call sign book with notes, search and CSV | works | automated tests, browser test, on air |
-| rtl_433 | works | generated signals through the whole chain; nothing decoded on air yet |
+| rtl_433 | works | generated signals through the whole chain; weather sensors on 433.92 MHz decoded on air (Dec 2026) |
 | HFDL | starts | one message counted on air, its content was not checked |
 | RS41 | starts, no decode seen yet | needs signals |
 | Weather balloons of all types, found by themselves | works with generated signals | the band 400 to 406 MHz is searched for signals, `dft_detect` names the type (an artificial RS41 signal at 12 dB was recognised, noise was not) and the matching decoder is started; list with height, climb and course. First test on air in the night of 2026-12-20 |
