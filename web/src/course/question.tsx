@@ -36,7 +36,7 @@ export function Question({ n, counts = true, help, onAnswer, children }: { n: st
       {helped && <div class="helptext">{help}</div>}
       <p class="ask-text"><Html of={q.t} /></p>
       {q.p && <Picture file={q.p} text={q.d ?? ''} />}
-      {show.length > 0 && <Shown show={show} picture={!!(q.p || q.ap)} />}
+      {show.length > 0 && <Shown show={show} text={q.t} picture={!!(q.p || q.ap)} />}
       <ul class={`answers ${q.ap ? 'drawn' : ''}`}>{order.map((i, at) => (
         <li key={i}><button class={chosen === null ? '' : i === 0 ? 'right' : i === chosen ? 'wrong' : ''} aria-disabled={chosen !== null} onClick={() => pick(i)}>
           <b aria-hidden="true">{chosen !== null && i === 0 ? '✓' : chosen === i ? '✗' : 'ABCD'[at]}</b><span>{q.ap && <Picture file={q.ap[i]} text={q.ad?.[i] || `Bild ${'ABCD'[at]}`} />}{q.a[i] && <Html of={q.a[i]} />}</span></button></li>))}</ul>

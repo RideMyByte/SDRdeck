@@ -2,41 +2,13 @@
 import { useEffect, useState } from 'preact/hooks';
 import { isDigital, PASSBAND, type Mode } from '../bands';
 import { freqText } from '../format';
-import { radio } from '../onair';
-import type { Station } from '../markers';
-import { api, autoSquelch, edge, freq, hear, info, meter, mode, pass, play, playing, recording, setMode, soundBlocked, span, squelch, stop, tune, update } from '../state';
+import { autoSquelch, edge, freq, hear, info, meter, mode, pass, play, playing, recording, setMode, soundBlocked, span, squelch, stop, tune, update } from '../state';
 import { Waterfall } from '../waterfall';
 import { Instruments, type Kind } from './instruments';
+import { Spots, type Place, type Where } from './spots';
 import { done as reached, finish } from './progress';
 
-export type Where = 'fm' | 'broadcast' | 'ham80' | 'ham40' | 'ham20' | 'cw' | 'ft8' | 'repeater' | 'beacon' | 'time' | 'data2m' | 'satellite';
-export interface Place { f: number; m: Mode; name: string }
-const FIXED: Partial<Record<Where, Place[]>> = {
-  fm: [{ f: 98e6, m: 'wfm', name: 'UKW-Band' }],
-  broadcast: [{ f: 6.07e6, m: 'am', name: '49-m-Band' }, { f: 7.3e6, m: 'am', name: '41-m-Band' }, { f: 9.6e6, m: 'am', name: '31-m-Band' }],
-  ham80: [{ f: 3.7e6, m: 'lsb', name: '80 m' }],
-  ham40: [{ f: 7.1e6, m: 'lsb', name: '40 m' }, { f: 7.16e6, m: 'lsb', name: '40 m, oben' }, { f: 3.7e6, m: 'lsb', name: '80 m' }],
-  ham20: [{ f: 14.2e6, m: 'usb', name: '20 m' }, { f: 14.27e6, m: 'usb', name: '20 m, oben' }, { f: 7.1e6, m: 'lsb', name: '40 m' }],
-  cw: [{ f: 7.02e6, m: 'cw', name: '40 m, Bandanfang' }, { f: 14.03e6, m: 'cw', name: '20 m, Bandanfang' }, { f: 3.53e6, m: 'cw', name: '80 m, Bandanfang' }],
-  ft8: [{ f: 7.074e6, m: 'usb', name: '40 m' }, { f: 14.074e6, m: 'usb', name: '20 m' }, { f: 3.573e6, m: 'usb', name: '80 m' }],
-  repeater: [{ f: 145.6e6, m: 'nfm', name: '2 m, Ausgabe' }, { f: 439.2e6, m: 'nfm', name: '70 cm, Ausgabe' }],
-  beacon: [{ f: 14.1e6, m: 'cw', name: 'Bakenprojekt, 20 m' }, { f: 21.15e6, m: 'cw', name: 'Bakenprojekt, 15 m' }],
-  time: [{ f: 77.5e3, m: 'cw', name: 'Zeitzeichen DCF77' }],
-  data2m: [{ f: 144.8e6, m: 'nfm', name: 'APRS' }],
-  satellite: [{ f: 145.8e6, m: 'nfm', name: 'Raumstation ISS' }],
-};
-/** Places that are known to be on the air at this station come first. */
-function usePlaces(where: Where): Place[] {
-  const [found, set] = useState<Place[]>([]);
-  useEffect(() => {
-    set([]);
-    if (where === 'broadcast') void api<{ khz: number; station: string }[]>('GET', `/schedule?low=5900000&high=9900000&since=${Date.now()}&until=${Date.now() + 60e3}`).then((v) => { const once = new Map<number, string>(); for (const p of v) if (!once.has(p.khz)) once.set(p.khz, p.station); set([...once].slice(0, 5).map(([k, n]) => ({ f: k * 1e3, m: 'am', name: n }))); }).catch(() => {});
-    if (where === 'repeater') void Promise.all(['low=145575000&high=145800000', 'low=438600000&high=439450000'].map((r) => api<Station[]>('GET', `/stations?${r}`).catch(() => []))).then((v) => set(v.flatMap((x) => x.slice(0, 3)).map((s) => ({ f: s.freq, m: 'nfm', name: s.name })))).catch(() => {});
-  }, [where]);
-  const known = where === 'fm' ? [...radio.value.values()].filter((r) => r.name).slice(0, 5).map((r) => ({ f: r.freq, m: 'wfm' as Mode, name: r.name })) : found;
-  return known.length ? known : (FIXED[where] ?? []);
-}
-
+export type { Place, Where } from './spots';
 export interface Goal { say: string; /** Looks at the receiver; `since` is how long the task has been open in seconds. */ ok?: (seen: Seen) => boolean }
 /** What happened since the task was opened. */
 export interface Seen { modes: Set<Mode>; freqs: number[]; width: number; mode: Mode; freq: number; above: number; heard: number; closed: boolean; opened: boolean }
@@ -58,7 +30,7 @@ function Set_({ double }: { double?: boolean }) {
 }
 
 export function Practice({ task }: { task: Task }) {
-  const places = [...usePlaces(task.where), ...(task.also ?? [])], [open, setOpen] = useState(false), [other, setOther] = useState(false), [met, setMet] = useState<boolean[]>(() => task.goals.map(() => false)), over = reached(`x:${task.id}`);
+  const [open, setOpen] = useState(false), [other, setOther] = useState(false), [met, setMet] = useState<boolean[]>(() => task.goals.map(() => false)), over = reached(`x:${task.id}`);
   const [seen] = useState<Seen>(() => ({ modes: new Set(), freqs: [], width: 0, mode: mode.value, freq: 0, above: 0, heard: 0, closed: false, opened: false }));
   const busy = !!recording.value, away = !edge.value?.connected;
   useEffect(() => {
@@ -80,10 +52,10 @@ export function Practice({ task }: { task: Task }) {
     <section class="practice">
       <h3>{over && '✓ '}Am echten Signal: {task.title}</h3>
       <p>{task.text}</p>
-      <p class="chips">{places.map((p) => <button key={p.f} class="chip" disabled={busy || away} aria-pressed={open && freq.value === p.f && playing.value} onClick={() => start(p)}>▶ {p.name}<small>{freqText(p.f)}</small></button>)}</p>
+      <Spots where={task.where} also={task.also} off={busy || away} on={open} pick={start} />
       {busy ? <p class="muted">Gerade läuft eine Aufnahme, die nicht gestört wird. Die Lektion geht auch ohne diese Aufgabe weiter.</p> : away ? <p class="muted">Der Empfänger ist gerade nicht erreichbar.</p> : null}
       {open && <div class="set"><Set_ double={task.double} /></div>}
-      <Instruments show={task.show ?? ['meter', 'scope']} />
+      <Instruments show={task.show ?? ['meter', 'scope']} own />
       {(open || over) && <ul class="goals">{task.goals.map((g, i) => <li key={i} class={met[i] || over ? 'met' : ''}>{g.ok || met[i] || over ? <><span aria-hidden="true">{met[i] || over ? '✓' : '○'}</span> {g.say}</> : <button class="chip" onClick={() => setMet(met.map((x, k) => x || k === i))}>{g.say}</button>}</li>)}</ul>}
       {met.every(Boolean) && <p class="verdict ok" role="status"><b>Geschafft!</b> Genau das passiert auch in einem richtigen Funkgerät.</p>}
       {task.model && <p><button class="link" onClick={() => setOther(!other)}>{other ? 'Modell ausblenden' : 'Nichts zu hören? Im Modell ausprobieren'}</button></p>}

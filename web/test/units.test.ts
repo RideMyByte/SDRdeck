@@ -490,3 +490,13 @@ test('temperatures of the weather stations of amateurs', async () => {
   assert.deepEqual([at(900, '1/002g004t050'), at(2000, '118/002g004t050'), at(2000, '118/002g004t120'), at(2000, '118/002g004t050', 'N0B')], [9, 10, 9, null]);
   airs.value = new Map();
 });
+
+test('tasks name frequencies on which something was heard', async () => {
+  const { morse, visible } = await import('../src/course/spots');
+  const at = (freq: number, time: number, source: string | null = null) => ({ freq, time, source });
+  assert.deepEqual(morse([at(7012000, 5), at(7020600, 9), at(7020600, 8, 'N0CALL'), at(7012100, 3, 'N0DX'), at(3530000, 1)] as never, 2).map((p) => [p.f, p.name, p.time]), [[7020600, 'N0CALL', 9], [7012000, 'N0DX', 5]]);
+  const s = (low: number, width: number, snr: number, more = {}) => ({ id: low, active: true, low, high: low + width, peak: low + width / 2, center: low + width / 2, snr, since: 0, last: 0, ...more });
+  const list = [s(7.1e6, 2500, 12), s(7.15e6, 2400, 25), s(7.16e6, 2400, 30, { active: false }), s(7.17e6, 2400, 30, { noise: true }), s(7.01e6, 100, 20), s(6.07e6, 9000, 50)];
+  assert.deepEqual(visible(list, 'ham40').map((p) => [p.f, p.m]), [[7152600, 'lsb'], [7102700, 'lsb']]);
+  assert.deepEqual([visible(list, 'cw').map((p) => p.m), visible(list, 'broadcast')], [['cw'], []]);
+});

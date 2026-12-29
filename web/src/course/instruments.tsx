@@ -1,7 +1,8 @@
 // The instruments the questions talk about, fed by what the receiver hears right now. Without it they show an example.
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { edge, meter, play, playing, recording, sounds, wave } from '../state';
+import { edge, hear, meter, playing, recording, sounds, wave } from '../state';
 import { smeter, period } from './measure';
+import { Spots, type Where } from './spots';
 import { de, Face, Plot, si } from './widgets';
 
 export type Kind = 'meter' | 'scope' | 'spectrum';
@@ -60,15 +61,20 @@ function Tones({ live }: { live: boolean }) {
     }} /></figure>;
 }
 
-export function Instruments({ show }: { show: Kind[] }) {
+/** What suits a question: a steady tone for the oscilloscope, a strong carrier for the S-meter, else what the text names. */
+export const whereFor = (t: string, show: Kind[]): Where => (/SSB/.test(t) ? 'ham40' : /AM-Signal|Fading/.test(t) || show.includes('meter') ? 'broadcast' : 'time');
+
+/** `own`: whoever shows them offers the frequencies. */
+export function Instruments({ show, where = 'broadcast', own }: { show: Kind[]; where?: Where; own?: boolean }) {
   const live = playing.value && !!meter.value, free = !!edge.value?.connected && !recording.value;
   return <div class="instruments">
-    <p class="muted" role="status"><small>{live ? '● Live vom Empfänger' : 'Beispielsignal, noch nicht vom Empfänger.'}</small>{!live && !playing.value && free && <button class="chip" onClick={() => play()}>▶ Vom Empfänger</button>}</p>
+    <p class="muted" role="status"><small>{live ? '● Live vom Empfänger' : 'Beispielsignal, noch nicht vom Empfänger.'}</small></p>
+    {!own && <Spots where={where} off={!free} on={live} pick={(p) => hear(p.f, p.m)} most={3} />}
     <div>{show.includes('meter') && <Meter live={live} />}{show.includes('scope') && <Oscilloscope live={live} />}{show.includes('spectrum') && <Tones live={live} />}</div>
   </div>;
 }
 /** Next to a question: open at once, unless the question brings its own picture. */
-export function Shown({ show, picture }: { show: Kind[]; picture: boolean }) {
+export function Shown({ show, picture, text }: { show: Kind[]; picture: boolean; text: string }) {
   const [on, set] = useState(!picture);
-  return <div class="shown"><button class="link" aria-expanded={on} onClick={() => set(!on)}>{on ? 'Messgerät ausblenden' : 'Am Empfänger ansehen'}</button>{on && <Instruments show={show} />}</div>;
+  return <div class="shown"><button class="link" aria-expanded={on} onClick={() => set(!on)}>{on ? 'Messgerät ausblenden' : 'Am Empfänger ansehen'}</button>{on && <Instruments show={show} where={whereFor(text, show)} />}</div>;
 }

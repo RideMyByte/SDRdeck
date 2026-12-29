@@ -817,6 +817,15 @@ check(r.ok, 'the first account can be set up');
   check(/Probesender\s*6[.,]07/.test(await p.locator('.practice .chips').first().innerText()), 'broadcasts on the air right now are offered');
   await lesson('repeater');
   check(/DB0PROBE\s*145[.,]7/.test(await p.locator('.practice .chips').first().innerText()), 'repeaters nearby are offered');
+  // Morse stations that were read lately stand there with their frequency, and a question offers something to look at.
+  await p.route('**/api/events?decoder=cw**', (r) => r.fulfill({ json: [{ id: 1, time: Date.now() - 120e3, category: 'text', decoder: 'cw', freq: 7020600, source: 'N0CALL', valid: true, text: 'TEST', data: null }] }));
+  await lesson('plan'); await p.locator('.practice .spots', { hasText: 'N0CALL' }).waitFor({ timeout: 5000 }).catch(() => {});
+  check(/N0CALL\s*7[.,]0206/.test(await p.locator('.practice .spots').first().innerText()), 'Morse is offered where it was heard'); await shot('course-spots');
+  await p.evaluate(() => { location.hash = '#/learn/path/a-am/3'; });
+  { const show = p.getByRole('button', { name: 'Am Empfänger ansehen' }), next = p.locator('.verdict .primary'); await p.locator('.checkup .answers').waitFor();
+    for (let i = 0; i < 3 && !await show.count(); i++) { await p.locator('.checkup .answers button').first().click(); await next.click(); await p.waitForTimeout(300); }
+    await show.click(); }
+  check(/\d (MHz|kHz)/.test(await p.locator('.question .instruments .spots').first().innerText()), 'a question with an oscilloscope offers frequencies'); await p.locator('.question .instruments').scrollIntoViewIfNeeded(); await shot('course-qspots');
   await p.evaluate(() => { location.hash = '#/learn/path/am-ssb/4'; }); await p.getByRole('heading', { name: 'SSB richtig einstellen' }).waitFor(); await p.locator('.checkup .answers').waitFor(); await solve();
   await p.evaluate(() => { location.hash = '#/learn/path/today'; }); check(await p.locator('.answers').waitFor({ timeout: 8000 }).then(() => true, () => false), 'questions of finished steps come back for repetition');
   await p.evaluate(() => { location.hash = '#/learn/path'; }); await p.getByRole('button', { name: 'A', exact: true }).click(); await p.getByRole('button', { name: 'Lektionen Klasse A' }).click();
