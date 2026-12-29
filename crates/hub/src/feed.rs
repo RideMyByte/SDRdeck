@@ -247,9 +247,16 @@ mod tests {
         c.read_exact(&mut b).await.unwrap();
         assert_eq!(b[..2], [0x1a, b'1'], "a sign of life first");
         line("*5D4840D6123456;");
-        let mut b = [0u8; 16];
-        c.read_exact(&mut b).await.unwrap();
-        assert_eq!((b[0], b[1], &b[9..]), (0x1a, b'2', &[0x5D, 0x48, 0x40, 0xD6, 0x12, 0x34, 0x56][..]));
+        // The byte that begins a frame is sent twice inside of one, and the time may contain it.
+        let mut f = vec![];
+        while f.len() < 16 {
+            let v = c.read_u8().await.unwrap();
+            if v == 0x1a && f.len() > 1 {
+                assert_eq!(c.read_u8().await.unwrap(), 0x1a);
+            }
+            f.push(v);
+        }
+        assert_eq!((f[0], f[1], &f[9..]), (0x1a, b'2', &[0x5D, 0x48, 0x40, 0xD6, 0x12, 0x34, 0x56][..]));
         t.abort();
     }
 }

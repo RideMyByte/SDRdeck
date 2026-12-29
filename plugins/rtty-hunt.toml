@@ -1,0 +1,19 @@
+# Radio amateurs on short wave, found by itself: every signal that looks like teletype is examined for its
+# two tones and its speed. FT8 and FT4 have fixed places and are left out.
+id = "rtty-hunt"
+name = "RTTY (search)"
+category = "spot"
+class = "amateur"
+command = ["python3", "{plugins}/helpers/teletype.py"]
+needs = ["/usr/lib/python3/dist-packages/numpy"]
+parser = "json"
+[hunt]
+ranges = [[1838000, 1840000], [3578500, 3620000], [7040000, 7047000], [7050000, 7060000], [10142500, 10150000], [14078000, 14099000], [18106500, 18109500], [21078000, 21140000], [24921500, 24929000], [28078000, 28150000]]
+width = [200, 1600]
+most = 2
+[input]
+kind = "iq"
+rate = 12000
+format = "f32"
+low = -1200
+high = 1200

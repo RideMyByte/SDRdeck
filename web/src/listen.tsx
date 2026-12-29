@@ -209,7 +209,7 @@ function entries(): Entry[] {
     if (isSpur(s) || running.some((d) => s.center > d.low && s.center < d.high)) continue;
     const g = identify(s), key = `s${s.id}`, old = shown.get(key);
     // Text that was read from this very signal says more than its shape.
-    const heard = events.value.find((e) => (e.decoder === 'cw' || e.decoder === 'rtty') && e.valid && now - e.time < 180_000 && e.freq != null && e.freq > s.low - 250 && e.freq < s.high + 250);
+    const heard = events.value.find((e) => (e.decoder === 'cw' || e.decoder === 'rtty' || e.decoder === 'rtty-hunt') && e.valid && now - e.time < 180_000 && e.freq != null && e.freq > s.low - 250 && e.freq < s.high + 250);
     if (heard) {
       out.set(key, { key, freq: heard.freq!, mode: heard.decoder === 'cw' ? 'cw' : 'usb', title: `${heard.decoder.toUpperCase()} ${heard.source ?? ''}`, detail: tr('decoded'), snr: s.snr, active: s.active, tip: heard.text });
       continue;

@@ -292,7 +292,7 @@ export const category = (c: string) => tr((`c_${c}` in en ? `c_${c}` : 'c_other'
 /** Names of decoders come in English from their descriptions. */
 const DECODERS: Record<string, string> = {
   msk144: 'MSK144 (Meteorscatter)', 'packet-hf': 'Packet Radio (Kurzwelle)',
-  beacons: 'Funkfeuer (NDB)', 'mesh-private': 'Eigener Mesh-Kanal', fanet: 'FANET (Gleitschirme)', cw: 'CW (Morsen)', morse: 'Morsen (hier)', dcf77: 'Zeitzeichen DCF77', dsc: 'DSC (Schiffe)', 'dwd-hf': 'DWD-Wetter (RTTY, Kurzwelle)', 'dwd-lf': 'DWD-Wetter (RTTY)', efr: 'EFR-Rundsteuerung', fax: 'Wetterkarten (Fax)',
+  beacons: 'Funkfeuer (NDB)', 'mesh-private': 'Eigener Mesh-Kanal', fanet: 'FANET (Gleitschirme)', cw: 'CW (Morsen)', morse: 'Morsen (hier)', dcf77: 'Zeitzeichen DCF77', dsc: 'DSC (Schiffe)', 'dwd-hf': 'DWD-Wetter (RTTY, Kurzwelle)', 'dwd-lf': 'DWD-Wetter (RTTY)', efr: 'EFR-Rundsteuerung', 'rtty-hunt': 'RTTY (Suche)', fax: 'Wetterkarten (Fax)',
   'meteor-lrpt': 'Meteor-Bilder (LRPT)', sensors: 'Funksensoren (rtl_433)', sstv: 'SSTV-Bilder', 'sstv-fm': 'SSTV-Bilder (FM)', tones: 'Selektivruf, DTMF', dfm: 'Wettersonde DFM', 'dfm-i': 'Wettersonde DFM17', m10: 'Wettersonde M10', m20: 'Wettersonde M20', rs41: 'Wettersonde RS41', sonde: 'Wetterballons (alle Typen)', wmbus: 'Zähler (Wireless M-Bus)', satellite: 'Kleinsatelliten (Telemetrie)', 'satellite-sstv': 'Satelliten mit Bildern (SSTV)', adsb: 'Flugzeuge (ADS-B)', ais: 'Schiffe (AIS)', acars: 'Flugzeug-Meldungen (ACARS)', vdl2: 'Flugzeug-Meldungen (VDL2)', hfdl: 'Flugzeug-Meldungen, Kurzwelle (HFDL)',
 };
 export const decoderName = (d: { id?: string; decoder?: string; name: string }) => (lang.value === 'de' && DECODERS[d.id ?? d.decoder ?? '']) || d.name;
