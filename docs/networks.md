@@ -8,6 +8,7 @@
 | Share on air | The same for a single station: the part of the time in which it was heard transmitting, on average and in its busiest hour. The European limit of 10 % at 869.4–869.65 MHz applies per station and hour (or recognised techniques such as listening before transmitting), so it belongs to this number and not to the channel use. It is a lower bound: damaged and direct packets do not name the station that sent them. |
 | Copies | The same packet again within 15 minutes, sent on by a repeater. |
 | Damaged | The header was read, the checksum was wrong. |
+| Why damaged | *Collided*: another packet of the same network was on the air for more than 20 ms of it. *Too weak*: alone, but less than 4 dB above the limit for its spreading factor (−10 dB at SF8, −17.5 dB at SF11). *Unclear*: the rest. Likely reasons, not proof: a weak packet that collided counts as collided. |
 | Heard directly | The station that sent a packet *last*. Signal strength belongs to it, not to the writer. |
 | Reliability | Hours in which a station was heard ÷ hours in which at least 20 minutes were listened to, since it was first heard. |
 | Important stations | Share of the packets with a path that passed a station. |

@@ -21,7 +21,7 @@ export interface Important extends Who { key: string; packets: number; share: nu
 export interface Flow extends Who { count: number; share: number; ways: { way: (number | null)[]; count: number }[]; from: [number, number][] }
 export interface MeshLink { a: Who; b: Who; packets: number; seen: number }
 export interface Report {
-  net: string; since: number; listened: number; enough: number; bands: { mhz: number; secs: number; busy: number; count: number }[]; hours: Hour[]; kinds: { kind: string; count: number; copies: number; ms: number }[];
+  net: string; since: number; listened: number; enough: number; bands: { mhz: number; secs: number; busy: number; count: number }[]; hours: Hour[]; kinds: { kind: string; count: number; copies: number; ms: number }[]; broken?: { overlap: number; weak: number; other: number };
   hops: Record<string, number>; marks: Record<string, number>; routes: Record<string, number>; scoped: number; stations: Heard[]; senders: Sender[]; important: Important[]; travelled: number;
   links: MeshLink[]; flow?: Flow[]; ways: { way: Who[]; count: number }[]; unclear: number; unknown: number; same: { mark: string; names: string[]; long: boolean }[]; fresh: Member[]; silent: Member[]; members: number;
 }
@@ -97,6 +97,7 @@ export function NetworkPage() {
   const count = r.kinds.reduce((a, k) => a + k.count, 0), copies = r.kinds.reduce((a, k) => a + k.copies, 0), bad = r.kinds.find((k) => k.kind === 'damaged')?.count ?? 0, air = r.kinds.reduce((a, k) => a + k.ms, 0);
   const band = [...r.bands].sort((a, b) => b.secs - a.secs)[0], part = r.listened / (minutes.value * 60);
   const heard = r.stations.filter((s) => s.id && s.sure !== false && s.km != null), far = farthest(heard) as (Heard | null)[], hops = Object.entries(r.hops).map(([h, c]) => [Number(h), c]).sort((a, b) => a[0] - b[0]), hopSum = hops.reduce((a, h) => a + h[1], 0);
+  const b = r.broken, whySum = b ? b.overlap + b.weak + b.other : 0, why: [Key, number][] = b && whySum ? [['meOverlap', b.overlap], ['meWeak', b.weak], ['meOther', b.other]] : [];
   const tile = (name: Key, value: string, note?: string) => <div><b>{value}</b><span>{tr(name)}</span>{note && <small>{note}</small>}</div>;
   if (!count) return <div class="network">{chips}<section class="panel"><p>{r.listened < 60 ? tr('meNever') : tr('meNothing')}</p><p class="muted">{tr('meNeverHint')}</p></section></div>;
   return (
@@ -108,7 +109,7 @@ export function NetworkPage() {
         {tile('mePerHour', band && band.secs > 60 ? n(band.count / (band.secs / 3600)) : '–')}
         {tile('meDistinct', n(count - copies - bad), `${n(count)} ${tr('meHeard')}`)}
         {tile('meCopies', percent(copies / Math.max(1, count - bad)))}
-        {tile('meDamaged', percent(bad / count))}
+        {tile('meDamaged', percent(bad / count), b && whySum ? `${percent(b.overlap / whySum)} ${tr('meOfOverlap')}` : undefined)}
         {tile('meStations', n(r.stations.filter((s) => s.id).length), `${n(r.members)} ${tr('meKnown')}`)}
       </div>
       <section class="panel"><Hours of={r.hours} since={r.since} /><p class="muted">{tr('meUseHint')}</p></section>
@@ -118,6 +119,7 @@ export function NetworkPage() {
         </section>
         <section class="panel"><h2>{tr('meHops')}</h2><Bars of={hops.map(([h, c]) => ({ name: h ? `${h}` : tr('meDirect'), size: c, value: percent(c / hopSum) }))} /></section>
       </div>
+      {why.length > 0 && <section class="panel"><h2>{tr('meWhy')}</h2><Bars of={why.map(([k, c]) => ({ name: tr(k), size: c, value: `${percent(c / whySum)} · ${n(c)}` }))} /><p class="muted">{tr('meWhyHint')}</p></section>}
       <section class="panel"><h2>{tr('meReach')}</h2><p class="muted">{tr('meReachHint')}</p>
         {heard.length > 0 && <Bars of={far.map((s, i) => ({ name: tr(WINDS[i]), size: s?.km ?? 0, value: s ? `${kmText(s.km!)} · ${nameOf(s)}` : '–' }))} />}
         <Table heads={['meStation', 'distance', 'meSnr', 'mePacketsHead', 'meDuty', 'meReliable', 'lastHeard']} rows={r.stations.map((s) => [

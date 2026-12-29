@@ -6,6 +6,7 @@
 use crate::{db::Db, events::Event, now_ms};
 use anyhow::{Context, Result};
 use rusqlite::{params, Connection, OpenFlags};
+use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -27,7 +28,7 @@ const ENOUGH_S: f64 = 1_200.0;
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS packets (
   time INTEGER NOT NULL, net TEXT NOT NULL, mhz INTEGER NOT NULL, kind TEXT NOT NULL, ok INTEGER NOT NULL, copy INTEGER NOT NULL, packet TEXT, source TEXT, relay TEXT,
-  route TEXT, scope TEXT, hops INTEGER, way TEXT, links TEXT, size INTEGER NOT NULL, ms REAL NOT NULL, snr REAL);
+  route TEXT, scope TEXT, hops INTEGER, way TEXT, links TEXT, size INTEGER NOT NULL, ms REAL NOT NULL, snr REAL, sf INTEGER);
 CREATE INDEX IF NOT EXISTS packets_time ON packets(net, time);
 CREATE TABLE IF NOT EXISTS hours (hour INTEGER NOT NULL, net TEXT NOT NULL, mhz INTEGER NOT NULL, kind TEXT NOT NULL, count INTEGER NOT NULL, copies INTEGER NOT NULL, ms REAL NOT NULL, PRIMARY KEY (net, hour, mhz, kind)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS listened (hour INTEGER NOT NULL, net TEXT NOT NULL, mhz INTEGER NOT NULL, secs REAL NOT NULL, busy REAL NOT NULL DEFAULT 0, PRIMARY KEY (net, hour, mhz)) WITHOUT ROWID;
@@ -138,6 +139,9 @@ impl Log {
         if c.prepare("SELECT busy FROM listened").is_err() {
             c.execute_batch("ALTER TABLE listened ADD COLUMN busy REAL NOT NULL DEFAULT 0; UPDATE listened SET busy=min(secs, coalesce((SELECT sum(ms)/1000 FROM hours h WHERE h.net=listened.net AND h.hour=listened.hour AND h.mhz=listened.mhz), 0))")?;
         }
+        if c.prepare("SELECT sf FROM packets").is_err() {
+            c.execute_batch("ALTER TABLE packets ADD COLUMN sf INTEGER")?;
+        }
         Ok(Self { path: path.into(), conn: Mutex::new(c), waiting: Default::default() })
     }
     /// Returns whether it was new, and not the same transmission from a second receiver.
@@ -198,8 +202,8 @@ impl Log {
             let text = |k: &str| d[k].as_str();
             let list = |k: &str, sep: &str| d[k].as_array().map(|v| v.iter().map(|x| x.as_str().map_or_else(|| x.as_array().map(|p| p.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(">")).unwrap_or_default(), String::from)).collect::<Vec<_>>().join(sep));
             let (kind, ms) = (text("kind").unwrap_or("unidentified"), d["ms"].as_f64().unwrap_or(0.0));
-            t.prepare_cached("INSERT INTO packets(time,net,mhz,kind,ok,copy,packet,source,relay,route,scope,hops,way,links,size,ms,snr) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")?.execute(params![
-                r.time, r.net, r.mhz, kind, d["ok"] == true, r.copy, text("packet"), text("source"), text("relay"), text("route"), text("scope"), d["hops"].as_i64(), list("path", ","), list("links", ","), d["size"].as_i64().unwrap_or(0), ms, r.snr
+            t.prepare_cached("INSERT INTO packets(time,net,mhz,kind,ok,copy,packet,source,relay,route,scope,hops,way,links,size,ms,snr,sf) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")?.execute(params![
+                r.time, r.net, r.mhz, kind, d["ok"] == true, r.copy, text("packet"), text("source"), text("relay"), text("route"), text("scope"), d["hops"].as_i64(), list("path", ","), list("links", ","), d["size"].as_i64().unwrap_or(0), ms, r.snr, d["sf"].as_i64()
             ])?;
             t.prepare_cached("INSERT INTO hours VALUES (?,?,?,?,1,?,?) ON CONFLICT DO UPDATE SET count=count+1, copies=copies+excluded.copies, ms=ms+excluded.ms")?.execute(params![r.time / HOUR * HOUR, r.net, r.mhz, kind, r.copy as i64, ms])?;
         }
@@ -429,6 +433,66 @@ fn flow(book: &mut Book, ways: &HashMap<Box<[u32]>, (Box<str>, i64)>, whole: &Ha
     }).collect()
 }
 
+/// Why packets arrived damaged, as far as it can be told from here.
+#[derive(Debug, Default, PartialEq, Serialize)]
+struct Broken {
+    /// Another transmission of the network was on the air at the same time.
+    overlap: i64,
+    /// Alone, but close to the weakest signal that can be read.
+    weak: i64,
+    other: i64,
+}
+/// Overlaps shorter than this may come from the times, which are those of the arrival of the line.
+const TOUCH_MS: f64 = 20.0;
+/// Two receivers rarely damage a transmission in the same way. So close together and of the same size, it is one.
+const TWIN_MS: f64 = 150.0;
+/// Up to this many dB above the limit, packets that were alone on the air often break as well (measured here).
+const MARGIN_DB: f64 = 4.0;
+fn broken(c: &Connection, net: &str, since: i64) -> Result<Broken> {
+    struct Sent {
+        mhz: i64,
+        end: f64,
+        size: i64,
+        ok: bool,
+        weak: bool,
+        hit: bool,
+    }
+    fn close(b: &mut Broken, s: &Sent) {
+        match s {
+            Sent { ok: true, .. } => {}
+            Sent { hit: true, .. } => b.overlap += 1,
+            Sent { weak: true, .. } => b.weak += 1,
+            _ => b.other += 1,
+        }
+    }
+    let usual = if net == "meshcore" || net == "reticulum" { 8 } else { 11 };
+    let (mut out, mut air) = (Broken::default(), Vec::<Sent>::new());
+    let mut s = c.prepare("SELECT mhz,time-ms AS start,time,size,ok,snr,sf FROM packets WHERE net=? AND time>=? ORDER BY mhz,start")?;
+    let mut rows = s.query(params![net, since])?;
+    while let Some(r) = rows.next()? {
+        let (start, sf): (f64, Option<i64>) = (r.get(1)?, r.get(6)?);
+        // The weakest signal that can be read, from the data sheets: -7.5 dB at SF7 and 2.5 dB less for each step.
+        let limit = 10.0 - 2.5 * sf.unwrap_or(usual) as f64;
+        let mut new = Sent { mhz: r.get(0)?, end: r.get::<_, i64>(2)? as f64, size: r.get(3)?, ok: r.get(4)?, weak: r.get::<_, Option<f64>>(5)?.is_some_and(|x| x < limit + MARGIN_DB), hit: false };
+        air.retain(|a| {
+            let on = a.mhz == new.mhz && a.end - TOUCH_MS > start;
+            if !on {
+                close(&mut out, a);
+            }
+            on
+        });
+        for a in &mut air {
+            let twin = !(a.ok && new.ok) && a.size == new.size && (a.end - new.end).abs() < TWIN_MS;
+            if !twin {
+                (a.hit, new.hit) = (true, true);
+            }
+        }
+        air.push(new);
+    }
+    air.iter().for_each(|a| close(&mut out, a));
+    Ok(out)
+}
+
 /// Everything the page shows about one network since `since`. Reads with a connection of its own.
 fn report(l: &Log, db: &Db, net: &str, since: i64, home: Option<(f64, f64)>, now: i64) -> Result<Value> {
     l.flush()?;
@@ -632,6 +696,7 @@ fn report(l: &Log, db: &Db, net: &str, since: i64, home: Option<(f64, f64)>, now
         "net": net, "since": since, "listened": listened, "enough": enough.len(),
         "bands": bands.iter().map(|(m, b)| json!({"mhz": m, "secs": b.0, "busy": b.1, "count": b.2})).collect::<Vec<_>>(),
         "hours": hours.into_values().collect::<Vec<_>>(),
+        "broken": broken(&c, net, since)?,
         "kinds": kinds.into_iter().map(|(k, v)| json!({"kind": k, "count": v.0, "copies": v.1, "ms": v.2})).collect::<Vec<_>>(),
         "hops": hops, "marks": marks, "routes": routes, "scoped": scoped, "stations": stations, "senders": senders, "important": important, "travelled": travelled.count,
         "links": edges, "flow": flow, "ways": often, "unclear": unclear as f64 / steps.max(1) as f64, "unknown": unknown as f64 / steps.max(1) as f64, "same": same,
@@ -706,6 +771,42 @@ mod tests {
         assert_eq!((h["count"].as_i64(), h["copies"].as_i64(), h["damaged"].as_i64(), h["ms"].as_f64()), (Some(3), Some(1), Some(1), Some(1500.0)));
         l.cleanup(t + (DAYS + 1) * 24 * HOUR).unwrap();
         assert_eq!(l.conn.lock().unwrap().query_row("SELECT (SELECT count(*) FROM packets), (SELECT sum(count) FROM hours)", [], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))).unwrap(), (0, 3), "sums stay longer");
+        let _ = std::fs::remove_file(p);
+    }
+    #[test]
+    fn why_packets_are_damaged() {
+        let (l, p) = log();
+        let t = 1_000 * HOUR;
+        let mut n = 0;
+        let mut add = |at: i64, ok: bool, size: i64, snr: f64, sf: i64| {
+            n += 1;
+            let mut e = sent(json!({"frame": format!("{n}"), "ok": ok, "kind": if ok { "channel" } else { "damaged" }, "size": size, "sf": sf}));
+            e.snr = Some(snr);
+            assert!(l.add(&e, t + at));
+        };
+        // Each lasts half a second and ends at the time given.
+        add(1_000, true, 40, 5.0, 8);
+        add(1_300, false, 60, 5.0, 8);
+        add(5_000, false, 40, -8.0, 8);
+        add(9_000, false, 40, -8.0, 7);
+        add(13_000, false, 40, 3.0, 8);
+        add(17_000, false, 40, -8.0, 11);
+        // One after the other, and one transmission from two receivers.
+        add(21_000, true, 40, 3.0, 8);
+        add(21_495, false, 41, 3.0, 8);
+        add(25_000, true, 40, 3.0, 8);
+        add(25_050, false, 40, 3.0, 8);
+        let v = report(&l, &Db::memory().unwrap(), "meshcore", t, None, t + HOUR).unwrap();
+        assert_eq!(v["broken"], json!({"overlap": 1, "weak": 2, "other": 4}));
+        let _ = std::fs::remove_file(p);
+    }
+    #[test]
+    fn older_files_get_the_new_column() {
+        let (l, p) = log();
+        l.conn.lock().unwrap().execute_batch("ALTER TABLE packets DROP COLUMN sf; INSERT INTO packets(time,net,mhz,kind,ok,copy,size,ms,snr) VALUES (3600000,'meshcore',870,'damaged',0,0,40,500,-9)").unwrap();
+        drop(l);
+        let l = Log::new(&p).unwrap();
+        assert_eq!(broken(&l.conn.lock().unwrap(), "meshcore", 0).unwrap(), Broken { weak: 1, ..Default::default() });
         let _ = std::fs::remove_file(p);
     }
     #[test]
