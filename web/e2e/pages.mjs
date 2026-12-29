@@ -338,12 +338,6 @@ check(r.ok, 'the first account can be set up');
   await rings.nth(3).waitFor(); check(await own.locator('path.passing').count() === 2, 'rings around what was just heard, and the way of a packet');
   await own.waitForTimeout(6800);
   check(await rings.count() === 1 && await rings.getAttribute('data-of') === 'aprs|S501' && await own.locator('path.passing').count() === 0, 'the ring of a station that seldom sends stays longest');
-  // Sensors do not say where they are, so the station itself shows them.
-  await arrive({ type: 'event', event: { ...entry(510, 'sensor', 'x'), source: 'Garden 7', time: Date.now(), lat: null, lon: null, data: { temperature_F: 44.96, humidity: 90, battery_ok: 0 } } });
-  check(await own.locator('.flash[data-of="sensor|Garden 7"]').waitFor({ timeout: 5000 }).then(() => true, () => false) && await own.locator('.mark.home b').innerText() === '1', 'a sensor without a place gets its ring at the station');
-  await own.locator('.mark.home').click({ force: true });
-  check(await own.locator('.leaflet-popup .sensors li').first().waitFor({ timeout: 5000 }).then(() => true, () => false) && /Garden 7\s+7\.2 °C · 90 % · battery low/.test(await own.locator('.leaflet-popup .sensors').innerText()), 'and the window of the station says what it measured');
-  await own.locator('.leaflet-popup-close-button').click();
   if (process.env.PAGES) { await own.setViewportSize({ width: 1300, height: 844 }); await own.waitForTimeout(1200); await own.screenshot({ path: `${process.env.PAGES}/ways.png` }); await own.setViewportSize({ width: 390, height: 844 }); }
   // Sharing is off until somebody fills in the region.
   await own.evaluate(() => { location.hash = '#/decoders/setup'; }); const form = own.locator('.share-mesh'); await form.waitFor();
@@ -433,6 +427,22 @@ check(r.ok, 'the first account can be set up');
   await p.waitForTimeout(4000);
   check(!await bar.isVisible() && Math.abs(await centre() - 433.175) < 2, 'and does not take the receiver back at once');
   await p.evaluate(async () => { const { plans } = await (await fetch('/api/planner')).json(); for (const x of plans) await fetch(`/api/planner/${x.id}`, { method: 'DELETE' }); });
+  await p.context().close();
+}
+// Sensors do not say where they are, so the station itself shows them.
+{
+  const p = await signIn(), t = Date.now(), one = (source, ago, data) => ({ source, decoder: 'sensors', time: t - ago, freq: 433.92e6, text: `${source}: channel 1`, data, count: 4 });
+  await p.route('**/api/state', async (r) => { const response = await r.fetch(); await r.fulfill({ response, json: { ...await response.json(), position: { lat: 51, lon: 7 } } }); });
+  await p.route('**/api/sensors?**', (r) => r.fulfill({ json: [one('Garden 7', 9e4, { temperature_F: 44.96, humidity: 90, battery_ok: 0 }), one('Weather-7in1 12485', 3e5, { temperature_C: 7.8, humidity: 80, wind_avg_m_s: 0.8, rain_mm: 284, battery_ok: 1 }), one('Door 5', 9e5, {})] }));
+  await p.evaluate(() => { localStorage.setItem('pro', JSON.stringify({ v: true })); location.hash = '#/map'; }); await p.reload(); await connected(p);
+  const home = p.locator('.mark.home'), list = p.locator('.leaflet-popup .sensors');
+  check(await home.waitFor({ timeout: 8000 }).then(() => true, () => false) && await p.waitForFunction(() => document.querySelector('.mark.home b').textContent === '3', null, { timeout: 5000 }).then(() => true, () => false), 'the station says how many sensors without a place there are');
+  await p.evaluate((event) => window.socks.at(-1).dispatchEvent(new MessageEvent('message', { data: JSON.stringify({ type: 'event', event }) })), { id: 88001, time: Date.now(), category: 'sensor', decoder: 'sensors', freq: 433.92e6, source: 'Roof 9', name: 'Roof', lat: null, lon: null, alt: null, snr: 9, valid: true, text: 'x', data: { temperature_C: 8.2 } });
+  check(await p.locator('.flash[data-of="sensor|Roof 9"]').waitFor({ timeout: 5000 }).then(() => true, () => false) && await home.locator('b').innerText() === '4', 'one that is heard gets its ring there');
+  await home.click({ force: true }); await list.waitFor({ timeout: 5000 }).catch(() => {});
+  const said = (await list.count()) ? await list.innerText() : '';
+  check(/^Roof 9\s+8\.2 °C/.test(said) && /Garden 7\s+7\.2 °C · 90 % · battery low/.test(said) && /wind 3 km\/h · rain 284 mm/.test(said) && /Door 5\s+channel 1/.test(said), 'and a click shows what all of them measured');
+  if (process.env.PAGES) await p.screenshot({ path: `${process.env.PAGES}/sensors.png` });
   await p.context().close();
 }
 // Clubs on the map, with a prepared list.
