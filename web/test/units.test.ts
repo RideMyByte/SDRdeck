@@ -481,3 +481,12 @@ test('range: skip, daylight and distances are plausible', async () => {
   const to = go(51, 7, 3000, 200); assert.ok(Math.abs(far([51, 7], to) - 3000) < 1); assert.ok(Math.abs(far([51, 7], middle([51, 7], to)) - 1500) < 1); assert.ok(go(70, 20, 3500, 0)[0] <= 84);
   assert.ok(Math.abs(horizon(15, 10_000) - 428) < 1);
 });
+
+test('temperatures of the weather stations of amateurs', async () => {
+  const { airs, reported, warmth } = await import('../src/airs');
+  assert.deepEqual(['N0A: 118/002g004t050r000', 'N0A: 118/002g004t-04h78', 'N0A: .../...g...t...', 'hot tea at t050'].map((t) => { const v = reported(t); return v === null ? null : Math.round(v); }), [10, -20, null, null]);
+  airs.value = new Map([['N0A', { source: 'N0A', lat: 51, lon: 7, time: 1000, temp: 8.9 }]]);
+  const at = (time: number, text: string, source = 'N0A') => warmth({ category: 'aprs', source, time, text });
+  assert.deepEqual([at(900, '1/002g004t050'), at(2000, '118/002g004t050'), at(2000, '118/002g004t120'), at(2000, '118/002g004t050', 'N0B')], [9, 10, 9, null]);
+  airs.value = new Map();
+});

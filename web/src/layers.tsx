@@ -1,6 +1,7 @@
 // What lies on the map besides stations: satellite pictures and what the received weather reports say, with their times.
 import { signal } from '@preact/signals';
 import L from 'leaflet';
+import { airs, type Air } from './airs';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { coastAt, pressures, stationAt, stepAt, strongest } from './chart';
 import { serverNow } from './clock';
@@ -34,6 +35,9 @@ const reports = signal<Ev[]>([]);
 export const strength = stored<Record<string, number>>('mapStrength', {});
 export const strengthOf = (k: string) => (strength.value[k] ?? 100) / 100;
 
+/** "8.9 °C, 78 %, wind 3 km/h, 1013 hPa" */
+export const airText = (a: Air) => { const n = (v: number, d = 0) => v.toLocaleString(lang.value, { maximumFractionDigits: d }); return [`${n(a.temp, 1)} °C`, a.hum !== undefined && `${a.hum} %`, a.wind !== undefined && `${tr('wxWind')} ${n(a.wind)} km/h`, a.press !== undefined && `${n(a.press)} hPa`].filter(Boolean).join(', '); };
+
 export const LayerChip = () => <button class="chip only" aria-pressed={open.value} aria-label={tr('lyTitle')} title={tr('lyTitle')} style={{ '--hue': 'var(--accent)' }} onClick={() => (open.value = !open.value)}><Icon of="layers" /></button>;
 
 /** Built from text nodes, because the text comes from the air. */
@@ -55,7 +59,8 @@ export function bearing(s: string | null): number | null {
 
 interface Mark { at: [number, number]; size: [number, number]; html: string; class: string; text?: string; popup: () => HTMLElement; line?: [number, number] | null; name: string }
 
-export function Layers({ map, until, kinds }: { map: { current: L.Map | null }; until: number | null; kinds: [string, string][] }) {
+/** `heard`: this station lies on the map itself and shows its temperature there. */
+export function Layers({ map, until, kinds, heard }: { map: { current: L.Map | null }; until: number | null; kinds: [string, string][]; heard: (source: string) => boolean }) {
   useMaps();
   const [ready, setReady] = useState(false), [, tick] = useState(0), c = choice.value, use = allowed();
   // The map itself is created after this has been drawn for the first time.
@@ -91,8 +96,9 @@ export function Layers({ map, until, kinds }: { map: { current: L.Map | null }; 
   const d = useMemo(() => (active ? digest(reports.value.filter((e) => e.time <= time && e.time > time - 96 * HOUR)) : null), [active, reports.value, time]);
   const winds = useMemo(() => (d && c.kinds.includes('wind') ? d.seas.flatMap((s) => { const x = stepAt(s, target); return x ? [{ s, x }] : []; }).sort((a, b) => b.x.seen - a.x.seen) : []), [d, c.kinds, target]);
   const situation = d?.situation.find((s) => time - s.time < 26 * HOUR), warned = d?.warnings && time - d.warnings.time < 12 * HOUR ? d.warnings : null;
+  const regional = [...airs.value.values()].filter((a) => a.time <= time + 600e3 && !heard(a.source));
   const marks = useMemo(() => {
-    const out: Mark[] = [];
+    const out: Mark[] = [], measured: [number, Mark][] = [], when = (t: number) => ` ${new Date(t).toLocaleString(lang.value, { weekday: 'short', hour: '2-digit' })}`;
     if (!d) return out;
     if (c.kinds.includes('pressure') && situation) for (const p of pressures(situation.text)) out.push({
       at: p.at, line: p.to, size: [44, 44], class: `wxp ${p.high ? 'high' : 'low'}`, html: `<b>${p.high ? 'H' : lang.value === 'de' ? 'T' : 'L'}</b><small>${p.value}</small>`, name: `${p.high ? 'H' : 'L'} ${p.value} hPa`,
@@ -102,19 +108,25 @@ export function Layers({ map, until, kinds }: { map: { current: L.Map | null }; 
       const at = coastAt(w.place), f = strongest(w.text);
       if (at) out.push({ at, size: [34, 30], class: `wxw ${level(f)}`, html: '<svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 2 23 22H1ZM11 9v6h2V9Zm0 8v2h2v-2Z"/></svg>', text: f ? String(f) : '', name: say(w.place), popup: () => box(line('strong', say(w.place)), line('p', say(w.text)), line('small', `${tr('lyReceived')} ${stamp(warned.time)} (${ago(warned.time)})`), time - warned.time > 3.5 * HOUR && line('small', tr('lyOldWarning'), 'bad')) });
     }
+    // Amateurs measure for the region: what was heard some time ago stands there like a report, and the newest comes first.
+    if (c.kinds.includes('stations')) for (const a of regional) {
+      const old = time - a.time > 6 * HOUR;
+      measured.push([a.time, { at: [a.lat, a.lon], size: [old ? 98 : 54, 28], class: `wxs ${old ? 'old' : ''}`, html: '<i class="dot"></i>', text: `${Math.round(a.temp) + 0}°${old ? when(a.time) : ''}`, name: a.source, popup: () => box(line('strong', a.source), line('p', airText(a)), line('small', tr('lyAmateur')), line('small', `${tr('lyMeasured')} ${stamp(a.time)} (${ago(a.time)})`, old ? 'bad' : '')) }]);
+    }
     if (c.kinds.includes('stations')) for (const o of d.observed) {
       const at = stationAt(o.place), old = time - o.time > 6 * HOUR;
       if (!at || time - o.time > 36 * HOUR) continue;
-      out.push({ at, size: [old ? 98 : 54, 28], class: `wxs ${old ? 'old' : ''}`, html: arrow(bearing(o.wind)), text: `${o.temp ?? '–'}°${old ? ` ${new Date(o.time).toLocaleString(lang.value, { weekday: 'short', hour: '2-digit' })}` : ''}`, name: say(o.place), popup: () => box(line('strong', say(o.place).replace(/(^|[ ./-])(\p{L})/gu, (_, a, b) => a + b.toUpperCase())),
-        line('p', [o.temp !== null && `${o.temp} °C`, o.force !== null && `${tr('wxWind')} ${say(o.wind ?? '')} ${o.force}`, o.pressure !== null && `${o.pressure} hPa`, o.sky && say(o.sky)].filter(Boolean).join(', ')), line('small', `${tr('lyMeasured')} ${stamp(o.time)} (${ago(o.time)})`, old ? 'bad' : '')) });
+      measured.push([o.time, { at, size: [old ? 98 : 54, 28], class: `wxs ${old ? 'old' : ''}`, html: arrow(bearing(o.wind)), text: `${o.temp ?? '–'}°${old ? when(o.time) : ''}`, name: say(o.place), popup: () => box(line('strong', say(o.place).replace(/(^|[ ./-])(\p{L})/gu, (_, a, b) => a + b.toUpperCase())),
+        line('p', [o.temp !== null && `${o.temp} °C`, o.force !== null && `${tr('wxWind')} ${say(o.wind ?? '')} ${o.force}`, o.pressure !== null && `${o.pressure} hPa`, o.sky && say(o.sky)].filter(Boolean).join(', ')), line('small', `${tr('lyMeasured')} ${stamp(o.time)} (${ago(o.time)})`, old ? 'bad' : '')) }]);
     }
+    out.push(...measured.sort((a, b) => b[0] - a[0]).map((x) => x[1]));
     for (const { s, x } of winds) {
       const f = Math.max(x.force?.[1] ?? 0, x.gusts?.[1] ?? 0);
       out.push({ at: [s.lat, s.lon], size: [46, 34], class: `wxa ${level(f)}`, html: arrow(x.from), text: span(x.force).replace('?', ''), name: seaName(s, lang.value), popup: () => box(line('strong', seaName(s, lang.value)),
         line('p', [`${tr('wxWind')} ${x.wind ? wind(x.wind) : ''} ${span(x.force)}`, x.gusts && `${tr('wxGusts')} ${span(x.gusts)}`, x.wave !== null && `${tr('wxWaves')} ${num(x.wave)} m`].filter(Boolean).join(', ')), line('small', `${tr('lyFor')} ${stamp(x.time)}, ${tr('lyReceived')} ${stamp(x.seen)}`)) });
     }
     return out;
-  }, [d, c.kinds, winds, time, lang.value]);
+  }, [d, c.kinds, winds, time, lang.value, regional.map((a) => a.source + a.time).join()]);
   useEffect(() => {
     const m = map.current;
     if (!ready || !m || !marks.length) return;

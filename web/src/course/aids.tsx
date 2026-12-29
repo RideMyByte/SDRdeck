@@ -11,7 +11,7 @@ const SHEETS: Record<Exclude<Tab, 'rechner'>, Sheet[]> = {
     { file: 'formeln-4', name: 'Filter, Schwingkreis, Transistor, ZF' }, { file: 'formeln-5', name: 'Pegel (dB), ERP und EIRP' }, { file: 'formeln-6', name: 'Rauschen, AM, FM' }, { file: 'formeln-7', name: 'Wellenlänge, SWR, Leitungen' },
     { file: 'formeln-8', name: 'MUF, Messfehler, Abtastung' }, { file: 'zeichen-1', name: 'Formelzeichen A–P' }, { file: 'zeichen-2', name: 'Formelzeichen P–Z' }, { file: 'tabellen', name: 'Werkstoffe, Kabeldämpfung' },
   ],
-  frequenzen: [{ file: 'afuv-2', name: 'Tabelle: Bänder, Leistung, Status' }, { file: 'afuv-3', name: 'Zusätzliche Nutzungsbestimmungen' }, { file: 'afuv-1', name: 'Vorbemerkungen' }],
+  frequenzen: [{ file: 'afuv-2', name: 'Tabelle' }, { file: 'afuv-3', name: 'Nutzungsbestimmungen' }, { file: 'afuv-1', name: 'Vorbemerkungen' }],
   rufzeichen: [{ file: 'rufzeichen-2', name: 'Rufzeichenreihen und Klassen' }, { file: 'rufzeichen-3', name: 'Klubstationen' }, { file: 'rufzeichen-4', name: 'Notfunk, Gäste, Peilsender' }, { file: 'rufzeichen-5', name: 'Befristung, Zusätze, Ausbildung' }, { file: 'rufzeichen-6', name: 'Remote-Betrieb' }, { file: 'rufzeichen-1', name: 'Grundlagen' }],
   bandplan: [{ file: 'bandplan-2m', name: '2 m' }, { file: 'bandplan-70cm', name: '70 cm' }],
 };
@@ -67,18 +67,26 @@ function Calculator() {
   </form>;
 }
 
+/** What belongs under a sheet: the table of the bands only gives numbers, and the texts to them are on the next page. */
+const BELOW: Record<string, { file: string; text: string }> = { 'afuv-2': { file: 'afuv-3', text: 'Das bedeuten die Nummern in der letzten Spalte:' } };
+
 export function Aids() {
   const [zoom, setZoom] = useState(1), file = aid.value, tab = file ? tabOf(file) : 'formeln', area = useRef<HTMLDivElement>(null);
   useEffect(() => { if (file) last = file; area.current?.scrollTo(0, 0); }, [file]);
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && aid.value) aid.value = null; }; addEventListener('keydown', k); return () => { removeEventListener('keydown', k); aid.value = null; }; }, []);
   if (!file) return null;
-  const sheets = tab === 'rechner' ? [] : SHEETS[tab], sheet = sheets.find((s) => s.file === file);
+  const sheets = tab === 'rechner' ? [] : SHEETS[tab], at = sheets.findIndex((s) => s.file === file), sheet = sheets[at], many = sheets.length > 6, below = BELOW[file];
+  const turn = (by: number, name: string) => <button disabled={!sheets[at + by]} onClick={() => (aid.value = sheets[at + by].file)}>{name}</button>;
   return (
     <aside class="aids" aria-label="Hilfsmittel">
       <header><b>Hilfsmittel</b>{sheet && <span class="pair"><button aria-label="Kleiner" disabled={zoom <= 1} onClick={() => setZoom(zoom - 0.5)}>−</button><button aria-label="Größer" disabled={zoom >= 3} onClick={() => setZoom(zoom + 0.5)}>+</button></span>}<button aria-label="Hilfsmittel schließen" onClick={() => (aid.value = null)}>✕</button></header>
       <div class="chips tabs" role="group" aria-label="Art">{NAMES.map(([t, name]) => <button key={t} class="chip" aria-pressed={t === tab} onClick={() => (aid.value = t === 'rechner' ? 'rechner' : SHEETS[t][0].file)}>{name}</button>)}</div>
-      {sheets.length > 1 && <select aria-label="Blatt" value={file} onChange={(e) => (aid.value = e.currentTarget.value)}>{sheets.map((s) => <option key={s.file} value={s.file}>{s.name}</option>)}</select>}
-      <div class="sheet" ref={area}>{sheet ? <img src={`aids/${sheet.file}.webp`} alt={sheet.name} style={{ width: `${zoom * 100}%` }} /> : <Calculator />}<p class="muted"><small>{NOTE[tab]}</small></p></div>
+      {sheet && (many
+        ? <div class="turn">{turn(-1, '‹ Zurück')}<select aria-label="Blatt" value={file} onChange={(e) => (aid.value = e.currentTarget.value)}>{sheets.map((s, i) => <option key={s.file} value={s.file}>{i + 1} von {sheets.length}: {s.name}</option>)}</select>{turn(1, 'Weiter ›')}</div>
+        : <div class="chips pages" role="group" aria-label="Blatt">{sheets.map((s) => <button key={s.file} class="chip" aria-pressed={s.file === file} onClick={() => (aid.value = s.file)}>{s.name}</button>)}</div>)}
+      <div class="sheet" ref={area}>{sheet ? <img src={`aids/${sheet.file}.webp`} alt={sheet.name} style={{ width: `${zoom * 100}%` }} /> : <Calculator />}
+        {below && <><p class="below"><b>{below.text}</b></p><img src={`aids/${below.file}.webp`} alt={sheets.find((s) => s.file === below.file)!.name} style={{ width: `${zoom * 100}%` }} /></>}
+        {sheet && !many && <div class="turn">{turn(-1, '‹ Zurück')}<span class="muted">Blatt {at + 1} von {sheets.length}</span>{turn(1, 'Weiter ›')}</div>}<p class="muted"><small>{NOTE[tab]}</small></p></div>
     </aside>
   );
 }

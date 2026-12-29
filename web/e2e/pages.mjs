@@ -97,6 +97,24 @@ check(r.ok, 'the first account can be set up');
   if (process.env.PAGES) { await p.setViewportSize({ width: 390, height: 1500 }); await p.waitForTimeout(300); await p.screenshot({ path: `${process.env.PAGES}/outdoor.png` }); await p.setViewportSize({ width: 1300, height: 1100 }); await p.waitForTimeout(300); await p.screenshot({ path: `${process.env.PAGES}/outdoor-wide.png` }); }
   await p.context().close();
 }
+// Temperatures of amateur weather stations: at the station while it is heard, later as a value for the area.
+{
+  const p = await signIn(), now = Date.now(), air = (source, lat, lon, minutes, temp) => ({ source, lat, lon, time: now - minutes * 60e3, temp, hum: 78, wind: 3, press: 1013.3 });
+  const pos = (source, lat, lon, minutes, text) => ({ category: 'aprs', source, name: null, lat, lon, time: now - minutes * 60e3, text: `${source}: ${text}`, freq: 144.8e6, track: [[lat, lon, now - minutes * 60e3]] });
+  await p.route('**/api/outdoor/map**', (r) => r.fulfill({ json: [air('N0A', 51.3, 6.8, 20, 8.9), air('N0B', 51.9, 9.4, 600, -0.2)] }));
+  await p.route('**/api/positions?**', (r) => r.fulfill({ json: [pos('N0A', 51.3, 6.8, 5, '118/002g004t050r000h78'), pos('N0C', 50.6, 8.2, 5, 'no weather')] }));
+  await p.route('**/api/events?category=weather**', (r) => r.fulfill({ json: [] }));
+  await p.evaluate(() => { localStorage.setItem('pro', JSON.stringify({ v: true })); location.hash = '#/map'; }); await p.reload();
+  const own = p.locator('.wxh'), area = p.locator('.leaflet-weather-pane .wxs');
+  await own.first().waitFor(); await area.first().waitFor();
+  check(await own.count() === 1 && /^10°$/.test((await own.innerText()).trim()), 'a weather station that is heard shows its newest temperature');
+  check(await area.count() === 1 && /^0° \S/.test((await area.innerText()).trim()), 'one heard earlier is a value for the area, with its time');
+  check(await p.locator('.leaflet-marker-pane .mark:not(.home):not(.wxh)').count() === 1, 'others keep their symbol');
+  if (process.env.PAGES) await p.screenshot({ path: `${process.env.PAGES}/airs.png` });
+  await area.click(); check(/0\.2 °C, 78 %, Wind 3 km\/h, 1,013 hPa/.test(await p.locator('.leaflet-popup').innerText()) && /value for the area/.test(await p.locator('.leaflet-popup').innerText()), 'and tells what it measured');
+  await p.locator('.leaflet-popup-close-button').click(); await own.click(); check(/8\.9 °C/.test(await p.locator('.leaflet-popup').last().innerText()), 'so does the station itself');
+  await p.context().close();
+}
 // The first view of a wide screen: no tile runs into the next one.
 {
   const p = await signIn(false);
@@ -755,6 +773,14 @@ check(r.ok, 'the first account can be set up');
   await p.locator('.practice .dial .primary').click();
   await p.getByRole('button', { name: 'Hilfsmittel', exact: true }).first().click();
   check(await p.locator('.aids img').evaluate(async (i) => { await i.decode(); return i.naturalWidth > 500; }), 'the aids can be faded in'); await shot('course-aids');
+  {
+    const a = p.locator('.aids'), press = (name) => a.getByRole('button', { name, exact: true }).click();
+    await press('Formeln'); check(await a.getByRole('button', { name: '‹ Zurück' }).isDisabled(), 'the first sheet has none before it'); await press('Weiter ›');
+    check(/^2 von 11/.test(await a.locator('select option:checked').innerText()), 'the sheets can be turned');
+    await press('Frequenzen'); check(await a.locator('img').count() === 2 && await a.locator('.pages .chip').count() === 3, 'the numbers of the band table are explained below it'); await shot('aids-table');
+    await press('Nutzungsbestimmungen'); check(await a.locator('img').count() === 1 && await a.locator('img').evaluate(async (i) => { await i.decode(); return i.src.endsWith('afuv-3.webp'); }), 'every sheet has a button'); await shot('aids-notes');
+    await press('Rufzeichen'); check(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the buttons fit a phone'); await shot('aids-calls');
+  }
   await p.locator('.aids').getByRole('button', { name: 'Rechner' }).click(); await p.locator('.calc input').fill('300/145,5'); await p.locator('.calc input').press('Enter');
   check(/2,0618557/.test(await p.locator('.calc output').innerText()), 'the calculator calculates'); await shot('course-calculator');
   await p.keyboard.press('Escape'); check(await p.locator('.aids').count() === 0, 'and put away again');

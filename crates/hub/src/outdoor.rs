@@ -303,6 +303,32 @@ pub fn report(db: &Db, hours: i64, now: i64, hidden: &[String]) -> Result<Value>
     Ok(json!({"since": since, "step": step, "stored": settings.keep_days("sensor") > 0, "sensors": out}))
 }
 
+/// What weather stations with a known place measured last, as of `now`: only plausible ones, for the map.
+pub fn placed(db: &Db, now: i64, hidden: &[String]) -> Result<Vec<Value>> {
+    let recent: Vec<Row> = rows(db, now - LOOK)?.into_iter().filter(|r| r.time <= now).collect();
+    let mut found: Vec<Row> = judge(&recent, now)
+        .into_iter()
+        .filter(|j| matches!(j.verdict.status, "outside" | "rare"))
+        .filter_map(|j| recent.iter().rev().find(|r| r.source == j.source && r.temp.is_some() && r.pos.is_some()).cloned())
+        .filter(|r| now - r.time < 36 * HOUR && !hidden.contains(&r.decoder))
+        .collect();
+    // Who was heard once has no history, but can be compared with what others said at about that time.
+    let all = found.clone();
+    found.retain(|r| {
+        let near: Vec<f64> = all.iter().filter(|o| (o.time - r.time).abs() <= 3 * HOUR).filter_map(|o| o.temp).collect();
+        near.len() < 3 || median(near).zip(r.temp).is_none_or(|(m, t)| (m - t).abs() <= 12.0)
+    });
+    found.sort_by_key(|r| -r.time);
+    Ok(found
+        .iter()
+        .map(|r| {
+            let mut o = values(r, None);
+            (o["source"], o["lat"], o["lon"]) = (json!(r.source), json!(r.pos.map(|p| p.0)), json!(r.pos.map(|p| p.1)));
+            o
+        })
+        .collect())
+}
+
 pub fn start(app: Arc<App>) {
     tokio::spawn(async move {
         loop {
@@ -388,6 +414,25 @@ mod tests {
         // Not heard for days.
         let old: Vec<Row> = v.into_iter().map(|r| Row { time: r.time - 3 * DAY, ..r }).collect();
         assert_eq!(verdicts(&old)["Cold"].0, "rare");
+    }
+    #[test]
+    fn stations_for_the_map() {
+        let db = Db::memory().unwrap();
+        let add = |ago: i64, source: &str, text: &str| {
+            db.conn().execute("INSERT INTO events(time,category,decoder,freq,source,lat,lon,valid,text,data) VALUES (?,'aprs','aprs',144.8e6,?,51.0,7.0,1,?,'{\"kind\":\"weather\"}')", params![NOW - ago, source, format!("{source}: {text}")]).unwrap();
+        };
+        add(HOUR, "N0A", "118/002g004t048h78b10133");
+        add(2 * HOUR, "N0B", "118/002g004t050h78b10133");
+        add(20 * HOUR, "N0C", "118/002g004t046h78b10133");
+        add(HOUR, "N0HOT", "118/002g004t104h78b10133");
+        add(HOUR, "N0BAD", "118/002g004t048h78b30133");
+        add(40 * HOUR, "N0OLD", "118/002g004t048h78b10133");
+        collect(&db, NOW).unwrap();
+        let names = |now, hidden: &[String]| placed(&db, now, hidden).unwrap().iter().map(|v| v["source"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+        assert_eq!(names(NOW, &[]), ["N0A", "N0B", "N0C"]);
+        assert_eq!(names(NOW - 10 * HOUR, &[]), ["N0C", "N0OLD"], "as it was then");
+        assert!(names(NOW, &["aprs".into()]).is_empty());
+        assert_eq!(placed(&db, NOW, &[]).unwrap()[0]["temp"], json!(8.9));
     }
     #[test]
     fn the_log_becomes_curves() {

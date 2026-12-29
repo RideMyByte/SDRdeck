@@ -1,5 +1,6 @@
 import { serverNow } from './clock';
 import L from 'leaflet';
+import { airs, useAirs, warmth } from './airs';
 import 'leaflet/dist/leaflet.css';
 import { signal } from '@preact/signals';
 import { beaconMode, type Station } from './markers';
@@ -20,7 +21,7 @@ import { smoothWheel } from './smooth';
 import { clubs, showClubs, useClubs } from './clubs';
 import { network, NETWORKS } from './network';
 import { LiveLog } from './livelog';
-import { LayerChip, Layers, strength, strengthOf } from './layers';
+import { airText, LayerChip, Layers, strength, strengthOf } from './layers';
 import { Reach, ReachChip } from './reachmap';
 import { api, events, hear, info } from './state';
 import { every } from './poll';
@@ -32,7 +33,7 @@ const legs = (t: Pos['track']) => t.reduce<L.LatLngTuple[][]>((v, p, i) => { if 
 const MANY = 600;
 type Site = Station & { lat: number; lon: number };
 /** What is drawn for one thing; `item` is what it shows. */
-interface Shape { item: unknown; layers: L.Layer[]; list?: Pos[]; /** Strength it was last drawn with. */ f?: number }
+interface Shape { item: unknown; layers: L.Layer[]; list?: Pos[]; /** Strength it was last drawn with. */ f?: number; /** Temperature it was last drawn with. */ warm?: number | null }
 /** Every LoRa network is a kind of its own. */
 const kindOf = (p: { category: string; net?: string | null }) => (p.category === 'mesh' && p.net ? `mesh:${p.net}` : p.category);
 const kindName = (k: string) => NETS[k.split(':')[1]]?.name ?? category(k);
@@ -62,7 +63,8 @@ function course(p: Pos): number | null {
   return (Math.atan2((a[1] - b[1]) * Math.cos((a[0] * Math.PI) / 180), a[0] - b[0]) * 180) / Math.PI;
 }
 const turns = (s: Symbol) => s === 'aircraft' || s === 'ship';
-function icon(p: Pos) {
+function icon(p: Pos, warm: number | null = null) {
+  if (warm !== null) return L.divIcon({ className: 'wx wxs wxh', html: `<i style="--hue:${hueOf(p.category, p.net)}"></i>${warm}°`, iconSize: [48, 28] });
   const s = symbolOf(p.category, p.symbol, p.net), color = hueOf(p.category, p.net);
   return turns(s) ? L.divIcon({ className: 'mark free', html: `<i style="--hue:${color};transform:rotate(${Math.round(course(p) ?? 0)}deg)">${svg(s)}</i>`, iconSize: [30, 30] }) : badge(s, color, 1);
 }
@@ -87,6 +89,8 @@ function details(d: HTMLElement, p: Pos) {
   if (p.alt != null) row(tr('altitude'), `${Math.round(p.alt).toLocaleString(lang.value)} m`);
   if (p.speed != null && moving) row(tr('speed'), `${Math.round(p.speed)} ${p.category === 'ship' || p.category === 'aircraft' ? 'kn' : 'km/h'}`);
   if (c != null && moving) row(tr('course'), `${Math.round((c + 360) % 360)}°`);
+  const air = warmth(p) === null ? undefined : airs.value.get(p.source);
+  if (air) row(tr('lyStations'), airText(air));
   if (km != null) row(tr('distance'), kmText(km));
   row(tr('lastHeard'), ago(p.time));
   d.append(t);
@@ -194,6 +198,7 @@ export function MapPage() {
   }, [minutes.value, until.value]);
 
   useMeshWays(map, minutes.value);
+  useAirs(until.value);
   // What does not say where it is, is shown at the station itself.
   const here = useSensors(minutes.value, until.value), living = useMemo(() => new Map<string, Place>([...places.value, ...here]), [places.value, here]);
   useCount(tower, hiddenCats.value.has('sensor') || book.value);
@@ -282,7 +287,7 @@ export function MapPage() {
       const end = until.value ?? serverNow(), many = all.filter((p) => !p.locator && !hide.has(kindOf(p))).length > MANY;
       for (const p of all) {
         if (hide.has(kindOf(p)) || p.locator) continue;
-        const dot = many && end - p.time > 3600e3, key = `p${kindOf(p)}|${p.source}${dot ? '|dot' : ''}`, color = hueOf(p.category, p.net);
+        const warm = warmth(p), dot = many && warm === null && end - p.time > 3600e3, key = `p${kindOf(p)}|${p.source}${dot ? '|dot' : ''}`, color = hueOf(p.category, p.net);
         put(key, p, () => {
           const m = window_<L.Marker | L.CircleMarker>(dot ? L.circleMarker([p.lat, p.lon], { radius: 5, color, weight: 1, fillOpacity: 0.55 }) : L.marker([p.lat, p.lon], { icon: icon(p) }), (d) => details(d, (shapes.current.get(key)?.item ?? p) as Pos));
           m.bindTooltip(p.name ?? p.source, { direction: 'top', offset: [0, -14] });
@@ -294,6 +299,7 @@ export function MapPage() {
           turn(m as L.Marker, p);
         });
         const shape = shapes.current.get(key)!, f = strengthOf(kindOf(p));
+        if (!dot && (shape.warm ?? null) !== warm) { shape.warm = warm; (shape.layers[1] as L.Marker).setIcon(icon(p, warm)); }
         if ((shape.f ?? 1) !== f) {
           (shape.layers[0] as L.Polyline).setStyle({ opacity: 0.55 * f });
           if (dot) (shape.layers[1] as L.CircleMarker).setStyle({ opacity: f, fillOpacity: 0.55 * f });
@@ -319,7 +325,7 @@ export function MapPage() {
       for (const l of x.layers) l.remove();
       shapes.current.delete(key);
     }
-  }, [places.value, all.length, hiddenCats.value, book.value, people.value, fixed.value, sites.value, lang.value, until.value, strength.value]);
+  }, [places.value, all.length, hiddenCats.value, book.value, people.value, fixed.value, sites.value, lang.value, until.value, strength.value, airs.value]);
 
   const drawn = [...new Set(all.map(kindOf))].sort(), cats = [...new Set([...drawn, ...(sensors.value.length ? ['sensor'] : [])])].sort();
   return (
@@ -345,7 +351,7 @@ export function MapPage() {
         {book.value && <input type="search" value={wanted.value} placeholder={tr('searchBook')} aria-label={tr('searchBook')} onInput={(e) => (wanted.value = e.currentTarget.value)} />}
         {book.value && <output class="found">{people.value.length} / {found} {tr('onTheMap')}</output>}
       </div>
-      <Layers map={map} until={until.value} kinds={book.value ? [] : [...drawn.map((c): [string, string] => [c, kindName(c)]), ...(fixed.value ? [['fixed', tr('mapFixed')] as [string, string]] : [])]} />
+      <Layers map={map} until={until.value} heard={(source) => !book.value && !hiddenCats.value.has('aprs') && places.value.has(`aprs|${source}`)} kinds={book.value ? [] : [...drawn.map((c): [string, string] => [c, kindName(c)]), ...(fixed.value ? [['fixed', tr('mapFixed')] as [string, string]] : [])]} />
       {!book.value && <Reach map={map} live={until.value === null} />}
       {!book.value && <LiveLog raised={timeline.value} hidden={hiddenCats.value} show={(e) => {
         const m = map.current, key = `p${kindOf({ category: e.category, net: e.data?.net })}|${e.source}`, s = shapes.current.get(key) ?? shapes.current.get(`${key}|dot`);
