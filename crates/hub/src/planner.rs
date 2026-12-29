@@ -643,7 +643,11 @@ pub fn start(app: Arc<App>) {
                     }
                     continue;
                 }
-                if j.record == DECODE { visit(&app, j, retune).await } else { run(&app, j, retune).await }
+                let moved = if j.record == DECODE { visit(&app, j, retune).await } else { run(&app, j, retune).await };
+                // Somebody took the receiver, maybe back to where it was before, which would look as if nobody had touched it.
+                if moved {
+                    used = now_ms();
+                }
                 // Whatever overlapped is looked at again with a fresh clock.
                 break;
             }
@@ -657,7 +661,8 @@ fn inside(app: &App, j: &Job) -> bool {
     (j.freq - st.device.tuning.center.unwrap_or(0.0)).abs() + half <= st.device.usable_bandwidth / 2.0
 }
 
-async fn run(app: &Arc<App>, j: Job, retune: bool) {
+/// Tells whether somebody has moved the receiver away, see `finish`.
+async fn run(app: &Arc<App>, j: Job, retune: bool) -> bool {
     tracing::info!("recording '{}' on {} Hz", j.name, j.freq);
     let before = app.edge.status().borrow().device.tuning.clone();
     let id = {
@@ -666,7 +671,7 @@ async fn run(app: &Arc<App>, j: Job, retune: bool) {
         if let Err(e) = r {
             tracing::error!("planner: {e}");
             app.planner.skip(&j.key);
-            return;
+            return false;
         }
         c.last_insert_rowid()
     };
@@ -703,11 +708,11 @@ async fn run(app: &Arc<App>, j: Job, retune: bool) {
             tracing::warn!("recording '{}': {e:#}", j.name);
         }
     }
-    finish(app, j, retune, before, stopped || r.is_err());
+    finish(app, j, retune, before, stopped || r.is_err())
 }
 
 /// Bring the receiver to a frequency for a while, so that its decoders work.
-async fn visit(app: &Arc<App>, j: Job, retune: bool) {
+async fn visit(app: &Arc<App>, j: Job, retune: bool) -> bool {
     tracing::info!("decoding '{}' on {} Hz", j.name, j.freq);
     let before = app.edge.status().borrow().device.tuning.clone();
     app.planner.busy.send_replace(Some(j.clone()));
@@ -720,21 +725,23 @@ async fn visit(app: &Arc<App>, j: Job, retune: bool) {
     }
     over(app, &j).await;
     let stopped = app.planner.busy.send_replace(None).is_none();
-    finish(app, j, retune, before, stopped);
+    finish(app, j, retune, before, stopped)
 }
-/// Give the receiver back the way it was, unless a person has it by now.
-fn finish(app: &App, j: Job, retune: bool, before: Tuning, done: bool) {
+/// Give the receiver back the way it was, unless a person has it by now. Tells whether something soft was moved away.
+fn finish(app: &App, j: Job, retune: bool, before: Tuning, done: bool) -> bool {
+    let moved = j.soft && !inside(app, &j);
     // What more important things interrupt goes on afterwards.
     if done || now_ms() > j.whole - SHORTEST_MS {
         app.planner.skip(&j.key);
     }
     let taken = app.planner.taken.lock().unwrap().take().is_some_and(|k| k == j.key);
-    if retune && !taken && !(j.soft && (app.decoders.anybody() || listener::searching() || !inside(app, &j))) {
+    if retune && !taken && !(j.soft && (app.decoders.anybody() || listener::searching() || moved)) {
         app.edge.tune(Tuning { options: None, ..before });
     }
     if !j.soft {
         let _ = app.planner.notices.send(Notice { phase: "end", job: j, retune });
     }
+    moved
 }
 /// For soft jobs: resolves when somebody has moved the receiver away.
 async fn displaced(app: &App, j: &Job) {

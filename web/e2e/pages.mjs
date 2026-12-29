@@ -424,6 +424,8 @@ check(r.ok, 'the first account can be set up');
   check(await bar.isVisible() && Math.abs(await centre() - 98.4) < 1.2, 'it goes on');
   await leave(); await ask.getByRole('button', { name: 'End it and go on' }).click();
   check(await bar.waitFor({ state: 'detached', timeout: 15000 }).then(() => true, () => false) && Math.abs(await centre() - 433.175) < 2, 'or makes way');
+  await p.waitForTimeout(4000);
+  check(!await bar.isVisible() && Math.abs(await centre() - 433.175) < 2, 'and does not take the receiver back at once');
   await p.evaluate(async () => { const { plans } = await (await fetch('/api/planner')).json(); for (const x of plans) await fetch(`/api/planner/${x.id}`, { method: 'DELETE' }); });
   await p.context().close();
 }
