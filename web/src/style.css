@@ -408,3 +408,4 @@ dialog.ending { margin: auto; max-width: 26rem; width: calc(100% - 2rem); color:
 .odlist { list-style: none; margin: 0; padding: 0; } .odlist li { display: grid; grid-template-columns: 1fr auto; gap: 0 .8rem; padding: .35rem 0; border-bottom: 1px solid var(--line); } .odlist li > small { grid-column: 1 / -1; } .odlist li > span { font-variant-numeric: tabular-nums; }
 @media (max-width: 480px) { .odlist li { grid-template-columns: 1fr; } }
 .leaflet-marker-icon.wxh { background: #fff; border-color: #0e2a3a99; font-size: 14px; gap: 4px; } .wxh i { width: 9px; height: 9px; border-radius: 50%; background: var(--hue); }
+.keep { display: grid; gap: .5rem; margin-top: .6rem; } .keep p { margin: 0; } .keep details > * + * { margin-top: .5rem; } .keep select { max-width: 100%; }

@@ -115,6 +115,29 @@ check(r.ok, 'the first account can be set up');
   await p.locator('.leaflet-popup-close-button').click(); await own.click(); check(/8\.9 °C/.test(await p.locator('.leaflet-popup').last().innerText()), 'so does the station itself');
   await p.context().close();
 }
+// The settings of the receiver: what differs from the stored ones, the way back, and where to keep them.
+{
+  const p = await signIn(), settings = () => p.evaluate(() => fetch('/api/settings').then((r) => r.json()));
+  await p.setViewportSize({ width: 1300, height: 1000 });
+  await p.evaluate(() => { localStorage.setItem('pro', JSON.stringify({ v: true })); localStorage.setItem('tab', JSON.stringify({ v: 'receive' })); location.hash = '#/listen?f=98000&m=wfm'; }); await p.reload(); await connected(p);
+  await p.waitForFunction(() => window.got.some((m) => m.type === 'status' && m.edge.device.tuning.gains?.length));
+  const now = await p.evaluate(() => window.got.filter((m) => m.type === 'status').at(-1).edge.device.tuning), [name, v] = now.gains[0], then = v > 10 ? v - 7 : v + 7;
+  await p.route('**/api/preset?**', (r) => r.fulfill({ json: { tuning: { agc: false, gains: [[name, then]] }, rules: [{ name: 'Mine', from: 87.5e6, to: 108e6 }] } }));
+  await p.reload(); await connected(p);
+  const box = p.locator('.keep');
+  await box.filter({ hasText: 'Changed (stored value)' }).waitFor({ timeout: 8000 });
+  if (process.env.PAGES) await box.screenshot({ path: `${process.env.PAGES}/keep1.png` });
+  await box.getByRole('button', { name: 'Back to the stored settings' }).click();
+  check(await box.filter({ hasText: 'As stored for this frequency' }).waitFor({ timeout: 8000 }).then(() => true, () => false), 'one tap brings the stored settings of the receiver back');
+  await box.locator('summary').click(); await box.getByLabel('Store for').selectOption('own');
+  await box.locator('.grid input').first().fill('97 MHz'); await box.locator('.grid input').last().fill('99 MHz');
+  if (process.env.PAGES) await box.screenshot({ path: `${process.env.PAGES}/keep2.png` });
+  await box.getByRole('button', { name: 'Store', exact: true }).click(); await shows(p, 'Receiver settings are kept for');
+  const kept = (await settings()).rules.find((r) => r.from === 97e6 && r.to === 99e6);
+  check(kept?.tuning.gains.some((g) => g[0] === name && g[1] === then) && kept.tuning.center === undefined, 'settings can be stored for a range of its own');
+  await p.evaluate(async () => { const s = await (await fetch('/api/settings')).json(); await fetch('/api/settings', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...s, rules: s.rules.filter((r) => r.from !== 97e6) }) }); });
+  await p.context().close();
+}
 // The search for weather balloons: every antenna has its turn, and the best one is named.
 {
   const p = await signIn(), idle = { running: false, following: false, manual: false, antenna: null, since: 0, steps: 0, seconds: 44, looks: [], best: null, time: 0, error: null };

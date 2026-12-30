@@ -9,6 +9,7 @@ import { HUE } from './events';
 import { ago, freqText, parseFreq } from './format';
 import { category, decoderName, lang, setLang, tr } from './i18n';
 import { shortcuts } from './keys';
+import { rulesChanged } from './keep';
 import { antennaName, gainName, Receiver } from './receiver';
 import { ShareMesh, type Share } from './network';
 import { Receivers, type Extra } from './receivers';
@@ -75,8 +76,8 @@ function StationSettings({ part }: { part: Part }) {
   const [s, set] = useState<Station | null>(null);
   const [dec, setDec] = useState<{ decoders: DecoderInfo[]; active: Active[] }>({ decoders: [], active: [] });
   const loadDec = () => api('GET', '/decoders').then(setDec).catch(() => {});
+  useEffect(() => { void api<Station>('GET', '/settings').then(set).catch((e) => say(e.message)); }, [rulesChanged.value]);
   useEffect(() => {
-    void api<Station>('GET', '/settings').then(set).catch((e) => say(e.message));
     void loadDec();
     const t = every(3000, loadDec);
     return () => t();

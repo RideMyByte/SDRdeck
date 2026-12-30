@@ -382,7 +382,7 @@ async fn restricted_results_stay_with_administrators() {
     }
     until(&mut own, "own result", |_, v| v.to_string().contains(MARK).then_some(())).await;
     let paths = [
-        "/state", "/health", "/settings", "/users", "/decoders", "/check", "/compare", "/probe", "/coverage", "/interference", "/events", "/events?limit=100", "/events?q=DB0SECRET", "/events?category=pager", "/events?unverified=true",
+        "/state", "/health", "/settings", "/users", "/decoders", "/check", "/compare", "/probe", "/coverage", "/preset?freq=7100000", "/interference", "/events", "/events?limit=100", "/events?q=DB0SECRET", "/events?category=pager", "/events?unverified=true",
         "/events.csv", "/events.jsonl", "/today", "/situation", "/points", "/backups", "/mesh", "/sondes", "/sondes/search", "/positions", "/positions/hours", "/bookmarks", "/calls", "/calls.csv", "/calls/DB0SECRET",
         "/places", "/radio", "/stations?low=466000000&high=467000000", "/stations/at?freq=466075000", "/dab", "/schedule", "/propagation", "/planner", "/feed", "/receptions", "/receivers", "/satmaps", "/infos", "/basemap", "/machine",
     ];

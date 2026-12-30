@@ -76,6 +76,7 @@ pub fn router(app: Shared, web: &std::path::Path) -> Router {
         .route("/compare", get(comparison).post(compare))
         .route("/probe", get(probe_state).post(probe_start).delete(probe_stop))
         .route("/coverage", get(coverage))
+        .route("/preset", get(preset))
         .route("/interference", get(interference).delete(forget_interference))
         .route("/decoders/run", post(run_decoder))
         .route("/decoders/stop", post(stop_decoder))
@@ -287,6 +288,21 @@ async fn probe_stop(State(a): State<Shared>, h: HeaderMap) -> Result {
 async fn coverage(State(a): State<Shared>, h: HeaderMap) -> Result<Json<Vec<crate::probe::Segment>>> {
     user(&a, &h, Role::Admin)?;
     Ok(Json(crate::probe::coverage(&a)))
+}
+#[derive(Deserialize)]
+struct Dial {
+    freq: f64,
+}
+/// What is stored for a frequency: the settings, and the rules they come from, the one in force first.
+async fn preset(State(a): State<Shared>, h: HeaderMap, Query(q): Query<Dial>) -> Result {
+    user(&a, &h, Role::Admin)?;
+    if !q.freq.is_finite() || q.freq < 0.0 {
+        return Err(ApiError(StatusCode::BAD_REQUEST, "a frequency is required".into()));
+    }
+    let (s, d) = (Settings::load(&a.db), a.edge.status().borrow().device.clone());
+    let t = sdrdeck_proto::Tuning { center: None, ..crate::station::plan(&s, &d, q.freq) };
+    let rules: Vec<Value> = s.rules_at(q.freq).iter().rev().map(|r| json!({"name": r.name, "from": r.from, "to": r.to})).collect();
+    Ok(Json(json!({"tuning": t, "rules": rules})))
 }
 async fn interference(State(a): State<Shared>, h: HeaderMap) -> Result<Json<Vec<crate::interference::Source>>> {
     user(&a, &h, Role::Admin)?;

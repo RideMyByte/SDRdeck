@@ -500,3 +500,23 @@ test('tasks name frequencies on which something was heard', async () => {
   assert.deepEqual(visible(list, 'ham40').map((p) => [p.f, p.m]), [[7152600, 'lsb'], [7102700, 'lsb']]);
   assert.deepEqual([visible(list, 'cw').map((p) => p.m), visible(list, 'broadcast')], [['cw'], []]);
 });
+
+test('settings of the receiver: what was changed, and where to keep it', async () => {
+  const { changes, stored, targets } = await import('../src/preset');
+  const now = { center: 4e8, rate: 5e6, antenna: 'B', agc: false, gains: [['IFGR', 20], ['RFGR', 3]] as [string, number][], options: [['rfnotch_ctrl', 'true']] as [string, string][] };
+  const then = { rate: 5e6, antenna: 'A', agc: false, gains: [['IFGR', 25], ['RFGR', 3]] as [string, number][], options: [['rfnotch_ctrl', 'true'], ['other', 'false']] as [string, string][] };
+  assert.deepEqual(changes(now, then).map((c) => c.what + c.name), ['antenna', 'gainIFGR']);
+  assert.deepEqual(changes({ ...now, agc: true }, { agc: true, gains: [['IFGR', 25], ['RFGR', 1]] }).map((c) => c.name), ['RFGR'], 'automatic gain moves its own stage');
+  assert.deepEqual(changes(now, {}), []);
+  const d = (id: string, frequencies: number[], hunt: [number, number][] | null = null, more = {}) => ({ id, name: id, available: true, enabled: true, frequencies, input: { low: -12e3, high: 12e3 }, hunt: hunt && { ranges: hunt }, ...more }) as never;
+  const list = [d('rs41', [402.7e6, 405.3e6, 145e6]), d('sonde', [], [[400.05e6, 406e6]]), d('aprs', [144.8e6]), d('off', [], [[400e6, 406e6]], { enabled: false })];
+  const active = [{ decoder: 'rs41', freq: 405.3e6, low: 405.288e6, high: 405.312e6 }] as never;
+  const rules = [{ name: '', from: 400e6, to: 406.1e6 }, { name: 'narrow', from: 405.29e6, to: 405.31e6 }];
+  const v = targets(405.3e6, [-6e3, 6e3], 401.2e6, 406.2e6, { name: 'UHF', from: 400e6, to: 406.1e6 }, { tuning: {}, rules }, list, active, String);
+  assert.deepEqual(v.map((x) => x.key), ['channel', 'd-rs41', 'd-sonde', 'r-400000000-406100000', 'own'], 'a band with a rule of its own is not named twice');
+  assert.deepEqual([v[0].ranges, v[1].ranges], [[[405.291e6, 405.309e6]], [[402.688e6, 402.712e6], [405.288e6, 405.312e6]]], 'only what is received at the moment');
+  const old = [{ name: 'Mine', from: 400e6, to: 406.1e6, tuning: { agc: true } }, { name: '', from: 1e6, to: 2e6, tuning: {} }];
+  const r = stored(old, [[400e6, 406.1e6], [7e6, 8e6]], 'New', now);
+  assert.deepEqual(r.map((x) => [x.name, x.from]), [['', 1e6], ['New', 7e6], ['Mine', 400e6]]);
+  assert.deepEqual([r[2].tuning.antenna, 'center' in r[2].tuning], ['B', false]);
+});

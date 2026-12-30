@@ -162,6 +162,12 @@ impl Settings {
     pub fn rule(&self, freq: f64) -> Option<&BandRule> {
         self.rules.iter().filter(|r| (r.from..=r.to).contains(&freq)).min_by(|a, b| (a.to - a.from).total_cmp(&(b.to - b.from)))
     }
+    /// All rules for a frequency, from the widest to the narrowest.
+    pub fn rules_at(&self, freq: f64) -> Vec<&BandRule> {
+        let mut v: Vec<&BandRule> = self.rules.iter().filter(|r| (r.from..=r.to).contains(&freq)).collect();
+        v.sort_by(|a, b| (b.to - b.from).total_cmp(&(a.to - a.from)));
+        v
+    }
     pub fn keep_days(&self, category: &str) -> u32 {
         // Categories that mostly contain services not meant for the public are only stored on request.
         // Pictures and weather reports are few and worth looking at again.
@@ -176,9 +182,7 @@ pub fn plan(s: &Settings, state: &sdrdeck_proto::DeviceState, freq: f64) -> Tuni
     // From coarse to fine: the antenna for the range, then every rule from the widest to the narrowest,
     // each of them changing only what it names. A channel can so ask for more gain inside its band.
     let mut t = Tuning { antenna: s.antenna(freq).map(|a| a.port.clone()), ..Default::default() };
-    let mut rules: Vec<&BandRule> = s.rules.iter().filter(|r| (r.from..=r.to).contains(&freq)).collect();
-    rules.sort_by(|a, b| (b.to - b.from).total_cmp(&(a.to - a.from)));
-    rules.iter().for_each(|r| t.merge(&r.tuning));
+    s.rules_at(freq).iter().for_each(|r| t.merge(&r.tuning));
     let cur = &state.tuning;
     // Where no rule says anything about the gain, the setting of the last band would stay; automatic
     // gain suits an unknown band better.
