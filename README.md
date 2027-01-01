@@ -6,7 +6,7 @@
 
 ![Waterfall of the 20 m amateur band with Morse, FT8 and voice, and the list of signals](docs/images/listen.webp)
 
-[**Try it in Docker, without a receiver**](#try-it) · [Install it on a Raspberry Pi](#install-it-on-a-raspberry-pi) · [What works, and how it was checked](docs/status.md)
+[**Try it in Docker, without a receiver**](#try-it) · [Install it on a Raspberry Pi](#install-it-on-a-raspberry-pi) · [A look around](docs/tour.md) · [What works, and how it was checked](docs/status.md)
 
 > **Status: early development.** It runs every day at one station (Raspberry Pi 4 with an SDRplay RSPdx-R2). Interfaces and the database may still change.
 
@@ -87,7 +87,7 @@ SDRdeck predicts passes, records them with Doppler correction and shows how stro
 <td width="25%" valign="top"><img src="docs/images/phone-overview.webp" alt="Results"><br><sub>Results</sub></td>
 </tr></table>
 
-<sub>Pictures from December 2026. The interface is real, the content is made for the pictures: station, call signs, messages, weather reports, positions, signal curves, times and the band recording are examples. Only the satellite pictures themselves are real, received with an SDRplay RSPdx-R2.</sub>
+<sub>Pictures from December 2026. The interface is real, the content is made for the pictures: station, call signs, messages, weather reports, positions, signal curves, times and the band recording are examples. Only the satellite pictures themselves are real, received with an SDRplay RSPdx-R2. Screenshots with real reception are in the [tour](docs/tour.md).</sub>
 
 ## Try it
 

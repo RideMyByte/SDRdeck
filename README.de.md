@@ -6,7 +6,7 @@
 
 ![Wasserfall des 20-m-Amateurfunkbands mit Morsezeichen, FT8 und Sprache, daneben die Liste der Signale](docs/images/de/listen.webp)
 
-[**Mit Docker ausprobieren, ganz ohne Empfänger**](#ausprobieren) · [Auf einem Raspberry Pi installieren](#auf-einem-raspberry-pi-installieren) · [Was geht und wie es geprüft wurde](docs/status.md)
+[**Mit Docker ausprobieren, ganz ohne Empfänger**](#ausprobieren) · [Auf einem Raspberry Pi installieren](#auf-einem-raspberry-pi-installieren) · [Rundgang mit Bildern](docs/de/tour.md) · [Was geht und wie es geprüft wurde](docs/status.md)
 
 > **Stand: frühe Entwicklung.** Läuft täglich an einer Station (Raspberry Pi 4 mit SDRplay RSPdx-R2). Schnittstellen und Datenbank können sich noch ändern.
 
@@ -87,7 +87,7 @@ SDRdeck sagt Überflüge voraus, nimmt sie mit Dopplerkorrektur auf und zeigt, w
 <td width="25%" valign="top"><img src="docs/images/de/phone-overview.webp" alt="Ergebnisse"><br><sub>Ergebnisse</sub></td>
 </tr></table>
 
-<sub>Bilder vom Dezember 2026. Die Oberfläche ist echt, der Inhalt ist für die Bilder gemacht: Station, Rufzeichen, Nachrichten, Wetterberichte, Positionen, Signalkurven, Zeiten und die Bandaufnahme sind Beispiele. Echt sind nur die Satellitenbilder selbst, empfangen mit einem SDRplay RSPdx-R2.</sub>
+<sub>Bilder vom Dezember 2026. Die Oberfläche ist echt, der Inhalt ist für die Bilder gemacht: Station, Rufzeichen, Nachrichten, Wetterberichte, Positionen, Signalkurven, Zeiten und die Bandaufnahme sind Beispiele. Echt sind nur die Satellitenbilder selbst, empfangen mit einem SDRplay RSPdx-R2. Bilder mit echtem Empfang zeigt der [Rundgang](docs/de/tour.md).</sub>
 
 ## Ausprobieren
 
