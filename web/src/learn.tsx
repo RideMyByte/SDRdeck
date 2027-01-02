@@ -5,9 +5,10 @@ import { Aids } from './course/aids';
 import { goal, LEVELS, levelOf, of, open, setGoal, wanted } from './course/progress';
 import { Round, shuffle, SOURCE } from './course/question';
 import { explained } from './explain';
+import { searching } from './searchbox';
 import { freqText } from './format';
 import { lang, tr, type Key } from './i18n';
-import { KNOWLEDGE, entryFor, type Entry, type Topic } from './knowledge';
+import { KNOWLEDGE, entryFor, explains, type Entry, type Topic } from './knowledge';
 import { decoders, hear, loadDecoders } from './state';
 
 const mine = (v: string[]) => v.filter((n) => wanted(levelOf(n)));
@@ -29,7 +30,7 @@ function Exam({ list }: { list: string[] }) {
 function Hear({ k, close }: { k: Entry; close: () => void }) {
   const v = k.ids.flatMap((i) => decoders.value.decoders.filter((d) => d.id === i && d.enabled && d.available)).flatMap((d) => d.frequencies.map((f) => [f, d.id] as const)).slice(0, 8);
   if (!v.length) return null;
-  return <><h3>{tr('lnHear')}</h3><div class="chips">{v.map(([f, id]) => <button key={`${id}${f}`} class="chip" onClick={() => { close(); hear(f, dataMode(f, id)); location.hash = '#/listen'; }}>▶ {freqText(f)}</button>)}</div></>;
+  return <><h3>{tr('lnHear')}</h3><div class="chips">{v.map(([f, id]) => <button key={`${id}${f}`} class="chip" onClick={() => { close(); searching.value = false; hear(f, dataMode(f, id)); location.hash = '#/listen'; }}>▶ {freqText(f)}</button>)}</div></>;
 }
 
 export default function Explanation() {
@@ -55,13 +56,11 @@ export default function Explanation() {
 }
 
 const TOPICS: Topic[] = ['basics', 'operating', 'digital', 'voice', 'pictures', 'networks', 'space', 'broadcast', 'air', 'sea', 'weather', 'other'];
-/** Services that not everybody may receive here are listed only for those who get to see them. */
-const MAYBE: Topic[] = ['air', 'sea', 'weather', 'other'];
 export function LearnPage() {
   const [q, setQ] = useState(''), l = lang.value, s = q.trim().toLowerCase();
   useEffect(() => { void loadDecoders(); void open(); }, []);
   const have = new Set(decoders.value.decoders.map((d) => d.id));
-  const list = KNOWLEDGE.filter((k) => (!MAYBE.includes(k.topic) || k.ids.some((i) => have.has(i))) && (!s || [k.name[l], k.what[l], k.sense[l], k.how[l], ...k.ids].join(' ').toLowerCase().includes(s)));
+  const list = explains(have).filter((k) => (!s || [k.name[l], k.what[l], k.sense[l], k.how[l], ...k.ids].join(' ').toLowerCase().includes(s)));
   return (
     <div class="settings learn">
       <section class="panel">

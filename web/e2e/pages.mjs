@@ -65,7 +65,8 @@ check(r.ok, 'the first account can be set up');
   await p.locator('.rcbands').getByRole('button', { name: '15 m' }).click();
   await p.waitForFunction(() => document.querySelectorAll('.rczone').length === 1, null, { timeout: 4000 }).catch(() => {});
   check(/into space/.test(await box.innerText()) && await zones.count() === 1, 'a closed band says so');
-  const r = await p.locator('.map').boundingBox(); await p.mouse.click(r.x + r.width / 2, r.y + r.height * 0.8);
+  // While the map still moves it takes no taps.
+  await p.waitForTimeout(700); const r = await p.locator('.map').boundingBox(); await p.mouse.click(r.x + r.width / 2, r.y + r.height * 0.8);
   check(await box.getByText('From there').waitFor({ timeout: 4000 }).then(() => true, () => false) && /Best near/.test(await box.innerText()) && await p.locator('.rctarget').count() === 1, 'a tap on the map tells which bands reach that place');
   if (process.env.PAGES) { await box.evaluate((e) => (e.scrollTop = 170)); await p.screenshot({ path: `${process.env.PAGES}/reach-from.png` }); }
   await p.locator('.rcbands').getByRole('button', { name: '40 m' }).click(); await box.getByRole('button', { name: 'Show all' }).click(); await p.waitForTimeout(1200);
@@ -928,6 +929,49 @@ check(r.ok, 'the first account can be set up');
   check(await p.waitForFunction(() => location.hash.startsWith('#/listen'), null, { timeout: 8000 }).then(() => true, () => false), 'an explanation leads to the place on the dial');
   check(await p.locator('dialog.explain').waitFor({ state: 'detached', timeout: 8000 }).then(() => true, () => false), 'and its window closes');
   if (process.env.SHOTS) { await p.evaluate(() => { location.hash = '#/find/bands'; }); await p.locator('.strip-of').waitFor(); await p.locator('input[type=search]').fill('20 m'); await p.waitForTimeout(500); await p.screenshot({ path: `${process.env.SHOTS}/explain-bands.png` }); }
+  await p.unrouteAll({ behavior: 'ignoreErrors' });
+  await p.context().close();
+}
+// One search for everything, from every page.
+{
+  const p = await signIn();
+  // The programs for the decoders are not installed everywhere.
+  await p.route('**/api/decoders', async (r) => { const response = await r.fetch(), v = await response.json(); await r.fulfill({ response, json: { ...v, decoders: v.decoders.map((d) => ({ ...d, available: true, enabled: true })) } }); });
+  await p.evaluate(() => { localStorage.setItem('pro', JSON.stringify({ v: true })); location.hash = '#/results/overview'; }); await p.reload(); await connected(p);
+  const box = p.locator('dialog.seekbox'), field = box.locator('input[type=search]'), gone = () => box.waitFor({ state: 'detached', timeout: 8000 }).then(() => true, () => false);
+  await p.getByRole('button', { name: 'Search everything' }).click(); await field.waitFor();
+  check(await field.evaluate((e) => e === document.activeElement), 'the search is ready for typing');
+  await field.fill('JS8C');
+  const hit = box.locator('.hit').first(); await hit.waitFor();
+  check(/^JS8 \(also JS8Call\)/.test(await hit.innerText()) && await hit.locator('.chip').count() >= 8, 'JS8C finds JS8Call with its frequencies');
+  check(await box.evaluate((d) => d.scrollWidth <= d.clientWidth), 'the search fits a phone');
+  if (process.env.PAGES) await p.screenshot({ path: `${process.env.PAGES}/search-js8.png` });
+  const before = await sent(p, 'listen'); await field.press('Enter'); await p.waitForTimeout(300);
+  check(await sent(p, 'listen') === before, 'return alone does not move the receiver');
+  await hit.getByRole('button', { name: 'Messages' }).click();
+  check(await gone() && await p.evaluate(() => location.hash) === '#/results/messages' && await p.locator('.kinds + .groups [aria-pressed=true]').first().innerText().catch(() => '') === 'JS8', 'from there to what JS8 received');
+  await p.keyboard.press('Control+k'); await field.fill('js8 40m');
+  await box.locator('.hit').first().getByRole('button', { name: /7\.078/ }).click();
+  check(await gone() && await p.waitForFunction(() => location.hash.startsWith('#/listen') && window.sent.some((m) => m.type === 'listen' && m.freq === 7078000 && m.mode === 'usb'), null, { timeout: 8000 }).then(() => true, () => false), 'a frequency is tuned in the right mode');
+  await p.evaluate(() => document.activeElement?.blur()); await p.keyboard.press('/'); await field.fill('145.5'); await field.press('Enter');
+  check(await gone() && await p.waitForFunction(() => window.sent.some((m) => m.type === 'listen' && m.freq === 145500000 && m.mode === 'nfm'), null, { timeout: 8000 }).then(() => true, () => false), 'a typed frequency is tuned with return');
+  await p.keyboard.press('Control+k'); await field.fill('meshcore'); await box.locator('.hit').first().getByRole('button', { name: 'Chat' }).click();
+  check(await gone() && await p.evaluate(() => location.hash) === '#/results/chat' && /MeshCore/.test(await p.locator('.nets [aria-pressed=true]').innerText()), 'the chat opens with the network');
+  await p.keyboard.press('Control+k'); await field.fill('40 m'); await box.locator('.of-bands button').first().click();
+  check(await gone() && /40 m/.test(await p.locator('.bandview input[type=search]').inputValue()), 'a band opens in the band view');
+  await p.evaluate(() => { location.hash = '#/listen'; }); await p.locator('main.page-listen').waitFor(); await p.evaluate(() => { location.hash = '#/find/bands'; }); await p.locator('.bandview input[type=search]').waitFor();
+  check(await p.locator('.bandview input[type=search]').inputValue() === '', 'the next visit there starts without the words');
+  await p.keyboard.press('Control+k'); await field.fill('PMR 3'); await box.getByRole('button', { name: /In all stations/ }).click();
+  check(await gone() && await p.locator('main.page-find input[type=search]').inputValue() === 'PMR 3', 'all stations with the same words');
+  await p.evaluate(() => { location.hash = '#/listen'; }); await p.locator('main.page-listen').waitFor(); await p.evaluate(() => { location.hash = '#/find/stations'; }); await p.locator('main.page-find .groups').first().waitFor();
+  check(await p.locator('main.page-find input[type=search]').inputValue() === '', 'and none of them later');
+  await p.evaluate(() => { location.hash = '#/listen'; }); await p.locator('main.page-listen').waitFor(); await p.keyboard.press('Control+k'); await field.fill('FT8'); await box.getByRole('button', { name: 'What is FT8?' }).click();
+  await p.locator('dialog.explain').getByRole('button', { name: /14\.074/ }).click(); check(await gone() && await p.locator('dialog.explain').waitFor({ state: 'detached', timeout: 8000 }).then(() => true, () => false), 'listening from an explanation closes both windows');
+  await p.keyboard.press('Control+k'); await field.fill('backup'); check(await box.locator('.of-pages a').first().getAttribute('href') === '#/system/storage', 'pages are found by what they are for');
+  await field.fill('propagation'); await box.locator('.of-learn button').first().click(); check(await p.locator('dialog.explain').waitFor({ timeout: 8000 }).then(() => true, () => false) && await box.count() === 1, 'an explanation opens above the search');
+  await p.keyboard.press('Escape'); await p.locator('dialog.explain').waitFor({ state: 'detached', timeout: 8000 });
+  await field.fill('zzqqx'); check(await box.locator('.hit').count() === 0 && /zzqqx/.test(await box.locator('.of-more').innerText()), 'without a hit the messages can be searched');
+  await box.getByRole('button', { name: 'In all messages: zzqqx' }).click(); check(await gone() && await p.locator('.filters input[type=search]').inputValue() === 'zzqqx', 'with the same words');
   await p.unrouteAll({ behavior: 'ignoreErrors' });
   await p.context().close();
 }

@@ -23,6 +23,7 @@ const contact = (c: Call) => (c.peer && c.peer_time && c.last - c.peer_time < 10
 /** What was typed, as a frequency or as text. */
 export const query = (q: string): Record<string, string> => { const f = searched(q); return f ? { near: String(f.near), width: String(f.width) } : { q }; };
 const filter = signal({ q: '', active: 0 });
+export function searchCalls(q: string) { filter.value = { q, active: 0 }; location.hash = '#/results/calls'; }
 const PAGE = 100;
 
 function Row({ c, changed }: { c: Call; changed: () => void }) {

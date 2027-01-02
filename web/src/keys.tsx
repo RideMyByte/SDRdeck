@@ -39,7 +39,7 @@ export function pressed(e: KeyboardEvent) {
   else return;
   e.preventDefault();
 }
-const KEYS: [string, Key][] = [['← →', 'kStep'], ['⇧ ← →', 'kTen'], ['↑ ↓', 'volume'], ['+ − 0', 'kZoom'], ['␣', 'kPlay'], ['G', 'kGo'], ['A F W U L C', 'kMode'], ['R', 'record'], ['?', 'kHelp']];
+const KEYS: [string, Key][] = [['← →', 'kStep'], ['⇧ ← →', 'kTen'], ['↑ ↓', 'volume'], ['+ − 0', 'kZoom'], ['␣', 'kPlay'], ['G', 'kGo'], ['A F W U L C', 'kMode'], ['R', 'record'], ['/', 'seek'], ['?', 'kHelp']];
 export function Help() {
   const d = useRef<HTMLDialogElement>(null);
   useEffect(() => { if (help.value) d.current?.showModal(); }, [help.value]);

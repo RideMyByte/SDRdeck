@@ -8,7 +8,7 @@ import { lang, tr, type Key } from './i18n';
 import { every } from './poll';
 import { antennaName } from './receiver';
 import type { Extra } from './receivers';
-import { ALL, around, BLOCKS, freqIn, HIGHEST, LANES, LOWEST, named, place, SHORT, ticks, wave, within, zoomed, type Block, type Lane, type Zoom } from './spectrum';
+import { ALL, around, BLOCKS, freqIn, HIGHEST, LANES, LOWEST, named, place, SHORT, ticks, wave, within, words as typed, zoomed, type Block, type Lane, type Zoom } from './spectrum';
 import { admin, api, edge, freq, span } from './state';
 
 interface Row { name: string; from: number; to: number; now?: boolean; note?: string }
@@ -84,7 +84,8 @@ function List({ hits, open }: { hits: Block[] | null; open: (b: Block) => void }
 }
 
 export function BandsPage() {
-  const box = useRef<HTMLDivElement>(null), [w, setW] = useState(0), [words, setWords] = useState('');
+  const box = useRef<HTMLDivElement>(null), [w, setW] = useState(0), words = typed.value;
+  useEffect(() => () => { typed.value = ''; }, []);
   const own = useOwn(), z = zoom.value, l = lang.value;
   const touch = useRef(new Map<number, number>()), moved = useRef(0);
   useEffect(() => {
@@ -190,7 +191,7 @@ export function BandsPage() {
         <h1>{tr('bands')}</h1>
         <p class="muted">{tr('bnHint')}</p>
         <div class="chips views">{views.map(([k, f]) => <button key={k} class="chip" onClick={() => void f()}>{tr(k)}</button>)}</div>
-        <div class="find"><input type="search" value={words} placeholder={tr('bnSearch')} aria-label={tr('bnSearch')} onInput={(e) => setWords(e.currentTarget.value)}
+        <div class="find"><input type="search" value={words} placeholder={tr('bnSearch')} aria-label={tr('bnSearch')} onInput={(e) => (typed.value = e.currentTarget.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && hits?.length) { open(hits[0]); go(hits[0], find !== null ? 0.15 : undefined); } }} />
           <button aria-label={tr('bnIn')} title={tr('bnIn')} onClick={() => look(zoomed(target, 0.5))}>+</button><button aria-label={tr('bnOut')} title={tr('bnOut')} onClick={() => look(zoomed(target, 2))}>−</button></div>
         <div class="strip-of" ref={box} onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onPointerLeave={(e) => { end(e); cursor.value = null; }} onClick={tap}>

@@ -2,6 +2,7 @@
 // Ranges: frequency plan of the Bundesnetzagentur, August 2026. Blocks of the mobile networks: its overview
 // "Drahtloser Netzzugang" of 2026-01-29. Use inside the amateur bands: IARU Region 1, HF plan of 2020-10-16 and
 // VHF handbook 10.03; their edges follow the German plan. Well-known single frequencies are examples.
+import { signal } from '@preact/signals';
 import type { Lang } from './i18n';
 import type { Mode } from './bands';
 
@@ -201,12 +202,14 @@ const BROADCAST: Block[] = [
 export const BLOCKS: Block[] = [...BROADCAST, ...AMATEUR, ...MOBILE, ...AUTHORITY, ...TRAFFIC, ...SPACE, ...BUSINESS, ...EVERYONE, ...SCIENCE].sort((a, b) => a.from - b.from || a.to - b.to);
 /** What is in a range, or at one frequency. */
 export const within = (from: number, to = from) => BLOCKS.filter((b) => b.from <= to && b.to >= from);
+/** What is looked for in the band view. */
+export const words = signal('');
 /** Blocks whose texts contain the words. */
-export function named(words: string, lang: Lang): Block[] {
-  const w = words.toLowerCase().split(/\s+/).filter(Boolean);
+export function named(typed: string, lang: Lang): Block[] {
+  const w = typed.toLowerCase().split(/\s+/).filter(Boolean);
   if (!w.length) return [];
   // "40 m" and "70cm" are bands, not frequencies or words of a sentence.
-  const plain = (x: string) => x.toLowerCase().replace(/\s+/g, ''), exact = BLOCKS.filter((b) => plain(b.name[lang]) === plain(words));
+  const plain = (x: string) => x.toLowerCase().replace(/\s+/g, ''), exact = BLOCKS.filter((b) => plain(b.name[lang]) === plain(typed));
   if (exact.length) return exact;
   return BLOCKS.filter((b) => { const all = [b.name, b.note, ...b.pieces.map((p) => p.name), ...b.spots.map((s) => s.name)].map((x) => x?.[lang] ?? '').join(' ').toLowerCase(); return w.every((x) => all.includes(x)); });
 }

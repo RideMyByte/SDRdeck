@@ -11,6 +11,7 @@ import { DecodersPage, SettingsPage, StationPart, SystemPage } from './settings'
 import { Safe } from './safe';
 import { Share } from './share';
 import { Simple } from './simple';
+import { searching } from './searchbox';
 import { explained } from './explain';
 import { freqText } from './format';
 import { tr, type Key } from './i18n';
@@ -23,6 +24,7 @@ import { admin, answerEnding, api, edge, ending, freq, holds, info, listeners, o
 const BandsPage = lazy(() => import('./bandview').then((m) => ({ default: m.BandsPage })));
 const Explanation = lazy(() => import('./learn'));
 const LearnPage = lazy(() => import('./learn').then((m) => ({ default: m.LearnPage })));
+const Search = lazy(() => import('./search'));
 const CoursePage = lazy(() => import('./course/page'));
 const AidsPage = lazy(() => import('./course/page').then((m) => ({ default: m.AidsPage })));
 const MapPage = lazy(() => import('./map').then((m) => ({ default: m.MapPage })));
@@ -164,6 +166,7 @@ export function App() {
         <ClockChip />
         {i.user.role !== 'guest' && <Load />}
         <ViewSwitch now={run ? 'run' : 'pro'} />
+        <button class="gear seek" aria-label={tr('seek')} title={`${tr('seek')} (Ctrl+K)`} onClick={() => (searching.value = true)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS.find} /></svg></button>
         <Gear open={page === 'settings'} />
       </header>
       {notices}
@@ -184,6 +187,7 @@ export function App() {
         {page === 'system' && <SystemPage part={part} />}
         {page === 'settings' && <SettingsPage />}
       </Safe></main>
+      {searching.value && <Suspense fallback={null}><Search role={role} /></Suspense>}
       {explained.value && <Suspense fallback={null}><Explanation key={explained.value} /></Suspense>}
       {message}
     </div>

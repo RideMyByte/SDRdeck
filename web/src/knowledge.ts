@@ -313,3 +313,6 @@ export const KNOWLEDGE: Entry[] = [
 ];
 /** The entry that explains a decoder or has this name itself. */
 export const entryFor = (id: string) => KNOWLEDGE.find((k) => k.id === id) ?? KNOWLEDGE.find((k) => k.ids.includes(id));
+/** Services that not everybody may receive here are explained only to those who get to see them. */
+const MAYBE: Topic[] = ['air', 'sea', 'weather', 'other'];
+export const explains = (have: Set<string>) => KNOWLEDGE.filter((k) => !MAYBE.includes(k.topic) || k.ids.some((i) => have.has(i)));

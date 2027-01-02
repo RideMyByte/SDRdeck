@@ -126,7 +126,7 @@ Many decoders are programs of their own (for example `wsjtx`, `direwolf`, `rtl-4
 | | |
 |---|---|
 | **Listen** | AM, NFM with access tone display, WFM stereo, USB, LSB, CW; noise reduction; automatic squelch; DAB+ with song texts; several listeners at once, each on their own frequency inside the received span |
-| **Find** | Station names above the spectrum; stations by service; band view; signal list; scanner over several ranges |
+| **Find** | One search for everything (magnifier or Ctrl+K): “JS8C” shows JS8Call with its frequencies and the way to what was received; station names above the spectrum; stations by service; band view; signal list; scanner over several ranges |
 | **Decode** | About 60 bundled decoder definitions: FT8/FT4/WSPR and the other WSJT modes, JS8, APRS and LoRa APRS, ADS-B, AIS, ACARS/VDL2/HFDL, NAVTEX, SITOR-B, RTTY, PSK31, CW, SSTV, weather fax, DRM, DCF77, radiosondes, Meshtastic/MeshCore/MeshCom, DMR and D-Star with voice, rtl_433 sensors and more. [Which were confirmed on air](docs/status.md) |
 | **Plan** | Recordings and satellite passes with Doppler correction, in the order of importance you set; settings return afterwards |
 | **Keep** | Search and export as CSV/JSON Lines, pictures, call sign book, backups, and a shelf for manuals and saved web pages that is there without internet |

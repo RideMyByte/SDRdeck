@@ -126,7 +126,7 @@ Viele Decoder sind eigene Programme (zum Beispiel `wsjtx`, `direwolf`, `rtl-433`
 | | |
 |---|---|
 | **Hören** | AM, NFM mit Anzeige des Ruftons, WFM Stereo, USB, LSB, CW; Rauschminderung; automatische Rauschsperre; DAB+ mit Liedtexten; mehrere Hörer gleichzeitig, jeder auf seiner Frequenz im Empfangsbereich |
-| **Finden** | Sendernamen über dem Spektrum; Sender nach Diensten; Bandansicht; Signalliste; Suchlauf über mehrere Bereiche |
+| **Finden** | Eine Suche für alles (Lupe oder Strg+K): „JS8C“ zeigt JS8Call mit seinen Frequenzen und dem Weg zu den empfangenen Meldungen; Sendernamen über dem Spektrum; Sender nach Diensten; Bandansicht; Signalliste; Suchlauf über mehrere Bereiche |
 | **Dekodieren** | Etwa 60 mitgelieferte Decoder-Beschreibungen: FT8/FT4/WSPR und die anderen WSJT-Betriebsarten, JS8, APRS und LoRa-APRS, ADS-B, AIS, ACARS/VDL2/HFDL, NAVTEX, SITOR-B, RTTY, PSK31, CW, SSTV, Wetterfax, DRM, DCF77, Radiosonden, Meshtastic/MeshCore/MeshCom, DMR und D-Star mit Sprache, rtl_433-Sensoren und mehr. [Welche auf Sendung bestätigt sind](docs/status.md) |
 | **Planen** | Aufnahmen und Satellitenüberflüge mit Dopplerkorrektur, in der Reihenfolge, die du festlegst; danach kehren die Einstellungen zurück |
 | **Aufbewahren** | Suche und Export als CSV/JSON Lines, Bilder, Rufzeichenbuch, Sicherungen und eine Ablage für Anleitungen und gespeicherte Webseiten, die auch ohne Internet da ist |

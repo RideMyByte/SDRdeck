@@ -520,3 +520,29 @@ test('settings of the receiver: what was changed, and where to keep it', async (
   assert.deepEqual(r.map((x) => [x.name, x.from]), [['', 1e6], ['New', 7e6], ['Mine', 400e6]]);
   assert.deepEqual([r[2].tuning.antenna, 'center' in r[2].tuning], ['B', false]);
 });
+test('the search for everything', async () => {
+  const { ALIASES, fold, heardAt, inBand, score, services, targets, tunable } = await import('../src/matching');
+  const d = (id: string, name: string, frequencies: number[], cls = 'amateur', category = 'spot') => ({ id, name, category, class: cls, frequencies, hunt: null });
+  const js8 = d('js8', 'JS8', [3578000, 7078000, 14078000]), ft8 = d('ft8', 'FT8', [7074000, 14074000]), ft4 = d('ft4', 'FT4', [7047500]), dv = d('dv', 'DMR, D-Star, YSF, NXDN', [], 'amateur', 'voice');
+  const list = [ft4, ft8, js8, dv, d('psk31', 'PSK31', [], 'amateur', 'other')], what = (x: { id: string }) => (x.id === 'js8' ? 'Uses the technique of FT8' : '');
+  const ids = (q: string, of = list) => services(q, of, (x) => x.name, what).map((x) => x.item.id);
+  for (const q of ['JS8C', 'js8', 'js8 call', 'JS8Call', 'JS-8']) assert.equal(ids(q)[0], 'js8', q);
+  assert.equal(services('JS8C', list, (x) => x.name, what)[0].also, 'JS8Call');
+  assert.deepEqual(ids('FT8'), ['ft8', 'js8'], 'the name before a mention');
+  assert.deepEqual(services('ft8 40m', list, (x) => x.name, what)[0].at, [7074000]);
+  assert.deepEqual(ids('40 m').sort(), ['ft4', 'ft8', 'js8', 'psk31'], 'a band lists what is sent there');
+  assert.equal(ids('dstar')[0], 'dv');
+  assert.equal(services('DMR', list, (x) => x.name, what)[0].also, '', 'what the name says already is not repeated');
+  const r = { freq_min: 1e3, freq_max: 2e9 };
+  assert.deepEqual([tunable(2320.2e6, r), tunable(7.1e6, r), tunable(5e9, { freq_min: 0, freq_max: 0 }), tunable(5e9)], [false, true, true, true]);
+  // The server does not name a hidden service, and its other names must not give it away.
+  assert.deepEqual([ids('pocsag'), ids('funkruf')], [[], []]);
+  assert.deepEqual(ids('pocsag', [...list, d('pager', 'Pager', [466075000], 'other', 'pager')]), ['pager']);
+  assert.deepEqual([inBand('40 m'), inBand('FT8 70cm'), inBand('5 m'), inBand('145,5')], [{ rest: '', band: '40 m' }, { rest: 'FT8', band: '70 cm' }, { rest: '5 m', band: '' }, { rest: '145,5', band: '' }]);
+  assert.deepEqual([score('x', ['Fax']), score('', ['a']), score('ax', ['Fax']), score('!', ['a'])], [null, null, null, null], 'single letters are not looked for inside of words');
+  assert.equal(fold('Größe D-Star'), 'grossedstar');
+  assert.ok(heardAt(list[4]).includes(14070000), 'a mode without places of its own has the usual ones');
+  assert.deepEqual([targets(js8)[0], targets({ id: 'meshcore', category: 'mesh' })[0], targets({ id: 'rs41', category: 'sonde' })[0]], ['messages', 'chat', 'sondes']);
+  const have = (await import('node:fs')).readdirSync('../plugins').map((x) => x.replace('.toml', ''));
+  for (const id of Object.keys(ALIASES)) assert.ok(have.includes(id), `there is no decoder ${id}`);
+});

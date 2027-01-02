@@ -27,6 +27,12 @@ export function showMessages(category: string, decoder = '') {
   go('results', 'messages');
 }
 
+/** Look for words in all messages. */
+export function searchMessages(q: string) {
+  filter.value = { category: '', decoder: '', q, unverified: false };
+  go('results', 'messages');
+}
+
 /** Everything that came out of listening. */
 export function Results({ part }: { part: string }) {
   if (part === 'media') return <MediaPage />;

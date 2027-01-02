@@ -2,6 +2,8 @@ import { signal } from '@preact/signals';
 export type Lang = 'en' | 'de';
 
 const en = {
+  seek: 'Search everything', seekHint: 'Service, station, frequency, band, call sign …', seekTry: 'For example', seekAlso: 'also', seekService: 'Services', seekPages: 'Pages', seekTune: 'Listen', seekGot: 'Received:', seekFar: 'This receiver does not reach that frequency.', seekOff: 'This decoder is switched off or not installed.',
+  seekIn: 'Look further', seekMessages: 'In all messages:', seekCalls: 'In the call signs:', seekStations: 'In all stations:', seekBands: 'In the band view:', seekNothing: 'Nothing by this name here. Perhaps it was received:',
   meTitle: 'Networks', meUse: 'Channel use', meUpTo: 'up to', meDeaf: 'not listened',
   meListened: 'listened', mePackets: 'packets', mePacketsHead: 'Packets', meTwoWeeks: 'Last 14 days',
   meLess: 'Fewer', meNever: 'This station has not listened to this network in this time.', meNothing: 'Nothing was heard in this time.', meNeverHint: 'Listening needs the receiver near the frequency of the network. A second receiver can stay there all day.',
@@ -140,6 +142,8 @@ const en = {
 };
 export type Key = keyof typeof en;
 const de: Record<Key, string> = {
+  seek: 'Alles durchsuchen', seekHint: 'Dienst, Sender, Frequenz, Band, Rufzeichen …', seekTry: 'Zum Beispiel', seekAlso: 'auch', seekService: 'Dienste', seekPages: 'Seiten', seekTune: 'Hören', seekGot: 'Empfangenes:', seekFar: 'So weit reicht der Empfänger nicht.', seekOff: 'Dieser Decoder ist ausgeschaltet oder nicht installiert.',
+  seekIn: 'Weitersuchen', seekMessages: 'In allen Meldungen:', seekCalls: 'In den Rufzeichen:', seekStations: 'In allen Sendern:', seekBands: 'In der Bandansicht:', seekNothing: 'Unter diesem Namen gibt es hier nichts. Vielleicht wurde es empfangen:',
   meTitle: 'Netze', meUse: 'Kanalauslastung', meUpTo: 'bis', meDeaf: 'nicht zugehört',
   meListened: 'zugehört', mePackets: 'Pakete', mePacketsHead: 'Pakete', meTwoWeeks: 'Letzte 14 Tage',
   meLess: 'Weniger', meNever: 'In dieser Zeit hat die Station diesem Netz nicht zugehört.', meNothing: 'In dieser Zeit wurde nichts gehört.', meNeverHint: 'Dafür muss der Empfänger in der Nähe der Frequenz stehen. Ein zweiter Empfänger kann dauerhaft dort bleiben.',

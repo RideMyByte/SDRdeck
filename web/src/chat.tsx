@@ -18,6 +18,7 @@ const room = signal('');
 const net = signal('');
 /** The network whose rooms are listed; empty for all. */
 const talk = signal('');
+export function openChat(n: string) { talk.value = n; location.hash = '#/results/chat'; }
 /** Rooms the user put away, such as bot channels; kept in this browser. */
 const hidden = signal<string[]>(JSON.parse(localStorage.getItem('chatHidden') ?? '[]'));
 const showHidden = signal(false);

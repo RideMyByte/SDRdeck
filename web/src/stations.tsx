@@ -1,6 +1,6 @@
 // Stations that are on the air all the time, in groups.
 import { signal } from '@preact/signals';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect } from 'preact/hooks';
 import { About, forgetSites, powerText, whereText } from './about';
 import { blockAt, dataMode, usualMode, type Mode } from './bands';
 import { DabSearch, loadDab, store } from './dab';
@@ -19,9 +19,11 @@ const GROUPS: [Group, Key][] = [['fm', 'gFm'], ['dab', 'gDab'], ['sw', 'gShort']
 export const GROUP_ENTRY: Partial<Record<Group, string>> = { fm: 'fmradio', dab: 'dab', sw: 'swl', repeater: 'repeater', beacon: 'beacons', channel: 'everybody' };
 const group = signal<Group>('fm');
 const near = signal<Station[]>([]);
+const typed = signal('');
+export function searchStations(q: string) { typed.value = q; location.hash = '#/find/stations'; }
 interface Spot { freq: number; mode: Mode; sid?: number; label?: string }
 interface Row { name: string; note: string; spots: Spot[]; /** Entered by hand. */ id?: number; /** Decoder with an explanation. */ about?: string }
-interface Section { title: string; rows: Row[] }
+export interface Section { title: string; rows: Row[] }
 
 const by = <T,>(v: T[], key: (x: T) => string) => { const m = new Map<string, T[]>(); for (const x of v) m.set(key(x), [...(m.get(key(x)) ?? []), x]); return [...m]; };
 const abc = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, lang.value, { sensitivity: 'base' });
@@ -50,7 +52,7 @@ const bandName = (f: number) => (f < 30e6 ? '10 m' : f < 54e6 ? '6 m' : f < 148e
 const listen = (s: Spot) => { if (s.mode === 'dab') hearDab(s.freq, s.sid ?? null); else hear(s.freq, s.mode); location.hash = '#/listen'; };
 const isOn = (s: Spot) => playing.value && freq.value === s.freq && (s.sid == null || dab.value?.playing === s.sid) && (mode.value === 'dab') === (s.mode === 'dab');
 
-function List({ list }: { list: Section[] }) {
+export function List({ list }: { list: Section[] }) {
   return <>{list.filter((s) => s.rows.length).map((s) => (
     <div key={s.title}>{s.title && <h3>{s.title}</h3>}
       <ul class="plain stationlist">{s.rows.map((r) => (
@@ -99,19 +101,23 @@ function AddStation() {
   );
 }
 
-export function StationsPage() {
-  const [q, setQ] = useState('');
-  useEffect(() => {
-    void loadRadio(); void loadDab(); void loadBookmarks(); void loadDecoders();
-    void loadNear();
-  }, []);
-  const s = q.trim().toLowerCase(), g = group.value;
+export const loadStations = () => { void loadRadio(); void loadDab(); void loadBookmarks(); void loadDecoders(); void loadNear(); };
+/** What fits to the words, by group. */
+export function findStations(words: string) {
+  const s = words.trim().toLowerCase();
   const match = (list: Section[]) => list.map((x) => ({ ...x, rows: x.title.toLowerCase().includes(s) ? x.rows : x.rows.map((r) => `${r.name} ${r.note}`.toLowerCase().includes(s) ? r : { ...r, spots: r.spots.filter((p) => `${p.label ?? ''} ${freqText(p.freq)}`.toLowerCase().includes(s)) }).filter((r) => r.spots.length) })).filter((x) => x.rows.length);
-  const found = s ? GROUPS.map(([id, name]) => [id, name, match(sections(id))] as const).filter((x) => x[2].length) : [];
+  return s ? GROUPS.map(([id, name]) => [id, name, match(sections(id))] as const).filter((x) => x[2].length) : [];
+}
+
+export function StationsPage() {
+  const q = typed.value;
+  // Words from the search count for this visit only.
+  useEffect(() => { loadStations(); return () => { typed.value = ''; }; }, []);
+  const s = q.trim(), g = group.value, found = findStations(q);
   const own = sections(g);
   return (
     <div class="settings">
-      <input type="search" placeholder={tr('searchAll')} aria-label={tr('searchAll')} value={q} onInput={(e) => setQ(e.currentTarget.value)} />
+      <input type="search" placeholder={tr('searchAll')} aria-label={tr('searchAll')} value={q} onInput={(e) => (typed.value = e.currentTarget.value)} />
       {s ? (found.length ? found.map(([id, name, list]) => <section key={id} class="panel"><h2>{tr(name)}</h2><List list={list} /></section>) : <p class="muted">{tr('noResults')}</p>) : <>
         <div class="chips groups">{GROUPS.map(([id, name]) => <button key={id} class="chip" aria-pressed={g === id} onClick={() => (group.value = id)}>{tr(name)}</button>)}</div>
         {GROUP_ENTRY[g] && <button class="link aboutgroup" onClick={() => (explained.value = GROUP_ENTRY[g]!)}><i class="why" aria-hidden="true">i</i>{tr('lnAbout')} {tr(GROUPS.find((x) => x[0] === g)![1])}</button>}
